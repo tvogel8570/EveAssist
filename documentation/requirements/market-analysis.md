@@ -76,6 +76,7 @@ typed is shown without a margin**.
   **averaged over 15 days**.
 - **Minimum volume, two filters, both adjustable** (the defaults come from [measuring real data](#minimum-volume)): an
   item must have **traded on at least 10 of the 15 days** and **at least 10M ISK a day**.
+- An item whose **sales history is not collected yet** is **shown and marked**, not hidden (2026-11-27).
 - **A warning** on an item whose sell price is **1.3 times its traded average or more**.
 - **Tech I items whose blueprint cannot be bought are hidden**, and **a switch shows them, marked**. A blueprint counts
   as one that cannot be bought only if it **has no market group and no public contract offers it**
@@ -101,7 +102,7 @@ day, ISK traded a day, days traded, build time and warnings.
 
 - **Open the breakdown**: materials, job costs, fees, the prices used and the warnings, so the user can check why the
   item ranks where it does.
-- **Start a project** for the item, with the analysis's settings copied. Today a project starts from a plan, so this is a
+- **Start a project** for the item, with the analysis's settings and **the prices it used** copied. Today a project starts from a plan, so this is a
   second way to start one.
 - **Export CSV** of the whole ranking.
 

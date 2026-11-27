@@ -91,6 +91,10 @@ need). It is switched off with `eveassist.market.contracts.background=false`, an
 shutdown wait can be set under `eveassist.market.contracts`. It uses the same client, so the simultaneous-call limit and the error-limit
 pause apply.
 
+**Exception: The Forge's order book and market history** (agreed 2026-11-27, not built). Public data, loaded for
+[market analysis](market-analysis.md#market-data) with no signed-in user: the order book every 30 minutes, and each
+item's history once a day.
+
 Status: **agreed**.
 
 ## Corporation data
@@ -134,6 +138,9 @@ once and sharing them. An office is an item (type 27, flag `OfficeFolder`) with 
 it (flags `CorpSAG1` to `CorpSAG7`); the office is not stored, and the division is. Status: **proposed**.
 
 ## Jita prices
+
+This section is about the prices of plans, projects and the try page. Market analysis will have
+[its own snapshot](market-analysis.md#order-book), loaded in the background (not built).
 
 - Prices are public data, shared by all users. They are fetched on demand, and only when the user asks: the plan
   editor's Refresh prices button, or adding a product whose items the plan has no price for. Opening a plan never
