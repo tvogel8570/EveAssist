@@ -20,7 +20,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -96,6 +102,102 @@ class HttpEsiClient implements EsiClient {
         return paged(MARKET_ORDER_GROUP, "/markets/%d/orders?type_id=%d".formatted(regionId, typeId), true, false,
                 new ParameterizedTypeReference<List<EsiOrder>>() { })
                 .map(orders -> orders.stream().map(HttpEsiClient::toMarketOrder).toList());
+    }
+
+    @Override
+    public EsiResult<List<MarketOrder>> regionMarketOrders(
+            int regionId, Predicate<MarketOrder> keep, int atOnce, BooleanSupplier stop) {
+        var path = wholeBook(regionId);
+        var key = path.substring(1);
+        var stored = cache.find(key);
+        if (stored.isPresent() && stored.get().expires().isAfter(clock.instant())) {
+            return EsiResult.unchanged(stored.get().expires(), stored.get().lastModified());
+        }
+        var type = new ParameterizedTypeReference<List<EsiOrder>>() { };
+        var etag = stored.map(EsiCache.Entry::etag).orElse(null);
+        var first = get(MARKET_ORDER_GROUP, path + "&page=1", etag, type, null);
+        if (first.problem() != null) {
+            return EsiResult.failed(first.problem());
+        }
+        if (first.status() == 304 && stored.isPresent()) {
+            return stillCurrent(key, stored.get(), first.headers());
+        }
+        if (first.status() != 200) {
+            return EsiResult.failed("ESI answered " + first.status() + " for " + key);
+        }
+        var lastModified = first.headers().getLastModified();
+        var pages = (int) number(first.headers().getFirst("X-Pages"), 1);
+        var problem = new AtomicReference<String>();
+        var newerExpires = new AtomicReference<Instant>();
+        var read = new ArrayList<Future<List<MarketOrder>>>();
+        var slots = new Semaphore(atOnce);
+        read.add(CompletableFuture.completedFuture(kept(first.body(), keep)));
+        // closing the executor waits for the pages that are being read
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int page = 2; page <= pages; page++) {
+                // a slot is taken before the page is started, so nothing more is asked once something has gone wrong
+                slots.acquireUninterruptibly();
+                if (problem.get() != null || newerExpires.get() != null || stop.getAsBoolean()) {
+                    break;
+                }
+                var uri = path + "&page=" + page;
+                var number = page;
+                read.add(threads.submit(() -> {
+                    try {
+                        var next = get(MARKET_ORDER_GROUP, uri, null, type, null);
+                        if (next.problem() != null) {
+                            problem.compareAndSet(null, next.problem());
+                        } else if (next.status() != 200) {
+                            problem.compareAndSet(null,
+                                    "ESI answered " + next.status() + " for page " + number + " of " + key);
+                        } else if (next.headers().getLastModified() != lastModified) {
+                            newerExpires.compareAndSet(null, expiresOf(next.headers()));
+                        } else {
+                            return kept(next.body(), keep);
+                        }
+                        return List.of();
+                    } finally {
+                        slots.release();
+                    }
+                }));
+            }
+        }
+        if (problem.get() != null) {
+            return EsiResult.failed(problem.get());
+        }
+        if (newerExpires.get() != null) {
+            return EsiResult.failedUntil("The pages of " + key + " changed while they were being read", newerExpires.get());
+        }
+        if (read.size() < pages) {
+            return EsiResult.failed("Reading " + key + " was stopped");
+        }
+        // resultNow throws what a page's task threw, so a page is never silently left out
+        var orders = read.stream().flatMap(page -> page.resultNow().stream()).toList();
+        var expires = expiresOf(first.headers());
+        var modified = lastModified < 0 ? null : Instant.ofEpochMilli(lastModified);
+        cache.save(key, new EsiCache.Entry(first.headers().getETag(), modified, expires), clock.instant());
+        return EsiResult.updated(orders, expires, modified);
+    }
+
+    @Override
+    public void forgetRegionMarketOrders(int regionId) {
+        cache.forgetPrefix(wholeBook(regionId).substring(1));
+    }
+
+    private static String wholeBook(int regionId) {
+        return "/markets/%d/orders?order_type=all".formatted(regionId);
+    }
+
+    private static List<MarketOrder> kept(List<EsiOrder> page, Predicate<MarketOrder> keep) {
+        return page.stream().map(HttpEsiClient::toMarketOrder).filter(keep).toList();
+    }
+
+    /** ESI answered 304: the stored copy is current until the new expiry. */
+    private <T> EsiResult<T> stillCurrent(String key, EsiCache.Entry stored, HttpHeaders headers) {
+        var expires = expiresOf(headers);
+        cache.save(key, new EsiCache.Entry(stored.etag(), stored.lastModified(), expires), clock.instant());
+        var modified = headers.getLastModified();
+        return EsiResult.unchanged(expires, modified < 0 ? stored.lastModified() : Instant.ofEpochMilli(modified));
     }
 
     @Override
@@ -419,11 +521,7 @@ class HttpEsiClient implements EsiClient {
                 return EsiResult.failed(first.problem());
             }
             if (first.status() == 304 && stored.isPresent()) {
-                var expires = expiresOf(first.headers());
-                cache.save(key, new EsiCache.Entry(stored.get().etag(), stored.get().lastModified(), expires),
-                        clock.instant());
-                var modified = first.headers().getLastModified();
-                return EsiResult.unchanged(expires, modified < 0 ? stored.get().lastModified() : Instant.ofEpochMilli(modified));
+                return stillCurrent(key, stored.get(), first.headers());
             }
             if (first.status() == 204 || (goneOn403 && first.status() == 403)) {
                 return EsiResult.updated(List.of(), expiresOf(first.headers()), lastModifiedOf(first.headers()));

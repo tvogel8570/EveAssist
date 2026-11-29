@@ -23,3 +23,5 @@ eveassist:
     contracts:
       # tests call the loader themselves, so nothing else asks the test ESI in the background
       background: false
+    orders:
+      background: false

@@ -452,6 +452,17 @@ public class TestEsi implements EsiClient {
         return EsiResult.updated(orders, Instant.now().plusSeconds(300));
     }
 
+    /** The shared tests have no use for a region's whole book; the tests of its loader script their own. */
+    @Override
+    public EsiResult<List<MarketOrder>> regionMarketOrders(
+            int regionId, java.util.function.Predicate<MarketOrder> keep, int atOnce, java.util.function.BooleanSupplier stop) {
+        return EsiResult.failed("test ESI has no whole order book");
+    }
+
+    @Override
+    public void forgetRegionMarketOrders(int regionId) {
+    }
+
     private final List<PublicContract> contracts = new CopyOnWriteArrayList<>();
     private final Map<Long, List<PublicContractItem>> contractItems = new ConcurrentHashMap<>();
     private final List<Long> itemsAsked = new CopyOnWriteArrayList<>();

@@ -6,6 +6,7 @@ import com.eveassist.esi.MarketOrder;
 import com.eveassist.market.internal.ContractPrices;
 import com.eveassist.market.internal.OrderRepository;
 import com.eveassist.market.internal.PriceQuoting;
+import com.eveassist.market.internal.TradeHub;
 import com.eveassist.sde.TypeId;
 import java.time.Clock;
 import java.util.Collection;
@@ -22,7 +23,7 @@ public class MarketService {
 
     /** The Forge, and the station in Jita where the requirements take prices from. */
     static final int THE_FORGE = ContractPrices.THE_FORGE;
-    static final long JITA_4_4 = 60003760L;
+    static final long JITA_4_4 = TradeHub.JITA.stationId();
 
     private final OrderRepository orders;
     private final EsiClient esi;

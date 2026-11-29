@@ -1,0 +1,177 @@
+package com.eveassist.market.internal;
+
+import com.eveassist.esi.EsiClient;
+import com.eveassist.esi.EsiResult;
+import com.eveassist.esi.MarketOrder;
+import jakarta.annotation.PreDestroy;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/**
+ * Reads the whole order book of the trade hub's region and replaces the price snapshot with what its orders at the hub
+ * give. It needs no signed-in user: the data is public and shared. One run at a time, and no database connection is held
+ * while ESI is being asked.
+ */
+@Component
+public class OrderBookLoader {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderBookLoader.class);
+
+    private final EsiClient esi;
+    private final MarketPriceRepository prices;
+    private final Clock clock;
+    private final TradeHub hub;
+    private final int parallel;
+    private final Duration shutdownWait;
+    private final Duration afterExpiry;
+    private final AtomicBoolean running = new AtomicBoolean();
+    /** Makes starting a run and stopping the loader exclude each other, so a stop never misses a run that is starting. */
+    private final Object lifecycle = new Object();
+    private final CountDownLatch stopping = new CountDownLatch(1);
+    private volatile CompletableFuture<Void> currentRun = CompletableFuture.completedFuture(null);
+
+    @Autowired
+    OrderBookLoader(EsiClient esi, MarketPriceRepository prices, Clock clock,
+                    @Value("${eveassist.market.orders.parallel:4}") int parallel,
+                    @Value("${eveassist.market.orders.shutdown-wait:PT10S}") Duration shutdownWait) {
+        this(esi, prices, clock, TradeHub.JITA, parallel, shutdownWait, Duration.ofSeconds(5));
+    }
+
+    /** @param afterExpiry how long after a copy expires the next one is asked for */
+    public OrderBookLoader(EsiClient esi, MarketPriceRepository prices, Clock clock, TradeHub hub, int parallel,
+                           Duration shutdownWait, Duration afterExpiry) {
+        this.esi = esi;
+        this.prices = prices;
+        this.clock = clock;
+        this.hub = hub;
+        this.parallel = parallel;
+        this.shutdownWait = shutdownWait;
+        this.afterExpiry = afterExpiry;
+    }
+
+    /**
+     * Loads the book once. When ESI replaced its copy while it was being read, waits for that copy to expire and reads
+     * the one after it, once. A load that fails keeps the stored prices, and the next run tries again.
+     *
+     * @return false when nothing was done, because a run is already going or the application is stopping
+     */
+    public boolean load() {
+        var done = new CompletableFuture<Void>();
+        synchronized (lifecycle) {
+            if (stopped()) {
+                log.info("Order book loading not started: the application is stopping");
+                return false;
+            }
+            if (!running.compareAndSet(false, true)) {
+                log.info("The order book is already being read; skipping this run");
+                return false;
+            }
+            currentRun = done;
+        }
+        var started = System.nanoTime();
+        var outcome = "failed with an error";
+        log.info("Order book loading started for region {} ({} pages at a time)", hub.regionId(), parallel);
+        try {
+            outcome = readAndStore();
+            return true;
+        } finally {
+            log.info("Order book loading stopped after {}: {}", ContractLoader.elapsed(System.nanoTime() - started), outcome);
+            running.set(false);
+            done.complete(null);
+        }
+    }
+
+    private String readAndStore() {
+        var result = read();
+        if (result.outcome() == EsiResult.Outcome.FAILED && result.expires() != null) {
+            log.info("{}; reading the next copy after {}", result.problem(), result.expires());
+            if (waitUntilStopped(Duration.between(clock.instant(), result.expires()).plus(afterExpiry))) {
+                return "the application is stopping";
+            }
+            result = read();
+        }
+        if (result.outcome() == EsiResult.Outcome.UNCHANGED && prices.asOf(hub.regionId()).isEmpty()) {
+            // nothing is stored, but ESI's client remembers a copy: the table was emptied, or storing it failed
+            esi.forgetRegionMarketOrders(hub.regionId());
+            result = read();
+        }
+        return switch (result.outcome()) {
+            case UPDATED -> store(result.data());
+            case UNCHANGED -> "unchanged, " + prices.confirm(hub.regionId(), clock.instant()) + " prices confirmed";
+            case FAILED -> {
+                log.warn("The order book was not loaded: {}", result.problem());
+                yield "not loaded: " + result.problem();
+            }
+        };
+    }
+
+    private EsiResult<List<MarketOrder>> read() {
+        return esi.regionMarketOrders(hub.regionId(), order -> order.locationId() == hub.stationId(), parallel,
+                this::stopped);
+    }
+
+    private String store(List<MarketOrder> orders) {
+        var priced = SnapshotPricing.prices(orders);
+        var stored = false;
+        try {
+            prices.replace(hub.regionId(), priced, clock.instant());
+            stored = true;
+        } finally {
+            if (!stored) {
+                // otherwise ESI's client would say "unchanged" and the older prices would be confirmed as this copy's
+                esi.forgetRegionMarketOrders(hub.regionId());
+            }
+        }
+        return priced.size() + " items priced from " + orders.size() + " orders at the hub";
+    }
+
+    private boolean stopped() {
+        return stopping.getCount() == 0;
+    }
+
+    /** Waits that long, and says whether the application began to stop meanwhile. */
+    private boolean waitUntilStopped(Duration wait) {
+        try {
+            return stopping.await(Math.max(0, wait.toMillis()), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return true;
+        }
+    }
+
+    /**
+     * Asks the run to stop and waits for it, so that the database pool is still open while it finishes. A run that is
+     * waiting for the next copy ends at once, and one that is reading asks for no more pages. Prices are replaced in one
+     * transaction, so a run that is cut off leaves nothing half written.
+     */
+    @PreDestroy
+    public void stop() {
+        CompletableFuture<Void> run;
+        synchronized (lifecycle) {
+            stopping.countDown();
+            run = currentRun;
+        }
+        try {
+            run.get(shutdownWait.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            log.warn("The order book loader did not stop within {}; shutting down anyway",
+                    ContractLoader.elapsed(shutdownWait.toNanos()));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException e) {
+            // the run ended with an error, which it has already logged
+        }
+    }
+}

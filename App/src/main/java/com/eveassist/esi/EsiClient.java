@@ -1,6 +1,8 @@
 package com.eveassist.esi;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 /**
  * Every call to ESI goes through here, so that caching, rate limits and the error limit are kept in one place.
@@ -14,6 +16,22 @@ public interface EsiClient {
      * what it stored.
      */
     EsiResult<List<MarketOrder>> marketOrders(int regionId, int typeId);
+
+    /**
+     * The orders in a region that {@code keep} accepts, from the whole of {@code GET /markets/{region_id}/orders}. That
+     * is hundreds of pages of one copy, which ESI replaces every few minutes, so {@code atOnce} pages are read at a time,
+     * and only the accepted orders are held. When the pages are not all of one copy the result is
+     * {@link EsiResult.Outcome#FAILED} and its {@code expires} says when the newer copy ends, so that the caller can read
+     * that one instead. Every other failure has no {@code expires}. Once {@code stop} says so, no more pages are asked
+     * for and the result is a failure. The other outcomes are those of {@link #marketOrders}.
+     */
+    EsiResult<List<MarketOrder>> regionMarketOrders(int regionId, Predicate<MarketOrder> keep, int atOnce, BooleanSupplier stop);
+
+    /**
+     * Forgets the stored {@code ETag} and expiry of a region's whole order book, so that the next call reads all of it.
+     * For a caller that holds nothing of it. What is stored about single items stays.
+     */
+    void forgetRegionMarketOrders(int regionId);
 
     /**
      * CCP's adjusted and average price of every item type, from {@code GET /markets/prices}. Public, not paginated, and cached by ESI
