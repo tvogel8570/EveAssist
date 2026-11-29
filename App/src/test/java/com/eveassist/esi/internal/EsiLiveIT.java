@@ -33,6 +33,11 @@ class EsiLiveIT {
             }
 
             @Override
+            public void forget(String key) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
             public void forgetPrefix(String keyPrefix) {
                 stored.keySet().removeIf(key -> key.startsWith(keyPrefix));
             }
@@ -67,6 +72,11 @@ class EsiLiveIT {
             @Override
             public void save(String key, Entry entry, Instant fetchedAt) {
                 stored.put(key, entry);
+            }
+
+            @Override
+            public void forget(String key) {
+                throw new UnsupportedOperationException();
             }
 
             @Override

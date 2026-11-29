@@ -61,6 +61,11 @@ class HttpEsiClientConcurrencyTest {
             }
 
             @Override
+            public synchronized void forget(String key) {
+                cache.remove(key);
+            }
+
+            @Override
             public synchronized void forgetPrefix(String keyPrefix) {
                 cache.keySet().removeIf(key -> key.startsWith(keyPrefix));
             }

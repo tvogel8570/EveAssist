@@ -32,6 +32,16 @@ interface OrdersEsi extends EsiClient {
     }
 
     @Override
+    default EsiResult<List<com.eveassist.esi.MarketHistoryDay>> marketHistory(int regionId, int typeId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    default void forgetMarketHistory(int regionId, int typeId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     default void forgetMarketPrices() {
         throw new UnsupportedOperationException();
     }

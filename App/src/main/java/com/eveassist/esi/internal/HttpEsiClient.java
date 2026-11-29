@@ -7,6 +7,7 @@ import com.eveassist.esi.CharacterBlueprint;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.StructureLookup;
 import com.eveassist.esi.EsiResult;
+import com.eveassist.esi.MarketHistoryDay;
 import com.eveassist.esi.MarketOrder;
 import com.eveassist.esi.MarketPrice;
 import com.eveassist.esi.PublicContract;
@@ -17,6 +18,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -48,6 +50,8 @@ class HttpEsiClient implements EsiClient {
     private static final Logger log = LoggerFactory.getLogger(HttpEsiClient.class);
     private static final String MARKET_ORDER_GROUP = "market-order";
     private static final String MARKET_PRICE_GROUP = "market-price";
+    /** ESI's OpenAPI spec names no rate-limit group for this route, so only the error limit applies. */
+    private static final String MARKET_HISTORY_GROUP = "market-history";
     /** 1,800 tokens per 15 minutes per character, from ESI's OpenAPI spec. */
     private static final String CHARACTER_ASSET_GROUP = "char-asset";
     private static final String CHARACTER_INDUSTRY_GROUP = "char-industry";
@@ -198,6 +202,24 @@ class HttpEsiClient implements EsiClient {
         cache.save(key, new EsiCache.Entry(stored.etag(), stored.lastModified(), expires), clock.instant());
         var modified = headers.getLastModified();
         return EsiResult.unchanged(expires, modified < 0 ? stored.lastModified() : Instant.ofEpochMilli(modified));
+    }
+
+    @Override
+    public EsiResult<List<MarketHistoryDay>> marketHistory(int regionId, int typeId) {
+        return paged(MARKET_HISTORY_GROUP, history(regionId, typeId), true, false, false,
+                new ParameterizedTypeReference<List<EsiHistoryDay>>() { }, null)
+                .map(days -> days.stream().map(day -> new MarketHistoryDay(day.date(), day.average(), day.highest(),
+                        day.lowest(), day.volume(), day.orderCount())).toList());
+    }
+
+    @Override
+    public void forgetMarketHistory(int regionId, int typeId) {
+        // the one key, not a prefix: the history of item 34 is a prefix of item 340's
+        cache.forget(history(regionId, typeId).substring(1));
+    }
+
+    private static String history(int regionId, int typeId) {
+        return "/markets/%d/history?type_id=%d".formatted(regionId, typeId);
     }
 
     @Override
@@ -763,6 +785,11 @@ class HttpEsiClient implements EsiClient {
     private static PublicContractItem toPublicContractItem(EsiContractItem item) {
         return new PublicContractItem(item.recordId(), item.typeId(), item.quantity(), item.included(),
                 Boolean.TRUE.equals(item.blueprintCopy()), item.materialEfficiency(), item.timeEfficiency(), item.runs());
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record EsiHistoryDay(LocalDate date, BigDecimal average, BigDecimal highest, BigDecimal lowest, long volume,
+                         @JsonProperty("order_count") long orderCount) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

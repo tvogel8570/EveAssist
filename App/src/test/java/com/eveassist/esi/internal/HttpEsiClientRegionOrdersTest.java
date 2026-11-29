@@ -96,6 +96,11 @@ class HttpEsiClientRegionOrdersTest {
             }
 
             @Override
+            public void forget(String key) {
+                stored.remove(key);
+            }
+
+            @Override
             public void forgetPrefix(String keyPrefix) {
                 stored.keySet().removeIf(key -> key.startsWith(keyPrefix));
             }

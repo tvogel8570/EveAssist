@@ -463,6 +463,16 @@ public class TestEsi implements EsiClient {
     public void forgetRegionMarketOrders(int regionId) {
     }
 
+    /** As for the order book: the tests of the history loader script their own. */
+    @Override
+    public EsiResult<List<com.eveassist.esi.MarketHistoryDay>> marketHistory(int regionId, int typeId) {
+        return EsiResult.failed("test ESI has no market history");
+    }
+
+    @Override
+    public void forgetMarketHistory(int regionId, int typeId) {
+    }
+
     private final List<PublicContract> contracts = new CopyOnWriteArrayList<>();
     private final Map<Long, List<PublicContractItem>> contractItems = new ConcurrentHashMap<>();
     private final List<Long> itemsAsked = new CopyOnWriteArrayList<>();

@@ -32,6 +32,11 @@ class JdbcEsiCache implements EsiCache {
     }
 
     @Override
+    public void forget(String key) {
+        jdbc.sql("DELETE FROM esi_cache WHERE cache_key = :key").param("key", key).update();
+    }
+
+    @Override
     public void save(String key, Entry entry, Instant fetchedAt) {
         jdbc.sql("""
                 INSERT INTO esi_cache (cache_key, etag, last_modified, expires, fetched_at)

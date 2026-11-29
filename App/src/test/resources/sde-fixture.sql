@@ -22,7 +22,7 @@ INSERT INTO sde."staStations" VALUES
     (60008494, 30002187, 10000043, 'Amarr VIII (Oris) - Emperor Family Academy');
 
 CREATE TABLE sde."invTypes" ("typeID" integer PRIMARY KEY, "groupID" integer, "typeName" varchar(100), published boolean,
-    volume double precision, "packagedVolume" double precision);
+    volume double precision, "packagedVolume" double precision, "marketGroupID" integer);
 INSERT INTO sde."invTypes" VALUES
     (1001, 1, 'Test Hauler', true),
     (1002, 2, 'Test Component', true),
@@ -52,6 +52,8 @@ UPDATE sde."invTypes" SET volume = 5000, "packagedVolume" = 1000 WHERE "typeID" 
 UPDATE sde."invTypes" SET volume = 2 WHERE "typeID" = 1002;
 UPDATE sde."invTypes" SET volume = 100 WHERE "typeID" = 1003;
 UPDATE sde."invTypes" SET volume = 0.01 WHERE "typeID" IN (34, 35, 36);
+-- Sold on the market: two products and a mineral. The other products have no market group.
+UPDATE sde."invTypes" SET "marketGroupID" = 1 WHERE "typeID" IN (34, 1001, 1002);
 
 CREATE TABLE sde."industryActivityProducts" ("typeID" integer, "activityID" integer, "productTypeID" integer, quantity integer);
 INSERT INTO sde."industryActivityProducts" VALUES
