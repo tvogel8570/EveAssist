@@ -74,6 +74,7 @@ GRANT SELECT ON TABLE
     holder_asset,
     jita_fetch,
     jita_order,
+    market_price,
     plan,
     plan_bought_part,
     plan_price,

@@ -4,6 +4,7 @@ import com.eveassist.esi.CharacterAsset;
 import com.eveassist.esi.CharacterBlueprint;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.EsiResult;
+import com.eveassist.esi.MarketOrder;
 import com.eveassist.esi.MarketPrice;
 import com.eveassist.esi.PublicContract;
 import com.eveassist.esi.PublicContractItem;
@@ -16,6 +17,17 @@ interface OrdersEsi extends EsiClient {
 
     @Override
     default EsiResult<List<MarketPrice>> marketPrices() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    default EsiResult<List<MarketOrder>> regionMarketOrders(
+            int regionId, java.util.function.Predicate<MarketOrder> keep, int atOnce, java.util.function.BooleanSupplier stop) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    default void forgetRegionMarketOrders(int regionId) {
         throw new UnsupportedOperationException();
     }
 

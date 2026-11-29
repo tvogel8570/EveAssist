@@ -48,4 +48,9 @@ public record EsiResult<T>(Outcome outcome, T data, Instant expires, Instant las
     public static <T> EsiResult<T> failed(String problem) {
         return new EsiResult<>(Outcome.FAILED, null, null, null, problem);
     }
+
+    /** A failure that a later call may well not repeat: ask again once {@code expires} has passed. */
+    public static <T> EsiResult<T> failedUntil(String problem, Instant expires) {
+        return new EsiResult<>(Outcome.FAILED, null, expires, null, problem);
+    }
 }

@@ -1,7 +1,7 @@
 # Market analysis: design and build order
 
-Status: drafted 2026-11-27. Nothing here is built. The [decisions below](#decisions-the-developer-2026-11-27) are
-**agreed**; the rest is **proposed**, for the developer's review before any migration or code.
+Status: drafted 2026-11-27. **Only the [order book](#order-book) loader (build step 1) is built.** The
+[decisions below](#decisions-the-developer-2026-11-27) are **agreed**; the rest is **proposed**.
 The requirements are in [Market analysis](../requirements/market-analysis.md), and the chosen page is
 [mocked up](../mockups/market-analysis-page.html).
 
@@ -73,6 +73,8 @@ could use it later.
 
 ### Order book
 
+**Built** (2026-11-29): `OrderBookLoader` and `OrderBookSchedule` in `market.internal`.
+
 **Agreed:** an exception, like the public contract list, to fetching only for a signed-in user (see
 [Background fetches](esi.md#background-fetches)). Plans and projects still fetch their prices only when a user asks.
 
@@ -84,16 +86,33 @@ could use it later.
   - The cost: two sources of Jita prices, which can differ by a few minutes. Moving plans and projects to the snapshot
     would be its own change.
   - When the price share becomes a user setting, the snapshot needs the orders kept, or one price per share. Not built.
-- **Pages must be read at the same time.** The client reads pages one after another and gives up when their
-  `Last-Modified` changes. Measured 2026-11-27: 30 pages took 15.9 s, so about **222 s** for 419 pages, of the **300 s**
-  ESI keeps a copy. Eight at a time took **32 s** with one `Last-Modified` (11 MB compressed). The client gets a
-  concurrent read that keeps the same check.
-- A load that starts late in the 300 s fails the check. It then waits for the next copy and tries once more.
-- Only Jita orders are held while reading, so memory does not grow with the whole book. To be measured against the
-  production memory limit.
-- **Rate limit:** about 840 of 12,000 tokens in 15 minutes for each load. The loader leaves room for users: it uses
-  fewer than the 8 simultaneous calls (4 is the starting value, so its time must be measured again).
-- **Every 30 minutes** (agreed), with a switch, first delay and interval as properties, like the contract loader's.
+- **Pages are read at the same time** (`EsiClient.regionMarketOrders`). The client's other routes read pages one after
+  another, which took 15.9 s for 30 pages on 2026-11-27, so about **222 s** for the book, of the **300 s** ESI keeps a
+  copy. The concurrent read keeps the same check, that every page has one `Last-Modified`.
+- A load that starts late in the 300 s fails the check. It then waits until the newer copy expires, 5 seconds more,
+  and reads once more.
+- Only Jita orders are held while reading.
+- When ESI says the book is unchanged and nothing is stored, or storing fails, the stored `ETag` of the whole book is
+  forgotten, so that older prices are never confirmed as current. What is cached for single items stays.
+- **Rate limit:** the loader leaves room for users by using 4 of the 8 simultaneous calls
+  (`eveassist.market.orders.parallel`).
+- **Every 30 minutes** (agreed), first after 2 minutes. `eveassist.market.orders.background` switches it off, and
+  `initial-delay`, `interval`, `parallel` and `shutdown-wait` are properties there too.
+
+**Measured** 2026-11-29 on the development computer, calling the built client and pricing against real ESI, with an
+in-memory cache and a 512 MB heap limit. One load each, so a single sample:
+
+| Pages at a time | Read | Heap at its highest | Tokens left of 12,000 afterwards |
+|---|---|---|---|
+| 4 | 16.7 s | 91 MB | 11,160 (420 calls) |
+| 8, straight after | 13.2 s | 76 MB | 10,320 |
+
+344,255 Jita orders were kept (45 MB while held) and gave prices for 19,234 items in under 0.2 s. All calls answered
+200. The responses carried no error-limit header. Production gives the app 1,280 MB, three quarters of it for the heap.
+**In the application**, run by the developer on 2026-11-29: the first scheduled load took **16.7 s** from its start line to
+its stop line, reading and storing included, and stored prices for 19,234 items from 344,235 orders (17,131 with a sell
+price, 18,104 with a buy price), 1.6 MB with the index. The next scheduled load, 30 minutes later,
+replaced those rows in **16.5 s** (19,234 items from 344,117 orders).
 
 ### History
 
@@ -203,5 +222,5 @@ Each step is merged on its own, with its tests, and is useful or observable by i
 
 ## Open questions
 
-None at present. Left to measure while building: the loader's time at 4 calls at once and its memory against the
-production limit, the size of a stored result, and the history pass against the error limit.
+None at present. Left to measure while building: the size of a stored result, and the history pass against the error
+limit.
