@@ -1,7 +1,7 @@
 # Market analysis: design and build order
 
 Status: drafted 2026-11-27. **The [order book](#order-book) and [history](#history) loaders (build steps 1 and 2) are
-built.** The
+built**, and of step 3 the items, the run and its storage, with no page yet. The
 [decisions below](#decisions-the-developer-2026-11-27) are **agreed**; the rest is **proposed**.
 The requirements are in [Market analysis](../requirements/market-analysis.md), and the chosen page is
 [mocked up](../mockups/market-analysis-page.html).
@@ -55,7 +55,8 @@ flowchart LR
     page --> user
 ```
 
-A run reads only stored data. It asks ESI nothing, so its time does not depend on ESI.
+A run costs from stored data. The one thing it asks ESI for is the adjusted prices (see [Running an
+analysis](#running-an-analysis)).
 
 ## Where the code lives
 
@@ -216,24 +217,40 @@ reads it yet.
 
 ## Running an analysis
 
-One use case, synchronous, with the page's busy state:
+**Built** (2026-11-29, `industry.internal.analysis`): the use cases `AnalysisEditing`, `AnalysisQueries` and
+`AnalysisRuns`. Nothing calls them yet, since there is no page.
 
-1. Load the analysis and its settings; take the items under its branches from `sde`, leaving out
-   [recipes that need their own product](https://github.com/tvogel8570/EveAssist/issues/76).
-2. Load once, for all items: prices, history figures, adjusted prices, blueprint copy prices and the facility.
-3. For each item, choose the parts to buy, cost it with `ProjectCosting` for 10 runs (1 for a capital ship or structure),
-   and work out revenue, fees, margin and warnings.
-4. Replace the stored result in one transaction.
+One use case, synchronous:
+
+1. Load the analysis; take the level one items under its branches from `sde`, leaving out
+   [recipes that need their own product](https://github.com/tvogel8570/EveAssist/issues/76). Tech II comes in step 6.
+2. Read the price snapshot (`PriceSnapshotService`) for the items and everything below them. With no snapshot the run is
+   refused. **Refresh the adjusted prices**, as costing a project does, because nothing else keeps them current. ESI
+   keeps them for an hour, and a failed refresh uses the stored ones. **This departs from the first proposal that a run
+   asks ESI nothing** (changed while building; for the developer's review).
+3. For each item (`ItemEvaluation`), choose the parts to buy, cost it with `ProjectCosting` for 10 runs (1 for a capital
+   ship or structure), and work out revenue, fees, margin and warnings.
+4. Replace the stored result in one transaction, only if the analysis still has the version that was run.
 
 - **`ProjectCosting` is reused unchanged**, with time value and contract fee zero. Selling fees and margin are the
-  analysis's own, because a project's quote has no market fees.
+  analysis's own, because a project's quote has no market fees. Margin is the profit after fees on the sale price.
 - Its delivered cost **credits surplus parts** at the material price. The breakdown shows that line.
-- Jobs are cut at **least cost**, the built-in split of a project.
-- **Cheapest** (agreed as an estimate): a part's unit cost is its materials, at their cheapest, plus its job fee, worked out once per run of the
-  analysis for a batch of 100 runs, and compared with its price. It is an estimate: rounding at the real batch size can
-  differ. A part with no price is built. A recipe that leads back to itself buys that part.
-- **Time:** about 1 s for all 4,030 items ([timed](../requirements/market-analysis.md#how-long-a-run-takes)), so no
-  background job. A second run of the same analysis while one is going is refused.
+- An item with an unpriced material has **no cost, profit or margin**. One that cannot be sold at the selling basis has a
+  cost and no margin.
+- Jobs are cut at **least cost**, the built-in split of a project. Blueprint cost is zero until contract prices (step 4).
+- **Parts.** Tech II and III parts are **bought**, because their blueprint cost is not worked out, except capital parts,
+  which are built at ME 10 / TE 10.
+- **Cheapest** (`PartChoice` in `costing`, agreed as an estimate): a part's unit cost is its materials, at their
+  cheapest, plus its job fee, worked out once per run for a batch of 100 runs, and compared with its price. A part with
+  no price is built. A part with a price is bought when its materials cannot be priced. A recipe that leads back to itself
+  buys that part.
+- **Fees** are three typed figures (sales tax and broker fee in percent, and a flat fee), applied as they stand
+  whatever the basis. `SellingBasis.startingFees` gives what choosing a basis fills in, worked out for a
+  `TradingProfile` (Accounting, Broker Relations and both standings). Nothing gives it another profile than the assumed
+  one (V, V, no standings) yet, and none is stored. A new analysis has the sell order's. The flat fee is paid once a batch, shared by its units, and taken from the profit, not added to the cost.
+- **A second run** of an analysis while one is going is refused (in memory, per instance).
+- **Time:** about 1 s for all 4,030 items was [timed](../requirements/market-analysis.md#how-long-a-run-takes) with a
+  throwaway program. The built run has **not** been timed.
 
 ## Tables
 
@@ -246,8 +263,8 @@ The analysis tables are account-owned, with `ON DELETE CASCADE` from the account
 
 | Table | Holds |
 |---|---|
-| `analysis` | `public_id`, `owner_account_id`, name, `version`, the settings (facility, builder, hauling, price basis, parts, selling basis, fee percents, volume filters, show-unobtainable, include items without a margin), and the last run: when, which version and SDE, how old its data was |
-| `analysis_branch` | The chosen market groups and the Tech II cost per run typed for a branch or sub-group |
+| `analysis` | `public_id`, `owner_account_id`, name, `version`, the settings (facility, builder, hauling, material price side, parts, selling basis, sales tax, broker fee and flat fee), and the last run: when, which version and SDE, whether with a facility, how old its prices were. The volume filters and checkboxes come with steps 4 and 5 |
+| `analysis_branch` | The chosen market groups. The Tech II cost per run comes with step 6 |
 | `analysis_skill` | The builder's skill levels, copied from the project defaults when the analysis is created |
 | `analysis_result` | One row per item of the last run: the sortable columns as columns, warnings and flags, and the breakdown as a `jsonb` display document with a format version |
 
@@ -274,7 +291,8 @@ The analysis tables are account-owned, with `ON DELETE CASCADE` from the account
 
 ## Privacy and export
 
-`analysis` data gets an `AccountDataSource`, so it is in the export and the deletion count from the first migration. The
+`analysis` data has an `AccountDataSource` from its first migration, so it is in the export and the deletion count. It
+lists what the user chose, not the results, which a run gives again. Support may not read the analysis tables. The
 privacy statement changes with it ([#63](https://github.com/tvogel8570/EveAssist/issues/63)). The market tables hold
 public data only.
 

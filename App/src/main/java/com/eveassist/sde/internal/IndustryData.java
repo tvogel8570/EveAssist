@@ -4,6 +4,7 @@ import java.util.HashSet;
 import java.util.Collection;
 import java.util.ArrayDeque;
 import com.eveassist.sde.MarketProduct;
+import com.eveassist.sde.ProductKind;
 import com.eveassist.sde.MarketGroup;
 import com.eveassist.sde.ItemType;
 import com.eveassist.sde.Recipe;
@@ -38,6 +39,7 @@ public class IndustryData {
     private final Set<TypeId> blueprints;
     private final Set<TypeId> marketProducts;
     private final List<MarketGroup> marketGroups;
+    private final Map<TypeId, ProductKind> kinds;
     /** The market products that can be costed, by the branch they are listed in. */
     private final Map<Integer, List<MarketProduct>> productsByMarketGroup;
     private final Set<TypeId> abyssalTypes;
@@ -84,6 +86,21 @@ public class IndustryData {
                 .query((rs, row) -> new MarketGroup(rs.getInt("marketGroupID"),
                         rs.getObject("parentGroupID", Integer.class), rs.getString("marketGroupName")))
                 .list());
+        var allKinds = new HashMap<TypeId, ProductKind>();
+        jdbc.sql("""
+                SELECT t."typeID", g."groupID", g."categoryID", m."metaGroupID"
+                FROM sde."invTypes" t JOIN sde."invGroups" g ON g."groupID" = t."groupID"
+                LEFT JOIN sde."invMetaTypes" m ON m."typeID" = t."typeID"
+                """)
+                .query(rs -> {
+                    var type = new TypeId(rs.getInt("typeID"));
+                    if (recipes.containsKey(type)) {
+                        allKinds.put(type, new ProductKind(
+                                ProductKinds.techLevel(rs.getObject("metaGroupID", Integer.class)),
+                                ProductKinds.productClass(rs.getInt("groupID"), rs.getInt("categoryID"))));
+                    }
+                });
+        kinds = Map.copyOf(allKinds);
         productsByMarketGroup = jdbc.sql("""
                 SELECT t."typeID", t."marketGroupID", g."groupID", g."categoryID", m."metaGroupID"
                 FROM sde."invTypes" t JOIN sde."invGroups" g ON g."groupID" = t."groupID"
@@ -102,6 +119,10 @@ public class IndustryData {
     private static boolean canBeCosted(Recipe recipe) {
         return recipe != null
                 && recipe.materials().stream().noneMatch(material -> material.material().equals(recipe.product()));
+    }
+
+    public Optional<ProductKind> productKind(TypeId product) {
+        return Optional.ofNullable(kinds.get(product));
     }
 
     public List<MarketGroup> marketGroups() {

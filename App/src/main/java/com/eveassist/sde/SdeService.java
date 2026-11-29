@@ -80,6 +80,11 @@ public class SdeService {
         return Set.copyOf(result);
     }
 
+    /** The tech level and class of an item a manufacturing blueprint makes, or empty for any other item. */
+    public Optional<ProductKind> productKind(TypeId product) {
+        return data.productKind(product);
+    }
+
     /** Every branch of the game's market tree. */
     public List<MarketGroup> marketGroups() {
         return data.marketGroups();
