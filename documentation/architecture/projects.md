@@ -43,11 +43,16 @@ plan into a new Draft, and the plan is not changed afterwards. *Issue quote* fre
 *New version from this quote* copies that quote back into the project's tables and makes it a Draft again, and the earlier quote stays as sent.
 **Archived** is a separate flag and does not change the state.
 
-```
-project ─┬─ product, bought part, item, skill, price           the working inputs, in tables you can query
-         ├─ costing (latest, replaced each time)  ── trace     the result of "Cost", for the Draft
-         └─ quote 1, 2, ...  each with its costing ── trace    frozen snapshots, never edited
-facility belongs to the account and is used by projects
+```mermaid
+flowchart LR
+    account["account"] --> facility["facility"]
+    project["project"] -. uses .-> facility
+    project --> inputs["product, bought part, item, skill, price<br/>the working inputs, in tables you can query"]
+    project --> costing["costing: the latest, replaced each time<br/>the result of Cost, for the Draft"]
+    costing --> trace["trace"]
+    project --> quote["quote 1, 2, ...<br/>frozen snapshots, never edited"]
+    quote --> quoteCosting["its costing"]
+    quoteCosting --> quoteTrace["trace"]
 ```
 
 Where it lives: the `industry` module, under `internal/project`: `domain` (`Project` as an `@AggregateRoot`, with `ProjectId` public like `PlanId`),

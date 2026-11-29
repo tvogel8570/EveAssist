@@ -18,12 +18,35 @@ The requirements are in [Market analysis](../requirements/market-analysis.md), a
 
 ## Shape
 
-```
-        background, no signed-in user                      a user's request
-ESI ──> market: order book loader  ──> price snapshot ─┐
-ESI ──> market: history loader     ──> daily history  ─┼─> industry/analysis: run ──> stored result ──> page
-        market: contract loader (built) ──> contracts ─┘        ^                        (sort, filter, breakdown)
-                                   sde (in memory): recipes, market tree, kinds
+```mermaid
+flowchart LR
+    esi[ESI]
+    user([User])
+
+    subgraph market[market: background, no signed-in user]
+        orders[Order book loader]
+        history[History loader]
+        contracts[Contract loader<br/>built]
+        snapshot[(Price snapshot)]
+        daily[(Daily history)]
+        offers[(Contracts)]
+    end
+
+    sde[sde, in memory<br/>recipes, market tree, kinds]
+
+    subgraph analysis[industry / analysis: a user's request]
+        run[Run]
+        result[(Stored result)]
+        page[Page<br/>sort, filter, breakdown]
+    end
+
+    esi --> orders --> snapshot --> run
+    esi --> history --> daily --> run
+    esi --> contracts --> offers --> run
+    sde --> run
+    user -- asks for a run --> run
+    run --> result --> page
+    page --> user
 ```
 
 A run reads only stored data. It asks ESI nothing, so its time does not depend on ESI.
