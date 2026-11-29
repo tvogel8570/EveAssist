@@ -85,6 +85,11 @@ class HttpEsiClientAssetsTest {
         }
 
         @Override
+        public void forget(String key) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public void forgetPrefix(String keyPrefix) {
             stored.keySet().removeIf(key -> key.startsWith(keyPrefix));
         }

@@ -25,3 +25,5 @@ eveassist:
       background: false
     orders:
       background: false
+    history:
+      background: false

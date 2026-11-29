@@ -1,0 +1,131 @@
+package com.eveassist.market.internal;
+
+import com.eveassist.esi.MarketHistoryDay;
+import com.eveassist.sde.TypeId;
+import java.sql.Date;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Market history by day and by month, and when each item was read. Public data, so no call takes a viewer. */
+@Repository
+public class MarketHistoryRepository {
+
+    private final JdbcClient jdbc;
+    private final JdbcTemplate batch;
+
+    MarketHistoryRepository(JdbcClient jdbc, JdbcTemplate batch) {
+        this.jdbc = jdbc;
+        this.batch = batch;
+    }
+
+    /**
+     * Stores what ESI gave for one item. The days become exactly these. A month's summary replaces the stored one unless it
+     * has fewer days traded, because the oldest month in ESI's answer can be cut short.
+     */
+    @Transactional
+    public void store(int regionId, TypeId type, List<MarketHistoryDay> days, List<MonthSummary> months, Instant fetchedAt) {
+        batch.batchUpdate("""
+                INSERT INTO market_history_month AS stored
+                    (region_id, type_id, month, volume, days_traded, average, highest, lowest, order_count)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (region_id, type_id, month) DO UPDATE SET volume = excluded.volume,
+                    days_traded = excluded.days_traded, average = excluded.average, highest = excluded.highest,
+                    lowest = excluded.lowest, order_count = excluded.order_count
+                WHERE excluded.days_traded >= stored.days_traded
+                """, months, 1000, (statement, month) -> {
+            statement.setInt(1, regionId);
+            statement.setInt(2, type.value());
+            statement.setDate(3, Date.valueOf(month.month()));
+            statement.setLong(4, month.volume());
+            statement.setInt(5, month.daysTraded());
+            statement.setBigDecimal(6, month.average());
+            statement.setBigDecimal(7, month.highest());
+            statement.setBigDecimal(8, month.lowest());
+            statement.setLong(9, month.orderCount());
+        });
+        jdbc.sql("DELETE FROM market_history WHERE region_id = :region AND type_id = :type")
+                .param("region", regionId).param("type", type.value()).update();
+        batch.batchUpdate("""
+                INSERT INTO market_history (region_id, type_id, day, volume, average, highest, lowest, order_count)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, days, 1000, (statement, day) -> {
+            statement.setInt(1, regionId);
+            statement.setInt(2, type.value());
+            statement.setDate(3, Date.valueOf(day.day()));
+            statement.setLong(4, day.volume());
+            statement.setBigDecimal(5, day.average());
+            statement.setBigDecimal(6, day.highest());
+            statement.setBigDecimal(7, day.lowest());
+            statement.setLong(8, day.orderCount());
+        });
+        jdbc.sql("""
+                INSERT INTO market_history_fetch (region_id, type_id, fetched_at) VALUES (:region, :type, :at)
+                ON CONFLICT (region_id, type_id) DO UPDATE SET fetched_at = excluded.fetched_at
+                """).param("region", regionId).param("type", type.value()).param("at", Timestamp.from(fetchedAt)).update();
+    }
+
+    /** Removes the region's days and months that are older than the oldest kept, of every item. */
+    @Transactional
+    public void purge(int regionId, LocalDate oldestDay, LocalDate oldestMonth) {
+        jdbc.sql("DELETE FROM market_history WHERE region_id = :region AND day < :oldest")
+                .param("region", regionId).param("oldest", Date.valueOf(oldestDay)).update();
+        jdbc.sql("DELETE FROM market_history_month WHERE region_id = :region AND month < :oldest")
+                .param("region", regionId).param("oldest", Date.valueOf(oldestMonth)).update();
+    }
+
+    /** When each item of the region that has been read was last read. */
+    public Map<TypeId, Instant> fetchTimes(int regionId) {
+        var result = new HashMap<TypeId, Instant>();
+        jdbc.sql("SELECT type_id, fetched_at FROM market_history_fetch WHERE region_id = :region").param("region", regionId)
+                .query(rs -> {
+                    result.put(new TypeId(rs.getInt("type_id")), rs.getTimestamp("fetched_at").toInstant());
+                });
+        return result;
+    }
+
+    /** Says that what is stored for an item that has been read is still current at that time. */
+    public void confirm(int regionId, TypeId type, Instant at) {
+        jdbc.sql("UPDATE market_history_fetch SET fetched_at = :at WHERE region_id = :region AND type_id = :type")
+                .param("at", Timestamp.from(at)).param("region", regionId).param("type", type.value()).update();
+    }
+
+    /** When the item was last read, or empty if it never was. */
+    public Optional<Instant> fetchedAt(int regionId, TypeId type) {
+        return jdbc.sql("SELECT fetched_at FROM market_history_fetch WHERE region_id = :region AND type_id = :type")
+                .param("region", regionId).param("type", type.value())
+                .query(Timestamp.class).optional().map(Timestamp::toInstant);
+    }
+
+    /** The stored days of one item, oldest first. */
+    public List<MarketHistoryDay> days(int regionId, TypeId type) {
+        return jdbc.sql("""
+                SELECT day, average, highest, lowest, volume, order_count FROM market_history
+                WHERE region_id = :region AND type_id = :type ORDER BY day
+                """).param("region", regionId).param("type", type.value())
+                .query((rs, row) -> new MarketHistoryDay(rs.getDate("day").toLocalDate(), rs.getBigDecimal("average"),
+                        rs.getBigDecimal("highest"), rs.getBigDecimal("lowest"), rs.getLong("volume"),
+                        rs.getLong("order_count")))
+                .list();
+    }
+
+    /** The stored month summaries of one item, oldest first. */
+    public List<MonthSummary> months(int regionId, TypeId type) {
+        return jdbc.sql("""
+                SELECT month, volume, days_traded, average, highest, lowest, order_count FROM market_history_month
+                WHERE region_id = :region AND type_id = :type ORDER BY month
+                """).param("region", regionId).param("type", type.value())
+                .query((rs, row) -> new MonthSummary(rs.getDate("month").toLocalDate(), rs.getLong("volume"),
+                        rs.getInt("days_traded"), rs.getBigDecimal("average"), rs.getBigDecimal("highest"),
+                        rs.getBigDecimal("lowest"), rs.getLong("order_count")))
+                .list();
+    }
+}

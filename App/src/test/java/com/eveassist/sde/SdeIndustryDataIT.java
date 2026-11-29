@@ -25,6 +25,12 @@ class SdeIndustryDataIT extends IntegrationTest {
     }
 
     @Test
+    void marketProductsAreWhatABlueprintMakesAndTheMarketSells() {
+        // Tritanium is sold but nothing makes it, and the Second Ship is made but has no market group
+        assertThat(sde.marketProducts()).containsExactlyInAnyOrder(HAULER, COMPONENT);
+    }
+
+    @Test
     void aTypeNoRecipeMakesOrUsesHasNoVolumeHere() {
         assertThat(sde.unitVolume(INDUSTRY)).isEmpty();
     }

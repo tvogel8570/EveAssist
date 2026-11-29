@@ -31,6 +31,7 @@ public class IndustryData {
     private final Map<TypeId, Recipe> recipes;
     private final Map<TypeId, Recipe> blueprintRecipes;
     private final Set<TypeId> blueprints;
+    private final Set<TypeId> marketProducts;
     private final Set<TypeId> abyssalTypes;
     private final Map<TypeId, BigDecimal> volumes;
     private final Map<TypeId, List<TimeSkill>> timeSkills;
@@ -61,6 +62,17 @@ public class IndustryData {
                 SELECT DISTINCT p."typeID" FROM sde."industryActivityProducts" p
                 JOIN sde."invTypes" t ON t."typeID" = p."typeID" AND t.published
                 """).query((rs, row) -> new TypeId(rs.getInt("typeID"))).list());
+        marketProducts = Set.copyOf(jdbc.sql("""
+                SELECT DISTINCT p."productTypeID" FROM sde."industryActivityProducts" p
+                JOIN sde."invTypes" blueprint ON blueprint."typeID" = p."typeID" AND blueprint.published
+                JOIN sde."invTypes" product ON product."typeID" = p."productTypeID" AND product.published
+                WHERE p."activityID" = :activity AND product."marketGroupID" IS NOT NULL
+                """).param("activity", MANUFACTURING)
+                .query((rs, row) -> new TypeId(rs.getInt("productTypeID"))).list());
+    }
+
+    public Set<TypeId> marketProducts() {
+        return marketProducts;
     }
 
     private static Map<TypeId, Recipe> loadRecipes(JdbcClient jdbc) {

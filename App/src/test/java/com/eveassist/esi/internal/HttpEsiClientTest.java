@@ -1,5 +1,8 @@
 package com.eveassist.esi.internal;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import com.eveassist.esi.MarketHistoryDay;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -45,6 +48,11 @@ class HttpEsiClientTest {
         @Override
         public void save(String key, Entry entry, Instant fetchedAt) {
             stored.put(key, entry);
+        }
+
+        @Override
+        public void forget(String key) {
+            stored.remove(key);
         }
 
         @Override
@@ -284,6 +292,58 @@ class HttpEsiClientTest {
 
         assertThat(result.outcome()).isEqualTo(EsiResult.Outcome.FAILED);
         assertThat(stored).isEmpty();
+    }
+
+    @Test
+    void readsAnItemsMarketHistoryWithoutAPageParameterAndAsksWithItsETagAfterItExpires() {
+        var history = "https://esi.test/markets/10000002/history?type_id=587";
+        var body = """
+                [{"average":219358.38,"date":"2026-11-27","highest":277300.0,"lowest":208000.0,"order_count":82,"volume":115},
+                 {"average":5.125,"date":"2026-11-28","highest":6,"lowest":5,"order_count":1,"volume":3000000000}]
+                """;
+        esi.expect(requestTo(history)).andRespond(page(body, "\"h\"", "Mon, 09 Nov 2026 11:05:00 GMT",
+                "Sun, 08 Nov 2026 11:05:00 GMT"));
+
+        var result = client.marketHistory(10000002, 587);
+        var beforeItExpires = client.marketHistory(10000002, 587);
+
+        assertThat(result.outcome()).isEqualTo(EsiResult.Outcome.UPDATED);
+        assertThat(beforeItExpires.outcome()).isEqualTo(EsiResult.Outcome.UNCHANGED);
+        assertThat(result.data()).containsExactly(
+                new MarketHistoryDay(LocalDate.parse("2026-11-27"), new BigDecimal("219358.38"), new BigDecimal("277300.0"),
+                        new BigDecimal("208000.0"), 115, 82),
+                new MarketHistoryDay(LocalDate.parse("2026-11-28"), new BigDecimal("5.125"), new BigDecimal("6"),
+                        new BigDecimal("5"), 3_000_000_000L, 1));
+        esi.verify();
+        esi.reset();
+        clock.advance(Duration.ofDays(1));
+        esi.expect(requestTo(history)).andExpect(header("If-None-Match", "\"h\""))
+                .andRespond(withStatus(HttpStatus.NOT_MODIFIED).header("Expires", "Tue, 10 Nov 2026 11:05:00 GMT"));
+
+        assertThat(client.marketHistory(10000002, 587).outcome()).isEqualTo(EsiResult.Outcome.UNCHANGED);
+        esi.verify();
+    }
+
+    @Test
+    void forgettingOneItemsHistoryKeepsWhatIsKnownAboutOtherItems() {
+        var entry = new EsiCache.Entry("\"x\"", null, clock.instant());
+        stored.put("markets/10000002/history?type_id=34", entry);
+        stored.put("markets/10000002/history?type_id=340", entry);
+
+        client.forgetMarketHistory(10000002, 34);
+
+        assertThat(stored.keySet()).containsExactly("markets/10000002/history?type_id=340");
+    }
+
+    @Test
+    void anItemThatNeverTradedHasAnEmptyHistory() {
+        esi.expect(requestTo("https://esi.test/markets/10000002/history?type_id=76375")).andRespond(page("[]", "\"e\"",
+                "Mon, 09 Nov 2026 11:05:00 GMT", "Sun, 08 Nov 2026 11:05:00 GMT"));
+
+        var result = client.marketHistory(10000002, 76375);
+
+        assertThat(result.outcome()).isEqualTo(EsiResult.Outcome.UPDATED);
+        assertThat(result.data()).isEmpty();
     }
 
     @Test

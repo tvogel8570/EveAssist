@@ -66,6 +66,11 @@ public class SdeService {
         return data.isBlueprint(id);
     }
 
+    /** The products a manufacturing blueprint makes that are sold on the market, so that have a price history. */
+    public Set<TypeId> marketProducts() {
+        return data.marketProducts();
+    }
+
     public Set<TypeId> materialTypes() {
         return data.materialTypes();
     }

@@ -91,7 +91,7 @@ need). It is switched off with `eveassist.market.contracts.background=false`, an
 shutdown wait can be set under `eveassist.market.contracts`. It uses the same client, so the simultaneous-call limit and the error-limit
 pause apply.
 
-**Exception: The Forge's order book and market history** (agreed 2026-11-27; the order book is built, the history is not). Public data, loaded for
+**Exception: The Forge's order book and market history** (agreed 2026-11-27, built 2026-11-29). Public data, loaded for
 [market analysis](market-analysis.md#market-data) with no signed-in user: the order book every 30 minutes, and each
 item's history once a day.
 

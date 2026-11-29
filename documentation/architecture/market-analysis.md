@@ -1,6 +1,7 @@
 # Market analysis: design and build order
 
-Status: drafted 2026-11-27. **Only the [order book](#order-book) loader (build step 1) is built.** The
+Status: drafted 2026-11-27. **The [order book](#order-book) and [history](#history) loaders (build steps 1 and 2) are
+built.** The
 [decisions below](#decisions-the-developer-2026-11-27) are **agreed**; the rest is **proposed**.
 The requirements are in [Market analysis](../requirements/market-analysis.md), and the chosen page is
 [mocked up](../mockups/market-analysis-page.html).
@@ -116,8 +117,31 @@ replaced those rows in **16.5 s** (19,234 items from 344,117 orders).
 
 ### History
 
+**Built** (2026-11-29): `HistoryLoader`, `HistorySchedule`, `HistoryRules` and `MarketHistoryRepository` in
+`market.internal`, with `SdeService.marketProducts()` for the items.
+
+**In the application**, run by the developer on 2026-11-29: the first pass read **4,030 items in 2 m 52 s** (about 23 a
+second at 4 at a time), with **none failed**. It stored 162,117 day rows for 3,791 items (2026-09-30 to 11-28; 239 items
+had no trade in those 60 days), 44,192 month summaries for 3,919 items (the 12 months 2025-11 to 2026-10), 18 MB and
+5.2 MB with their indexes, and an `ETag` for every item. **Not seen:** a later day's pass, and how many items it finds
+unchanged. The remaining error limit was not logged.
+
 - For each item an analysis could rank (published manufacturable products with a market group), `GET
-  /markets/10000002/history?type_id=`. The route expires daily at 11:05 UTC, so one pass a day after that.
+  /markets/10000002/history?type_id=`. ESI replaces the answers once a day at about 11:05 UTC (its copies were dated
+  11:03 and 11:05:50), so an item is **due** when it was last read before the latest **11:10 UTC**.
+- The loader starts after 3 minutes and then every **15 minutes**. A run with nothing due asks ESI nothing, so the new
+  day, a restart and failed items are all picked up this way. `eveassist.market.history.background` switches it off, and
+  `initial-delay`, `interval`, `parallel` (4) and `shutdown-wait` are properties there too.
+- Items are asked for in chunks of 40, and each is stored in its own transaction. A chunk that brings nothing ends the
+  run. An item that fails stays due.
+- **The ESI client caches each item's `ETag` and expiry**, as for other routes (the developer asked for it on
+  2026-11-29), one `esi_cache` row an item. An unchanged answer is not sent again: the item is marked as read and what is
+  stored stays.
+  - The loader forgets an item's `ETag` before its **first read of a month**, and when it has never read it: a finished
+    month is summarised from the days ESI sends.
+  - It also forgets it when storing fails.
+  - How often ESI answers "unchanged" from one day to the next has **not been seen**. The loader's log line counts it.
+- An item that never traded answers with an empty list (seen 2026-11-29).
 - Stored as `market_history` (`region_id`, `type_id`, `day`, `volume`, `average`, `highest`, `lowest`, `order_count`).
   `market_history_fetch` (`region_id`, `type_id`) records when each item was read, so **"not collected yet" is different from "not traded"**.
 - **Kept** (agreed): every day of the **last 60**, and a **summary of each month for 5 years**. An analysis uses only the
@@ -134,9 +158,8 @@ replaced those rows in **16.5 s** (19,234 items from 344,117 orders).
   - A month with no trade has no row.
   - At most 60 summaries and 60 days an item, so under 500,000 rows for 4,030 items.
 - A day without a row counts as zero, as in the [measurement](../requirements/market-analysis.md#minimum-volume).
-- About 4,000 requests: some **10 minutes** at the 7 a second seen. No rate limit is documented for the route, so the
+- About 4,000 requests: under **3 minutes** in the first pass. No rate limit is documented for the route, so the
   loader watches the error limit and the checkpoint in [Background fetches](esi.md#background-fetches) applies.
-- A restart continues with the items not read since the last 11:05.
 
 ### While data is missing
 
@@ -222,5 +245,5 @@ Each step is merged on its own, with its tests, and is useful or observable by i
 
 ## Open questions
 
-None at present. Left to measure while building: the size of a stored result, and the history pass against the error
-limit.
+None at present. Left to measure while building: the size of a stored result, and how many items a later day's history pass finds
+unchanged.

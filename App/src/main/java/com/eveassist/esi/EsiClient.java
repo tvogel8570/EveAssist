@@ -34,6 +34,18 @@ public interface EsiClient {
     void forgetRegionMarketOrders(int regionId);
 
     /**
+     * An item's daily trade in a region, from {@code GET /markets/{region_id}/history?type_id=...}, as far back as ESI
+     * keeps it. An item that never traded has no days. The outcomes are those of {@link #marketOrders}.
+     */
+    EsiResult<List<MarketHistoryDay>> marketHistory(int regionId, int typeId);
+
+    /**
+     * Forgets the stored {@code ETag} and expiry of one item's history, so that the next call reads all of it. For a
+     * caller that needs the days themselves, or could not keep them.
+     */
+    void forgetMarketHistory(int regionId, int typeId);
+
+    /**
      * CCP's adjusted and average price of every item type, from {@code GET /markets/prices}. Public, not paginated, and cached by ESI
      * for an hour, so a call before that is answered from the client's own copy. The outcomes are those of {@link #marketOrders}.
      */
