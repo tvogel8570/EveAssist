@@ -34,6 +34,10 @@ When the developer asks for a mockup, make it a static HTML page in `documentati
 page is self-contained (inline CSS and JS, no network), uses fake data in the app's dark theme, and opens with a
 "Mockup, fake data" bar. Put alternative designs in one page, with buttons in that bar to switch between them.
 
+## Diagrams
+
+Draw diagrams in Markdown files as Mermaid (a ` ```mermaid ` block) by default, not as ASCII art.
+
 ## Code and architecture decisions
 
 `documentation/architecture/` and the code must not drift apart. Code that departs from a **proposed** decision updates

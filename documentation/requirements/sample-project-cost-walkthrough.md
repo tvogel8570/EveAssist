@@ -40,14 +40,19 @@ planetary industry that the first version does not model. Everything else with a
 
 ## The flow
 
-```
-products ──► walk the tree, parents first ──► for each built item:
-                                                demand ──► runs ──► jobs (splitter) ──► JobCosting per job
-                                                                      │                  materials, time, EIV, install cost
-                                                                      └── materials are added to the demand of the items below
-             items that are bought ──► price × demand, and the m³ to haul
-             lines: materials + install + blueprint + time value + hauling + contract fee − surplus
-             ──► delivered cost ──► quote (margin on the price, rounded up) and the market comparison
+```mermaid
+flowchart TD
+    products["products"] --> walk["walk the tree, parents first"]
+    walk -- each built item --> demand["demand"]
+    demand --> runs["runs"]
+    runs --> jobs["jobs<br/>(splitter)"]
+    jobs --> costing["JobCosting per job<br/>materials, time, EIV, install cost"]
+    costing -. materials are added to the demand of the items below .-> demand
+    walk -- each item that is bought --> bought["price × demand,<br/>and the m³ to haul"]
+    costing --> lines["lines: materials + install + blueprint + time value<br/>+ hauling + contract fee − surplus"]
+    bought --> lines
+    lines --> delivered["delivered cost"]
+    delivered --> quote["quote: margin on the price, rounded up,<br/>and the market comparison"]
 ```
 
 Two properties drive everything:
