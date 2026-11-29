@@ -1,5 +1,6 @@
 package com.eveassist.sde;
 
+import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.eveassist.IntegrationTest;
@@ -14,6 +15,9 @@ class SdeIndustryDataIT extends IntegrationTest {
     private static final TypeId NANITE = new TypeId(11442);
     private static final TypeId MECHANICAL = new TypeId(11452);
 
+    private static final TypeId ZETA_FREIGHTER = new TypeId(1020);
+    private static final TypeId ZETA_SILO = new TypeId(1021);
+
     @Autowired
     SdeService sde;
 
@@ -27,7 +31,7 @@ class SdeIndustryDataIT extends IntegrationTest {
     @Test
     void marketProductsAreWhatABlueprintMakesAndTheMarketSells() {
         // Tritanium is sold but nothing makes it, and the Second Ship is made but has no market group
-        assertThat(sde.marketProducts()).containsExactlyInAnyOrder(HAULER, COMPONENT);
+        assertThat(sde.marketProducts()).containsExactlyInAnyOrder(HAULER, COMPONENT, ZETA_FREIGHTER, ZETA_SILO);
     }
 
     @Test
@@ -43,6 +47,35 @@ class SdeIndustryDataIT extends IntegrationTest {
         // used only by a product the market does not sell
         assertThat(sde.materialTypes()).anySatisfy(material ->
                 assertThat(sde.marketProductsAndMaterials()).doesNotContain(material));
+    }
+
+    @Test
+    void aProductCarriesItsTechLevelAndClassAndARecipeThatNeedsItsOwnProductIsLeftOut() {
+        // the silo is listed in the same branch
+        assertThat(sde.marketProductsUnder(List.of(4)))
+                .containsExactly(new MarketProduct(ZETA_FREIGHTER, 4, TechLevel.TWO, ProductClass.CAPITAL_SHIP));
+    }
+
+    @Test
+    void theMarketTreeHasEveryBranchWithTheOneItIsIn() {
+        assertThat(sde.marketGroups()).containsExactlyInAnyOrder(new MarketGroup(2, null, "Test Goods"),
+                new MarketGroup(1, 2, "Test Branch"), new MarketGroup(3, 2, "Empty Branch"),
+                new MarketGroup(4, null, "Other Goods"));
+    }
+
+    @Test
+    void aBranchGivesTheProductsListedAnywhereBelowIt() {
+        var expected = new MarketProduct[] {
+                new MarketProduct(HAULER, 1, TechLevel.ONE, ProductClass.OTHER),
+                new MarketProduct(COMPONENT, 1, TechLevel.ONE, ProductClass.OTHER)};
+
+        // Tritanium is listed there too, but no blueprint makes it
+        assertThat(sde.marketProductsUnder(List.of(2))).containsExactly(expected);
+        assertThat(sde.marketProductsUnder(List.of(1))).containsExactly(expected);
+        // chosen twice over, each product is still there once
+        assertThat(sde.marketProductsUnder(List.of(1, 2, 2))).containsExactly(expected);
+        assertThat(sde.marketProductsUnder(List.of(3, 999))).isEmpty();
+        assertThat(sde.marketProductsUnder(List.of())).isEmpty();
     }
 
     @Test

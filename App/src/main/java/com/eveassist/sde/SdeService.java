@@ -1,6 +1,7 @@
 package com.eveassist.sde;
 
 import com.eveassist.sde.internal.IndustryData;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -77,6 +78,20 @@ public class SdeService {
         data.marketProducts().forEach(product -> data.recipeFor(product)
                 .ifPresent(recipe -> recipe.materials().forEach(material -> result.add(material.material()))));
         return Set.copyOf(result);
+    }
+
+    /** Every branch of the game's market tree. */
+    public List<MarketGroup> marketGroups() {
+        return data.marketGroups();
+    }
+
+    /**
+     * The {@link #marketProducts()} listed in these branches or anywhere below them, in the order of their ids. A branch
+     * that is not in the tree gives nothing. Left out are the products whose recipe needs the product itself (old starbase
+     * structures, which cannot be costed) and those with no materials.
+     */
+    public List<MarketProduct> marketProductsUnder(Collection<Integer> marketGroups) {
+        return data.marketProductsUnder(marketGroups);
     }
 
     public Set<TypeId> materialTypes() {

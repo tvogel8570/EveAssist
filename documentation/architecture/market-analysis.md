@@ -197,6 +197,23 @@ reads it yet.
 - With no price snapshot, **Run** is refused and says the market data is still being collected.
 - An item with no history yet is **shown and marked "no history"**, and the volume filters do not hide it (agreed).
 
+## Items and their kinds
+
+**Built** (2026-11-29, the first part of build step 3): `SdeService.marketGroups()` and `marketProductsUnder`, with
+`MarketProduct` saying each product's `TechLevel` and `ProductClass`. Nothing uses them yet.
+
+- Loaded into memory with the other industry data. A branch gives every market product listed in it or below it.
+- Left out: recipes that need the product itself, and products with no materials.
+- The SDE has no mark for a capital ship, so `ProductKinds` lists the groups by id: Titan, Supercarrier, Carrier,
+  Command Carrier, Dreadnought, Lancer Dreadnought, Force Auxiliary, Freighter, Jump Freighter and Capital Industrial
+  Ship. **A new capital group has to be added there.**
+- **Being built from capital parts does not make a ship a capital** (the developer, 2026-11-29): some Tech II ships use
+  them, Black Ops among them.
+- Capital parts are the two capital construction component groups. A structure is an item of the structure category, not
+  a module or rig for one.
+- Tech II is the meta groups Tech II and Structure Tech II, Tech III is Tech III, and everything else, with or without a
+  meta group, is level one.
+
 ## Running an analysis
 
 One use case, synchronous, with the page's busy state:

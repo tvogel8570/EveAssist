@@ -54,12 +54,22 @@ UPDATE sde."invTypes" SET volume = 100 WHERE "typeID" = 1003;
 UPDATE sde."invTypes" SET volume = 0.01 WHERE "typeID" IN (34, 35, 36);
 -- Sold on the market: two products and a mineral. The other products have no market group.
 UPDATE sde."invTypes" SET "marketGroupID" = 1 WHERE "typeID" IN (34, 1001, 1002);
+-- The tree: a branch at the top with two below it, one of them with nothing in it, and a second branch at the top
+CREATE TABLE sde."invMarketGroups" ("marketGroupID" integer PRIMARY KEY, "parentGroupID" integer, "marketGroupName" varchar(100));
+INSERT INTO sde."invMarketGroups" VALUES
+    (2, NULL, 'Test Goods'), (1, 2, 'Test Branch'), (3, 2, 'Empty Branch'), (4, NULL, 'Other Goods');
+-- In the second branch: a Tech II jump freighter (the real group id), and a silo whose recipe needs a silo
+INSERT INTO sde."invGroups" VALUES (902, 6, 'Jump Freighter');
+INSERT INTO sde."invTypes" VALUES (1020, 902, 'Zeta Freighter', true), (1021, 1, 'Zeta Silo', true),
+    (2020, 4, 'Zeta Freighter Blueprint', true), (2021, 4, 'Zeta Silo Blueprint', true);
+UPDATE sde."invTypes" SET "marketGroupID" = 4 WHERE "typeID" IN (1020, 1021);
 
 CREATE TABLE sde."industryActivityProducts" ("typeID" integer, "activityID" integer, "productTypeID" integer, quantity integer);
 INSERT INTO sde."industryActivityProducts" VALUES
     (2001, 1, 1001, 1), (2002, 1, 1002, 1), (2003, 1, 1003, 1), (2004, 1, 1004, 100),
     (2005, 1, 1005, 1), (2006, 1, 1006, 1), (2007, 1, 1007, 1),
-    (2011, 1, 1011, 1), (2012, 1, 1012, 1), (2013, 1, 1013, 1), (2014, 1, 1014, 1);
+    (2011, 1, 1011, 1), (2012, 1, 1012, 1), (2013, 1, 1013, 1), (2014, 1, 1014, 1),
+    (2020, 1, 1020, 1), (2021, 1, 1021, 1);
 
 -- Seconds a manufacturing run takes at TE 0
 CREATE TABLE sde."industryActivity" ("typeID" integer, "activityID" integer, time integer);
@@ -75,7 +85,8 @@ INSERT INTO sde."industryActivityMaterials" VALUES
     (2003, 1, 1002, 1), (2003, 1, 36, 1),
     (2004, 1, 34, 1),
     (2005, 1, 1006, 1), (2006, 1, 1007, 1), (2006, 1, 34, 1), (2007, 1, 34, 1),
-    (2011, 1, 34, 1), (2012, 1, 34, 1), (2013, 1, 34, 1), (2014, 1, 34, 1);
+    (2011, 1, 34, 1), (2012, 1, 34, 1), (2013, 1, 34, 1), (2014, 1, 34, 1),
+    (2020, 1, 34, 5), (2021, 1, 1021, 1);
 
 -- A mutaplasmid (5001) that turns the Test Hauler's kind of item into type 3001, as in the real SDE
 CREATE TABLE sde."dynamicItemAttributeMappings" ("typeID" integer, "applicableTypeID" integer, "resultingTypeID" integer);
@@ -94,7 +105,7 @@ INSERT INTO sde."invMetaGroups" VALUES (1, 'Tech I'), (2, 'Tech II'), (3, 'Story
     (54, 'Structure Tech I');
 
 CREATE TABLE sde."invMetaTypes" ("typeID" integer PRIMARY KEY, "parentTypeID" integer, "metaGroupID" integer);
-INSERT INTO sde."invMetaTypes" VALUES (1004, NULL, 54), (1006, NULL, 4), (1007, NULL, 3);
+INSERT INTO sde."invMetaTypes" VALUES (1004, NULL, 54), (1006, NULL, 4), (1007, NULL, 3), (1020, NULL, 2);
 
 -- The skills a blueprint requires for manufacturing (activity 1). Industry has no manufactureTimePerLevel, as in the real SDE.
 -- Mechanical Engineering saves 2% a level and Nanite Engineering 1%, so they carry attribute 1982 (the values are negative).

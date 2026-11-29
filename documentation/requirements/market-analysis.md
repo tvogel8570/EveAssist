@@ -39,6 +39,9 @@ Decided with the developer on 2026-11-26, the limit and what is left out on 2026
   | Capital ships, **including freighters, jump freighters and industrial capitals** | 8 | 8 |
   | Capital parts: capital construction components, **Tech II ones included** | 10 | 10 |
 
+  Some Tech II ships (Black Ops, for example) are **built from capital parts and are not capital ships** (the
+  developer, 2026-11-29). **The Orca is not a capital ship** either (the developer, 2026-11-29).
+
   Faction and storyline items use the Tech I values, unless their blueprint is priced from contracts (below).
 - **Parts: a switch** per analysis between **buy**, **build** and **cheapest** (for each part, whichever costs less).
   **Cheapest is the default.** It compares **materials and job fees** only, **not hauling or time value**.
