@@ -143,6 +143,10 @@ unchanged. The remaining error limit was not logged.
   - It also forgets it when storing fails.
   - How often ESI answers "unchanged" from one day to the next has **not been seen**. The loader's log line counts it.
 - An item that never traded answers with an empty list (seen 2026-11-29).
+- ESI's daily `average` is [not defined and is to be treated as an estimate](../requirements/market-analysis.md#the-ranking).
+- The route's answers carry the **error limit** headers and no rate-limit headers. At the end of a run the loader logs
+  the **lowest error allowance** its answers reported (`EsiResult.errorsLeft`), for the
+  [checkpoint](esi.md#background-fetches) before a release. ESI counts errors from all of the app's calls against it.
 - Stored as `market_history` (`region_id`, `type_id`, `day`, `volume`, `average`, `highest`, `lowest`, `order_count`).
   `market_history_fetch` (`region_id`, `type_id`) records when each item was read, so **"not collected yet" is different from "not traded"**.
 - **Kept** (agreed): every day of the **last 60**, and a **summary of each month for 5 years**. An analysis uses only the

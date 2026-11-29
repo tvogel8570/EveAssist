@@ -218,6 +218,12 @@ class HttpEsiClient implements EsiClient {
         cache.forget(history(regionId, typeId).substring(1));
     }
 
+    private static Integer errorsLeft(HttpHeaders headers) {
+        var text = headers.getFirst("X-ESI-Error-Limit-Remain");
+        var left = number(text == null ? "" : text, -1);
+        return left < 0 ? null : Math.toIntExact(left);
+    }
+
     private static String history(int regionId, int typeId) {
         return "/markets/%d/history?type_id=%d".formatted(regionId, typeId);
     }
@@ -543,13 +549,15 @@ class HttpEsiClient implements EsiClient {
                 return EsiResult.failed(first.problem());
             }
             if (first.status() == 304 && stored.isPresent()) {
-                return stillCurrent(key, stored.get(), first.headers());
+                return this.<List<E>>stillCurrent(key, stored.get(), first.headers())
+                        .withErrorsLeft(errorsLeft(first.headers()));
             }
             if (first.status() == 204 || (goneOn403 && first.status() == 403)) {
-                return EsiResult.updated(List.of(), expiresOf(first.headers()), lastModifiedOf(first.headers()));
+                return EsiResult.updated(List.<E>of(), expiresOf(first.headers()), lastModifiedOf(first.headers()));
             }
             if (first.status() != 200) {
-                return EsiResult.failed("ESI answered " + first.status() + " for " + key);
+                return EsiResult.<List<E>>failed("ESI answered " + first.status() + " for " + key)
+                        .withErrorsLeft(errorsLeft(first.headers()));
             }
             var rows = new ArrayList<>(first.body());
             var lastModified = first.headers().getLastModified();
@@ -572,7 +580,8 @@ class HttpEsiClient implements EsiClient {
                     cache.save(key, new EsiCache.Entry(first.headers().getETag(),
                             lastModified < 0 ? null : Instant.ofEpochMilli(lastModified), expires), clock.instant());
                 }
-                return EsiResult.updated(rows, expires, lastModified < 0 ? null : Instant.ofEpochMilli(lastModified));
+                return EsiResult.<List<E>>updated(rows, expires, lastModified < 0 ? null : Instant.ofEpochMilli(lastModified))
+                        .withErrorsLeft(errorsLeft(first.headers()));
             }
         }
         return EsiResult.failed("The pages of " + key + " changed while they were being read");
