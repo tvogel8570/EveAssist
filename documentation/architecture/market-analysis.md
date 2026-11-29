@@ -184,6 +184,8 @@ reads it yet.
   **median of the daily medians**, which is not the median of the samples. A stored month is never replaced by one with
   fewer samples.
 - Days are kept 60 days and months 5 years.
+- When days were summed up, the log says how many rows were written and how long the summing, the months and the
+  removing took. The order book loader's own line includes that time.
 - If storing the samples fails, the cached `ETag` of the book is forgotten, as when storing the prices fails.
 - **Measured** 2026-11-29 with made-up prices for 4,640 items in an otherwise empty Postgres, using the migration and
   the repository's own statements: a day's 222,720 samples took 23 MB; summing that day up took **0.74 s** and deleting

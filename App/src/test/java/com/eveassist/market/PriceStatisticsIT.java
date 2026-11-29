@@ -17,8 +17,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 
+@ExtendWith(OutputCaptureExtension.class)
 class PriceStatisticsIT extends IntegrationTest {
 
     /** Each test has a region of its own, since summing up and purging work on a region. */
@@ -78,6 +82,16 @@ class PriceStatisticsIT extends IntegrationTest {
         is(buy.mean(), "7");
         is(buy.stdDev(), "1");
         is(buy.median(), "7");
+    }
+
+    @Test
+    void saysHowManyRowsItWroteAndHowLongThatTook(CapturedOutput output) {
+        load("2026-11-29T12:00:00Z", "10", "8");
+
+        sumUp("2026-11-30T00:10:00Z");
+
+        assertThat(output.getOut()).containsPattern(
+                "Price statistics: 2 rows of finished days written for region " + region + " in \\d+(\\.\\d)?s");
     }
 
     @Test
