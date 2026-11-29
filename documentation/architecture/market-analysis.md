@@ -109,7 +109,10 @@ in-memory cache and a 512 MB heap limit. One load each, so a single sample:
 
 344,255 Jita orders were kept (45 MB while held) and gave prices for 19,234 items in under 0.2 s. All calls answered
 200. The responses carried no error-limit header. Production gives the app 1,280 MB, three quarters of it for the heap.
-**Not measured:** storing the prices against the real database, and the loader running inside the application.
+**In the application**, run by the developer on 2026-11-29: the first scheduled load took **16.7 s** from its start line to
+its stop line, reading and storing included, and stored prices for 19,234 items from 344,235 orders (17,131 with a sell
+price, 18,104 with a buy price), 1.6 MB with the index. The next scheduled load, 30 minutes later,
+replaced those rows in **16.5 s** (19,234 items from 344,117 orders).
 
 ### History
 
