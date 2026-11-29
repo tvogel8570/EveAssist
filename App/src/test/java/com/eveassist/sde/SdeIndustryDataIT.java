@@ -31,6 +31,21 @@ class SdeIndustryDataIT extends IntegrationTest {
     }
 
     @Test
+    void marketProductsAndMaterialsAddsWhatThoseProductsAreBuiltFrom() {
+        var materials = sde.marketProducts().stream()
+                .flatMap(product -> sde.recipeFor(product).orElseThrow().materials().stream())
+                .map(RecipeMaterial::material).collect(java.util.stream.Collectors.toSet());
+
+        // a material that is neither sold as a product nor made by anything is among them
+        assertThat(materials).contains(TRITANIUM);
+        assertThat(sde.marketProductsAndMaterials()).containsAll(materials).containsAll(sde.marketProducts())
+                .hasSize((int) java.util.stream.Stream.concat(materials.stream(), sde.marketProducts().stream()).distinct().count());
+        // used only by a product the market does not sell
+        assertThat(sde.materialTypes()).anySatisfy(material ->
+                assertThat(sde.marketProductsAndMaterials()).doesNotContain(material));
+    }
+
+    @Test
     void aTypeNoRecipeMakesOrUsesHasNoVolumeHere() {
         assertThat(sde.unitVolume(INDUSTRY)).isEmpty();
     }

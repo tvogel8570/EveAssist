@@ -10,6 +10,8 @@ import com.eveassist.market.internal.MarketPriceRepository;
 import com.eveassist.market.internal.OrderBookLoader;
 import com.eveassist.market.internal.OrderRepository;
 import com.eveassist.market.internal.PriceQuoting;
+import com.eveassist.market.internal.PriceStatistics;
+import com.eveassist.market.internal.PriceStatisticsRepository;
 import com.eveassist.market.internal.SnapshotPrice;
 import com.eveassist.market.internal.TradeHub;
 import com.eveassist.sde.TypeId;
@@ -22,6 +24,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -46,6 +49,9 @@ class OrderBookLoaderIT extends IntegrationTest {
 
     @Autowired
     OrderRepository orderRepository;
+
+    @Autowired
+    PriceStatisticsRepository statistics;
 
     private final TradeHub hub = new TradeHub(REGIONS.incrementAndGet(), 60003760L);
 
@@ -79,7 +85,8 @@ class OrderBookLoaderIT extends IntegrationTest {
     }
 
     private OrderBookLoader loader(Scripted esi, Instant now) {
-        return new OrderBookLoader(esi, prices, Clock.fixed(now, ZoneOffset.UTC), hub, 4, SHUTDOWN_WAIT, Duration.ZERO);
+        return new OrderBookLoader(esi, prices, new PriceStatistics(statistics, () -> Set.of(MINERAL)),
+                Clock.fixed(now, ZoneOffset.UTC), hub, 4, SHUTDOWN_WAIT, Duration.ZERO);
     }
 
     private static MarketOrder order(long id, TypeId type, boolean buy, String price, long volume) {
@@ -203,6 +210,33 @@ class OrderBookLoaderIT extends IntegrationTest {
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(400));
         assertThat(stored()).containsOnlyKeys(MINERAL);
+    }
+
+    @Test
+    void keepsASampleOfTrackedItemsFromEachLoadThatBroughtPrices() {
+        var esi = new Scripted()
+                .answer(book(order(1, MINERAL, false, "5.00", 10), order(2, SHIP, false, "9.00", 10)))
+                .answer(EsiResult.unchanged(NOON.plusSeconds(600)))
+                .answer(EsiResult.failed("ESI answered 503"));
+
+        loader(esi, NOON).load();
+        loader(esi, NOON.plusSeconds(200)).load();
+        loader(esi, NOON.plusSeconds(400)).load();
+
+        assertThat(statistics.waiting(hub.regionId(), MINERAL)).isEqualTo(1);
+        assertThat(statistics.waiting(hub.regionId(), SHIP)).isZero();
+    }
+
+    @Test
+    void sumsUpAFinishedDayAfterALoadEvenOneThatBroughtNothing() {
+        var esi = new Scripted().answer(book(order(1, MINERAL, false, "5.00", 10)))
+                .answer(EsiResult.failed("ESI answered 503"));
+
+        loader(esi, NOON).load();
+        loader(esi, NOON.plus(Duration.ofDays(1))).load();
+
+        assertThat(statistics.waiting(hub.regionId(), MINERAL)).isZero();
+        assertThat(statistics.days(hub.regionId(), MINERAL)).hasSize(1);
     }
 
     @Test

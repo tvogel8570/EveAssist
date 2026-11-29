@@ -336,6 +336,27 @@ class HttpEsiClientTest {
     }
 
     @Test
+    void anItemsHistoryAnswerSaysWhatEsiReportedWasLeftOfItsErrorLimit() {
+        var url = "https://esi.test/markets/10000002/history?type_id=35";
+        esi.expect(requestTo(url)).andRespond(page("[]", "\"e\"", "Mon, 09 Nov 2026 11:05:00 GMT",
+                "Sun, 08 Nov 2026 11:05:00 GMT").header("X-Esi-Error-Limit-Remain", "99"));
+        assertThat(client.marketHistory(10000002, 35).errorsLeft()).isEqualTo(99);
+
+        clock.advance(Duration.ofDays(1));
+        esi.reset();
+        esi.expect(requestTo(url)).andRespond(withStatus(HttpStatus.NOT_MODIFIED)
+                .header("Expires", "Tue, 10 Nov 2026 11:05:00 GMT").header("X-ESI-Error-Limit-Remain", "98"));
+        assertThat(client.marketHistory(10000002, 35).errorsLeft()).isEqualTo(98);
+
+        esi.reset();
+        esi.expect(requestTo("https://esi.test/markets/10000002/history?type_id=36"))
+                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR).header("X-ESI-Error-Limit-Remain", "97"));
+        var failed = client.marketHistory(10000002, 36);
+        assertThat(failed.outcome()).isEqualTo(EsiResult.Outcome.FAILED);
+        assertThat(failed.errorsLeft()).isEqualTo(97);
+    }
+
+    @Test
     void anItemThatNeverTradedHasAnEmptyHistory() {
         esi.expect(requestTo("https://esi.test/markets/10000002/history?type_id=76375")).andRespond(page("[]", "\"e\"",
                 "Mon, 09 Nov 2026 11:05:00 GMT", "Sun, 08 Nov 2026 11:05:00 GMT"));
@@ -344,6 +365,7 @@ class HttpEsiClientTest {
 
         assertThat(result.outcome()).isEqualTo(EsiResult.Outcome.UPDATED);
         assertThat(result.data()).isEmpty();
+        assertThat(result.errorsLeft()).isNull();
     }
 
     @Test

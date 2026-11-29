@@ -32,9 +32,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+@ExtendWith(OutputCaptureExtension.class)
 class HistoryLoaderIT extends IntegrationTest {
 
     private static final Instant NOON = Instant.parse("2026-11-29T12:00:00Z");
@@ -42,6 +46,7 @@ class HistoryLoaderIT extends IntegrationTest {
     private static final AtomicInteger REGIONS = new AtomicInteger(98_000_000);
     private static final TypeId SHIP = new TypeId(9_800_001);
     private static final TypeId UNTRADED = new TypeId(9_800_002);
+    private static final TypeId BROKEN = new TypeId(9_800_005);
 
     @Autowired
     MarketHistoryRepository history;
@@ -226,6 +231,29 @@ class HistoryLoaderIT extends IntegrationTest {
 
         assertThat(history.days(region, gone)).containsExactly(day("2026-09-30", 2));
         assertThat(history.months(region, gone)).extracting(MonthSummary::month).containsExactly(LocalDate.parse("2021-11-01"));
+    }
+
+    @Test
+    void logsTheLowestErrorAllowanceAnyAnswerOfTheRunReported(CapturedOutput output) {
+        var esi = new Histories() {
+            @Override
+            public EsiResult<List<MarketHistoryDay>> marketHistory(int regionId, int typeId) {
+                var result = super.marketHistory(regionId, typeId);
+                // the failed item reports the least, and the untraded one nothing
+                return typeId == SHIP.value() ? result.withErrorsLeft(90)
+                        : typeId == BROKEN.value() ? result.withErrorsLeft(73) : result;
+            }
+        };
+        esi.broken.add(BROKEN.value());
+
+        loader(esi, NOON, Set.of(SHIP, UNTRADED, BROKEN)).loadDue();
+
+        assertThat(output.getOut())
+                .contains("2 read (0 of them unchanged), 1 failed, 1 still due; lowest ESI error allowance seen: 73");
+
+        loader(new Histories(), NOON, Set.of(new TypeId(9_800_004))).loadDue();
+
+        assertThat(output.getOut()).contains("lowest ESI error allowance seen: not reported");
     }
 
     @Test

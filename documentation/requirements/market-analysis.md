@@ -83,6 +83,11 @@ typed is shown without a margin**.
   months of Forge history for 462 Tech I items, and where the 1st had a trade, its price was more than 10% from the
   month's average 52% of the time.
 - An item whose **sales history is not collected yet** is **shown and marked**, not hidden (2026-11-27).
+- **ESI's daily average is not defined** in its specification, and is not always a plain average of the units traded: in
+  saved history, **2.3%** of 85,832 item-days had an average that no set of trades between the day's low and high with
+  at least one unit at each could give. What is worked out from it (the 15-day average, ISK traded a day, the monthly
+  average and the price warning) is an **estimate**. A day's or month's **high and low can come from one unusual
+  trade**.
 - **A warning** on an item whose sell price is **1.3 times its traded average or more**.
 - **Tech I items whose blueprint cannot be bought are hidden**, and **a switch shows them, marked**. A blueprint counts
   as one that cannot be bought only if it **has no market group and no public contract offers it**
@@ -103,6 +108,29 @@ day, ISK traded a day, days traded, build time and warnings.
   ([Demand check](market-logistics.md#market-features)).
 - **Calculated on demand.** Market data is collected in the background, a ranking is worked out when the user asks, and
   it shows how old its data is.
+
+## Our own price history
+
+Asked by the developer on 2026-11-29. EveAssist builds its own history from the order book it loads every 30 minutes,
+**beside** ESI's market history. **Collection is built** (2026-11-29); nothing reads or shows it yet. It cannot be filled
+in for the time before collection starts.
+
+- **What it is for, in order:** **1. volatility**, how much an item's price moves; **2. unusual prices**. **Sales volume
+  is left out**: too much is missing to work it out from orders.
+- **What is measured:** prices **offered and bid**, not trades. The suggested price to track is each load's **5% sell and
+  buy price**, which resists joke orders.
+- **Both timescales.** For each day, the number of loads and the **mean, standard deviation, median, high and low** of the
+  prices of that day. Volatility from day to day comes from those days.
+- **Items:** the **buildable products** the market sells **and the materials** they are built from, about 4,600 types.
+- **Unusual** first means **against the item's own past**: today's price far from its median over recent days, measured
+  in its usual variation. It needs some days of data before it can say anything. Odd single orders are not looked for.
+- **Kept like ESI's history:** daily rows for a rolling **60 days**, and **monthly summaries for 5 years**.
+- **The volatility figure** is the standard deviation of the daily median price over the last **15 days**, as a
+  percentage of their mean, with the **average movement within a day** beside it.
+- **The threshold for unusual** is decided from two weeks of collected data.
+- **Both sides are kept**, and the one **matching the analysis's selling basis** is shown.
+- **Shown** as a volatility column and an unusual-price warning in the results, and both in the breakdown.
+- **A day with fewer than half of its 48 loads** (the app was down) is used and **marked**.
 
 ## From a row of the result
 
@@ -146,7 +174,8 @@ Measured on 2026-11-26. They will change.
   use the whole allowance or more.
 - Sales history is one request per item. No rate limit was found for it in ESI's OpenAPI spec or in the developer
   documentation. About 730 requests at roughly 7 a second drew no refusal, and the answers carried only the **error
-  limit** headers. A higher rate was not tried.
+  limit** headers. A higher rate was not tried. Later (2026-11-29) a pass read **4,030 items in 2 m 52 s**, about 23 a
+  second, with none failed.
 
 ## Minimum volume
 
@@ -241,7 +270,7 @@ application, so the program chose build or buy itself. Each item was costed for 
 | Fetch The Forge's whole order book, 8 requests at a time | 418 pages, 418,000 orders, 99 MB, **47 s** |
 | Store its 343,000 Jita 4-4 orders (an empty Postgres, one table and one index) | 0.5 s |
 | Read and price the 4,642 item types a full run needs | 0.2 s |
-| Sales history, one request per item at about 7 a second (from [the earlier measurement](#facts-that-shape-the-design)) | about **10 minutes** for 4,000 items, estimated |
+| Sales history, one request per item at about 7 a second (from [the earlier measurement](#facts-that-shape-the-design)) | about **10 minutes** for 4,000 items, estimated. Measured 2026-11-29: **2 m 52 s** for 4,030 |
 
 - **A run is fast enough to wait for**, even over everything buildable. **Collecting market data is the slow part** and
   belongs in the background, as already decided. A sales history that is missing would make a first run wait minutes.
@@ -261,4 +290,5 @@ not yet cover projects either ([#70](https://github.com/tvogel8570/EveAssist/iss
 
 ## Open questions
 
-None at present.
+1. **The threshold for unusual:** how far from the median, in the item's usual variation, over how many days? To be
+   decided from two weeks of [collected prices](#our-own-price-history).

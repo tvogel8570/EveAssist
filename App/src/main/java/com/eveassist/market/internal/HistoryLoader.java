@@ -117,9 +117,11 @@ public class HistoryLoader {
             var today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
             history.purge(regionId, HistoryRules.oldestDayKept(today), HistoryRules.oldestMonthKept(today));
         } finally {
-            log.info("Market history loading stopped ({}) after {}: {} read ({} of them unchanged), {} failed, {} still due{}",
+            log.info("Market history loading stopped ({}) after {}: {} read ({} of them unchanged), {} failed, {} still due; "
+                            + "lowest ESI error allowance seen: {}{}",
                     outcome, ContractLoader.elapsed(System.nanoTime() - started), totals.read, totals.unchanged,
                     totals.failed, due.size() - totals.read,
+                    totals.errorsLeft == null ? "not reported" : totals.errorsLeft.toString(),
                     totals.problem == null ? "" : "; first problem: " + totals.problem);
         }
     }
@@ -162,6 +164,7 @@ public class HistoryLoader {
     }
 
     private void store(TypeId item, EsiResult<List<MarketHistoryDay>> result, Totals totals) {
+        totals.saw(result.errorsLeft());
         if (result.outcome() == EsiResult.Outcome.FAILED) {
             totals.failed++;
             if (totals.problem == null) {
@@ -209,6 +212,14 @@ public class HistoryLoader {
         private int unchanged;
         private int failed;
         private String problem;
+        /** The fewest errors any answer said were left, or null when none said. */
+        private Integer errorsLeft;
+
+        void saw(Integer left) {
+            if (left != null && (errorsLeft == null || left < errorsLeft)) {
+                errorsLeft = left;
+            }
+        }
     }
 
     /**
