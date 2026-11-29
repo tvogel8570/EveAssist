@@ -73,7 +73,7 @@ td.go-cell{width:30px;text-align:right}
 <nav><b>EveAssist</b><a>Plans</a><a>Projects</a><a class="on" data-list>Analysis</a><a>Facilities</a><a>Inventory</a><a>Blueprints</a></nav>
 <main id="m"></main>
 <script>
-const S={page:"one",sign:"circle",room:"widen",sel:null,key:"margin",dir:-1,shown:false,open:{}};
+const S={page:"one",sign:"circle",room:"widen",sel:null,key:"margin",dir:-1,shown:false,nomargin:true,open:{}};
 new URLSearchParams(location.hash.slice(1)).forEach((v,k)=>{if(k==="sel"||k==="dir")S[k]=+v;else if(k in S)S[k]=v});
 const NAMES=["Compact Sample Nullifier","Example Radiation Sink I","Sample Ancillary Repairer","Fake Tracking Computer II","Example Frigate","Sample Launcher I","Fake Drone I","Sample Cruiser","Fake Shield Booster II","Example Module I","Sample Afterburner I","Fake Armor Plate II","Example Salvager I","Sample Interceptor","Fake Web Drone"];
 const ROWS=Array.from({length:45},(_,i)=>{
@@ -89,7 +89,7 @@ const mins=v=>v>=60?Math.floor(v/60)+"h "+String(v%60).padStart(2,"0")+"m":v+"m"
 const full=v=>v===null?"—":Math.round(v).toLocaleString("en-US");
 const tag=t=>`<span class="tag ${t.startsWith("no price")||t.startsWith("price")?"red":t.startsWith("blueprint")?"grey":""}">${t}</span>`;
 function sorted(){
- const list=S.shown?[HIDDEN,...ROWS]:[...ROWS];
+ const list=(S.shown?[HIDDEN,...ROWS]:ROWS).filter(r=>S.nomargin||r.margin!==null);
  return list.sort((a,b)=>{const x=a[S.key],y=b[S.key];
   if(x===null||y===null) return (x===null)-(y===null)||a.name.localeCompare(b.name);  // no value: last, whichever direction
   return (typeof x==="string"?x.localeCompare(y):x-y)*S.dir||a.name.localeCompare(b.name)});
@@ -124,10 +124,10 @@ function one(){
  return `<div class="crumbs"><a data-list>← Market analysis</a><span>›</span><span aria-current="page">Frigates and cruisers</span></div>
  <div class="row" style="margin-bottom:10px"><h1>Frigates and cruisers</h1><span class="grow"></span><span class="dim">Result of 27 Nov 09:40 · prices 12 min old</span><button class="b p">Run again</button><button class="b">Rename</button><button class="b">Delete</button></div>
  ${settings()}
- <div class="card row"><span class="dim">Show items with</span><label>≥ <input class="num" style="width:50px" value="10"> of 15 days traded</label><label>≥ <input class="num" style="width:64px" value="10M"> ISK a day</label><label><input type="checkbox" data-hidden ${S.shown?"checked":""}> Also unobtainable blueprints</label></div>
+ <div class="card row"><span class="dim">Show items with</span><label>≥ <input class="num" style="width:50px" value="10"> of 15 days traded</label><label>≥ <input class="num" style="width:64px" value="10M"> ISK a day</label><label><input type="checkbox" data-hidden ${S.shown?"checked":""}> Also unobtainable blueprints</label><label><input type="checkbox" data-nomargin ${S.nomargin?"checked":""}> Items without a margin (${ROWS.filter(r=>r.margin===null).length})</label></div>
  <div class="row" style="margin-bottom:6px"><span>188 of 412 items shown</span><span class="dim">· 201 below the volume minimum · 23 hidden blueprints</span><span class="grow"></span><button class="b">Export CSV</button></div>
  <div class="split ${open&&!over?"beside":""}"><div class="tablebox">${table()}</div>${open?panel(over):""}</div>
- <div class="note">Click a heading to sort and again to reverse. Items with no value in that column stay at the end either way. Esc or ✕ closes the panel; clicking another row changes it.</div>`;
+ <div class="note">Click a heading to sort and again to reverse. Items without a margin can be left out with the checkbox; when shown, they stay at the end either way. Esc or ✕ closes the panel; clicking another row changes it.</div>`;
 }
 const list=()=>`<div class="row" style="margin-bottom:10px"><h1>Market analysis</h1><span class="grow"></span><input placeholder="Name"><button class="b p">New analysis</button></div>
  <table class="plain ${S.sign==="link"?"results link":""}"><tr><th>Name</th><th>Groups</th><th class="n">Items</th><th>Last result</th></tr>
@@ -157,6 +157,7 @@ document.addEventListener("click",e=>{
  else if(row){const i=+row.dataset.row;S.sel=S.sel===i?null:i}
  else if(t.closest("[data-close]"))S.sel=null;
  else if(t.matches("[data-hidden]")){S.shown=t.checked;if(!S.shown&&S.sel===99)S.sel=null}
+ else if(t.matches("[data-nomargin]")){S.nomargin=t.checked;if(!S.nomargin&&S.sel!==null&&S.sel!==99&&ROWS[S.sel].margin===null)S.sel=null}
  else if(t.closest("[data-list]")){S.page="list";S.sel=null}
  else if(t.closest("[data-open1]"))S.page="one";
  else return;

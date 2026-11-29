@@ -46,8 +46,7 @@ Decided with the developer on 2026-11-26, the limit and what is left out on 2026
   out of the *cheapest* comparison matters.
 - **Material price basis** (sell, buy or split) **starts from the project defaults** and is set **separately from the
   selling basis**.
-- **A missing material price:** the item is **shown without a margin**, **names the unpriced material** and **sorts to the
-  bottom**.
+- **A missing material price:** the item has **no margin** and **names the unpriced material**.
 - Job install costs follow the same rules as projects ([Costing components](costing-detail.md)).
 
 ### Tech II, roughly
@@ -76,6 +75,13 @@ typed is shown without a margin**.
   **averaged over 15 days**.
 - **Minimum volume, two filters, both adjustable** (the defaults come from [measuring real data](#minimum-volume)): an
   item must have **traded on at least 10 of the 15 days** and **at least 10M ISK a day**.
+- **Items without a margin** (a missing price, or no Tech II cost typed) can be **included or excluded with a
+  checkbox**, ticked at first (2026-11-29). When included they are listed last.
+- **Sales history is kept** day by day for a rolling 60 days, and as a **summary of each month for 5 years**: units
+  traded, days traded, the average price weighted by units, the highest and lowest price and the number of orders
+  (2026-11-29). A summary was chosen over keeping the 1st of each month, which had no trade for 26% of item-months in 12
+  months of Forge history for 462 Tech I items, and where the 1st had a trade, its price was more than 10% from the
+  month's average 52% of the time.
 - An item whose **sales history is not collected yet** is **shown and marked**, not hidden (2026-11-27).
 - **A warning** on an item whose sell price is **1.3 times its traded average or more**.
 - **Tech I items whose blueprint cannot be bought are hidden**, and **a switch shows them, marked**. A blueprint counts

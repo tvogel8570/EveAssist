@@ -15,6 +15,10 @@ The requirements are in [Market analysis](../requirements/market-analysis.md), a
 | Analysis prices beside the per-item prices of plans and projects | Two sources are accepted for now |
 | Choosing the cheapest parts | An estimate, worked out for a batch of 100 runs |
 | Prices of a project started from an analysis | Copied from the analysis |
+| How long history is kept (2026-11-29) | Daily rows for a rolling 60 days, and a summary of each month for 5 years |
+| Items without a margin in the list (2026-11-29) | A checkbox includes or excludes them, instead of only sorting them last. Ticked at first |
+| Daily high and low prices (2026-11-29) | Kept too |
+| Region in the market tables (2026-11-29) | Included from the first migration. Only The Forge is loaded at first |
 
 ## Shape
 
@@ -74,7 +78,7 @@ could use it later.
 
 - A loader reads `GET /markets/10000002/orders?order_type=all`, keeps Jita 4-4 orders, works out each item's buy and sell
   price with the existing `PriceRule`, and **stores only the prices**: one row per item in `market_price`
-  (`type_id`, `sell`, `buy`, `as_of`). A run replaces the rows in one transaction.
+  (`region_id`, `type_id`, `sell`, `buy`, `as_of`). The region is The Forge, with prices from Jita 4-4. A run replaces the rows in one transaction.
 - **`jita_order` and `jita_fetch` are not touched.** Plans and projects keep fetching item by item. Writing the book into
   those tables would mix an older bulk copy with newer per-item answers and their cached `ETag`s.
   - The cost: two sources of Jita prices, which can differ by a few minutes. Moving plans and projects to the snapshot
@@ -95,8 +99,21 @@ could use it later.
 
 - For each item an analysis could rank (published manufacturable products with a market group), `GET
   /markets/10000002/history?type_id=`. The route expires daily at 11:05 UTC, so one pass a day after that.
-- Stored as `market_history` (`type_id`, `day`, `volume`, `average`, `order_count`), keeping 30 days. `market_history_fetch`
-  records when each item was read, so **"not collected yet" is different from "not traded"**.
+- Stored as `market_history` (`region_id`, `type_id`, `day`, `volume`, `average`, `highest`, `lowest`, `order_count`).
+  `market_history_fetch` (`region_id`, `type_id`) records when each item was read, so **"not collected yet" is different from "not traded"**.
+- **Kept** (agreed): every day of the **last 60**, and a **summary of each month for 5 years**. An analysis uses only the
+  days. Each pass writes the summaries first, then deletes days older than 60 and summaries older than 5 years.
+  The first pass can fill all 60 days.
+- `market_history_month` (`region_id`, `type_id`, `month`, `volume`, `days_traded`, `average`, `highest`, `lowest`,
+  `order_count`): the totals of the month's days, with `average` **weighted by volume**. One odd trade can set `highest`
+  or `lowest`.
+  - Only a **finished month** is summarised, from ESI's answer, so a missed pass is made good by a later one.
+  - A stored summary is **never replaced by one with fewer days traded**, because the oldest month in ESI's answer can be
+    cut short.
+  - The **first pass** fills the last **12 finished months**. ESI's answer reached back about 14 months (424 rows from
+    2025-10-01, seen 2026-11-29). The rest of the 5 years builds up from there.
+  - A month with no trade has no row.
+  - At most 60 summaries and 60 days an item, so under 500,000 rows for 4,030 items.
 - A day without a row counts as zero, as in the [measurement](../requirements/market-analysis.md#minimum-volume).
 - About 4,000 requests: some **10 minutes** at the 7 a second seen. No rate limit is documented for the route, so the
   loader watches the error limit and the checkpoint in [Background fetches](esi.md#background-fetches) applies.
@@ -130,11 +147,16 @@ One use case, synchronous, with the page's busy state:
 
 ## Tables
 
-Account-owned, with `ON DELETE CASCADE` from the account ([Ownership](data.md#ownership)):
+**Market data is public and belongs to no account.** `market_price`, `market_history`, `market_history_month` and
+`market_history_fetch` are keyed by region and item (and day or month). They have **no owner column and no foreign key to an account or a character**, so deleting either
+**never deletes them**. Only the loaders replace rows, and only the retention rule above removes history. A test deletes
+an account and checks that the history is still there.
+
+The analysis tables are account-owned, with `ON DELETE CASCADE` from the account ([Ownership](data.md#ownership)):
 
 | Table | Holds |
 |---|---|
-| `analysis` | `public_id`, `owner_account_id`, name, `version`, the settings (facility, builder, hauling, price basis, parts, selling basis, fee percents, volume filters, show-unobtainable), and the last run: when, which version and SDE, how old its data was |
+| `analysis` | `public_id`, `owner_account_id`, name, `version`, the settings (facility, builder, hauling, price basis, parts, selling basis, fee percents, volume filters, show-unobtainable, include items without a margin), and the last run: when, which version and SDE, how old its data was |
 | `analysis_branch` | The chosen market groups and the Tech II cost per run typed for a branch or sub-group |
 | `analysis_skill` | The builder's skill levels, copied from the project defaults when the analysis is created |
 | `analysis_result` | One row per item of the last run: the sortable columns as columns, warnings and flags, and the breakdown as a `jsonb` display document with a format version |
@@ -148,8 +170,10 @@ Account-owned, with `ON DELETE CASCADE` from the account ([Ownership](data.md#ow
 ## Page
 
 - Sorting and filtering are **queries on `analysis_result`**: thousands of rows are quick to cost and heavy to send. Long
-  lists use "show more", as inventory does. Items without a value sort last in both directions.
-- The volume filters, the unobtainable switch and the sort change the list at once. Groups and settings mark the result
+  lists use "show more", as inventory does. A checkbox, **Items without a margin**, includes or excludes them
+  (agreed, ticked at first), and the page says how many there are. When they are included, they, and any item with no value in the sorted
+  column, come last in both directions.
+- The volume filters, the unobtainable and no-margin checkboxes and the sort change the list at once. Groups and settings mark the result
   as out of date until **Run again**.
 - The breakdown panel is an htmx fragment. Layout, the circle on a row, the widening from 1440 px and the breadcrumb
   follow the [mockup](../mockups/market-analysis-page.html).
