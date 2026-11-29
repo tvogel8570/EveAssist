@@ -48,10 +48,12 @@ public class PriceStatistics {
     /** Sums up the days that are over, and removes what is too old to keep. */
     public void sumUp(int regionId, Instant now) {
         var today = LocalDate.ofInstant(now, ZoneOffset.UTC);
+        var started = System.nanoTime();
         var written = statistics.sumUp(regionId, today);
         statistics.purge(regionId, HistoryRules.oldestDayKept(today), HistoryRules.oldestMonthKept(today));
         if (written > 0) {
-            log.info("Price statistics: {} rows of finished days written for region {}", written, regionId);
+            log.info("Price statistics: {} rows of finished days written for region {} in {}", written, regionId,
+                    ContractLoader.elapsed(System.nanoTime() - started));
         }
     }
 }
