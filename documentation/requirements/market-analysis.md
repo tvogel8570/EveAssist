@@ -104,6 +104,28 @@ day, ISK traded a day, days traded, build time and warnings.
 - **Calculated on demand.** Market data is collected in the background, a ranking is worked out when the user asks, and
   it shows how old its data is.
 
+## Our own price history
+
+Asked by the developer on 2026-11-29. EveAssist builds its own history from the order book it loads every 30 minutes,
+**beside** ESI's market history. Not built. It cannot be filled in for the time before collection starts.
+
+- **What it is for, in order:** **1. volatility**, how much an item's price moves; **2. unusual prices**. **Sales volume
+  is left out**: too much is missing to work it out from orders.
+- **What is measured:** prices **offered and bid**, not trades. The suggested price to track is each load's **5% sell and
+  buy price**, which resists joke orders.
+- **Both timescales.** For each day, the number of loads and the **mean, standard deviation, median, high and low** of the
+  prices of that day. Volatility from day to day comes from those days.
+- **Items:** the **buildable products** the market sells **and the materials** they are built from, about 4,600 types.
+- **Unusual** first means **against the item's own past**: today's price far from its median over recent days, measured
+  in its usual variation. It needs some days of data before it can say anything. Odd single orders are not looked for.
+- **Kept like ESI's history:** daily rows for a rolling **60 days**, and **monthly summaries for 5 years**.
+- **The volatility figure** is the standard deviation of the daily median price over the last **15 days**, as a
+  percentage of their mean, with the **average movement within a day** beside it.
+- **The threshold for unusual** is decided from two weeks of collected data.
+- **Both sides are kept**, and the one **matching the analysis's selling basis** is shown.
+- **Shown** as a volatility column and an unusual-price warning in the results, and both in the breakdown.
+- **A day with fewer than half of its 48 loads** (the app was down) is used and **marked**.
+
 ## From a row of the result
 
 - **Open the breakdown**: materials, job costs, fees, the prices used and the warnings, so the user can check why the
@@ -261,4 +283,5 @@ not yet cover projects either ([#70](https://github.com/tvogel8570/EveAssist/iss
 
 ## Open questions
 
-None at present.
+1. **The threshold for unusual:** how far from the median, in the item's usual variation, over how many days? To be
+   decided from two weeks of [collected prices](#our-own-price-history).
