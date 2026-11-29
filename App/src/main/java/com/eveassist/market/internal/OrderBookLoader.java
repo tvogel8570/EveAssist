@@ -31,6 +31,7 @@ public class OrderBookLoader {
 
     private final EsiClient esi;
     private final MarketPriceRepository prices;
+    private final PriceStatistics statistics;
     private final Clock clock;
     private final TradeHub hub;
     private final int parallel;
@@ -43,17 +44,18 @@ public class OrderBookLoader {
     private volatile CompletableFuture<Void> currentRun = CompletableFuture.completedFuture(null);
 
     @Autowired
-    OrderBookLoader(EsiClient esi, MarketPriceRepository prices, Clock clock,
+    OrderBookLoader(EsiClient esi, MarketPriceRepository prices, PriceStatistics statistics, Clock clock,
                     @Value("${eveassist.market.orders.parallel:4}") int parallel,
                     @Value("${eveassist.market.orders.shutdown-wait:PT10S}") Duration shutdownWait) {
-        this(esi, prices, clock, TradeHub.JITA, parallel, shutdownWait, Duration.ofSeconds(5));
+        this(esi, prices, statistics, clock, TradeHub.JITA, parallel, shutdownWait, Duration.ofSeconds(5));
     }
 
     /** @param afterExpiry how long after a copy expires the next one is asked for */
-    public OrderBookLoader(EsiClient esi, MarketPriceRepository prices, Clock clock, TradeHub hub, int parallel,
-                           Duration shutdownWait, Duration afterExpiry) {
+    public OrderBookLoader(EsiClient esi, MarketPriceRepository prices, PriceStatistics statistics, Clock clock,
+                           TradeHub hub, int parallel, Duration shutdownWait, Duration afterExpiry) {
         this.esi = esi;
         this.prices = prices;
+        this.statistics = statistics;
         this.clock = clock;
         this.hub = hub;
         this.parallel = parallel;
@@ -85,6 +87,8 @@ public class OrderBookLoader {
         log.info("Order book loading started for region {} ({} pages at a time)", hub.regionId(), parallel);
         try {
             outcome = readAndStore();
+            // also after a load that brought nothing: a day ends whether or not ESI answers
+            statistics.sumUp(hub.regionId(), clock.instant());
             return true;
         } finally {
             log.info("Order book loading stopped after {}: {}", ContractLoader.elapsed(System.nanoTime() - started), outcome);
@@ -124,9 +128,11 @@ public class OrderBookLoader {
 
     private String store(List<MarketOrder> orders) {
         var priced = SnapshotPricing.prices(orders);
+        var now = clock.instant();
         var stored = false;
         try {
-            prices.replace(hub.regionId(), priced, clock.instant());
+            prices.replace(hub.regionId(), priced, now);
+            statistics.record(hub.regionId(), priced, now);
             stored = true;
         } finally {
             if (!stored) {

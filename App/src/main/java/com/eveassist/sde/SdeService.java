@@ -71,6 +71,14 @@ public class SdeService {
         return data.marketProducts();
     }
 
+    /** The {@link #marketProducts()} and the materials their blueprints use. */
+    public Set<TypeId> marketProductsAndMaterials() {
+        var result = new java.util.HashSet<>(data.marketProducts());
+        data.marketProducts().forEach(product -> data.recipeFor(product)
+                .ifPresent(recipe -> recipe.materials().forEach(material -> result.add(material.material()))));
+        return Set.copyOf(result);
+    }
+
     public Set<TypeId> materialTypes() {
         return data.materialTypes();
     }

@@ -15,6 +15,7 @@ The requirements are in [Market analysis](../requirements/market-analysis.md), a
 | An item whose history is not collected yet | Shown and marked |
 | Analysis prices beside the per-item prices of plans and projects | Two sources are accepted for now |
 | Choosing the cheapest parts | An estimate, worked out for a batch of 100 runs |
+| A price history of our own (2026-11-29) | Statistics of each day for products and materials, kept like ESI's history. Collected before the ranking is built |
 | Prices of a project started from an analysis | Copied from the analysis |
 | How long history is kept (2026-11-29) | Daily rows for a rolling 60 days, and a summary of each month for 5 years |
 | Items without a margin in the list (2026-11-29) | A checkbox includes or excludes them, instead of only sorting them last. Ticked at first |
@@ -160,6 +161,30 @@ unchanged. The remaining error limit was not logged.
 - A day without a row counts as zero, as in the [measurement](../requirements/market-analysis.md#minimum-volume).
 - About 4,000 requests: under **3 minutes** in the first pass. No rate limit is documented for the route, so the
   loader watches the error limit and the checkpoint in [Background fetches](esi.md#background-fetches) applies.
+
+### Own price history
+
+**Built** (2026-11-29): `PriceStatistics` and `PriceStatisticsRepository` in `market.internal`, with
+`SdeService.marketProductsAndMaterials()`. **Not yet run in the application.** The requirements are in
+[Our own price history](../requirements/market-analysis.md#our-own-price-history). Only collection is built: nothing
+reads it yet.
+
+- After a load that brought prices, the order book loader keeps each tracked item's sell and buy price as a **sample**
+  (`market_price_sample`). A load ESI answers as unchanged, or that fails, adds none.
+- After every load, the days that are **over in UTC** are summed up into `market_price_day`, one row for each item and
+  side: loads, samples, mean, standard deviation, median, high and low. Their samples are deleted in the same
+  transaction. A day with fewer than half of 48 loads is marked by whatever shows it, from `loads`.
+- The standard deviation is of the day's samples as a whole population, so days combine into months. Mean and deviation
+  are stored to 6 decimals.
+- `market_price_month` sums up each finished month from its days: the mean and deviation of all its samples, and the
+  **median of the daily medians**, which is not the median of the samples. A stored month is never replaced by one with
+  fewer samples.
+- Days are kept 60 days and months 5 years.
+- If storing the samples fails, the cached `ETag` of the book is forgotten, as when storing the prices fails.
+- **Measured** 2026-11-29 with made-up prices for 4,640 items in an otherwise empty Postgres, using the migration and
+  the repository's own statements: a day's 222,720 samples took 23 MB; summing that day up took **0.74 s** and deleting
+  its samples 0.06 s; 60 days (556,800 rows) took 77 MB; summarising two months from them took **1.7 s**, which runs once
+  a day. Not measured against the real database or the production one.
 
 ### While data is missing
 
