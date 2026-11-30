@@ -269,8 +269,8 @@ that way).
    image on the Compose network, memory capped at 900 MB, with Docker's own log driver (so its lines cannot trip the prod alarms) and no
    published port, waits up to 3 minutes for the health endpoint, prints the Flyway and start-up lines, and removes the *rehearsal container*. Copy it
    to the *EC2 computer* like the other scripts. Check `free -m` first: stop if less than about 1,200 MB is available, because the *prod stack*
-   keeps running. **A pass** is health `UP`, "Successfully validated N migrations", and either "No migration necessary" or the new
-   migration applied in the time you expect. The *rehearsal database* holds the same linked characters and tokens as prod, so the rehearsal may make one
+   keeps running. **A pass** is health `UP`, "Successfully validated N migrations", and either "No migration necessary" or a
+   "Migrating schema" line for each new migration followed by "Successfully applied N migrations" with the time it took. The *rehearsal database* holds the same linked characters and tokens as prod, so the rehearsal may make one
    round of ESI calls for them. On a pass the script ends by printing the `APP_IMAGE` line for `images.env` (and the lines now in the file, for the rollback
    note); on anything else it says so and exits with an error. Replace the *EC2 computer*'s copy of the script when it changes.
    ```bash
