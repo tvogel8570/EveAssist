@@ -20,7 +20,7 @@ class PageArea {
     private static final List<Address> ADDRESSES = List.of(
             new Address("/plans", "plans"), new Address("/try", "plans"),
             new Address("/projects", "projects"), new Address("/project-defaults", "projects"),
-            new Address("/facilities", "facilities"), new Address("/market/blueprint-copies", "blueprint-copies"),
+            new Address("/analyses", "analysis"), new Address("/facilities", "facilities"), new Address("/market/blueprint-copies", "blueprint-copies"),
             new Address("/inventory", "inventory"), new Address("/blueprints", "blueprints"), new Address("/characters", "characters"));
 
     /** Null for a page of no menu entry, such as the home page or the account. */

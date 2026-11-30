@@ -1,0 +1,48 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head><title th:text="#{analysis.title}">Market analysis</title></head>
+<body>
+<main class="max-w-6xl mx-auto p-4">
+    <div class="flex flex-wrap items-start gap-3 mb-3">
+        <div class="grow">
+            <h1 class="area-title text-xl font-semibold" th:text="#{analysis.title}">Market analysis</h1>
+            <p class="text-sm opacity-70" th:text="#{analysis.intro}">Which items are worth building.</p>
+        </div>
+        <form id="new-analysis" class="flex flex-wrap gap-2" method="post" data-busy th:action="@{/analyses}">
+            <input id="new-analysis-name" name="name" class="input input-sm" maxlength="100" required autocomplete="off"
+                   th:placeholder="#{analysis.newName}" th:aria-label="#{analysis.newName}">
+            <button id="create-analysis" class="btn btn-primary btn-sm" type="submit" th:text="#{analysis.create}">New analysis</button>
+        </form>
+    </div>
+    <div id="analysis-error" class="alert alert-error mb-3" th:if="${error != null}" th:text="#{'analysis.error.' + ${error}}">Refused</div>
+
+    <div id="no-analyses" th:if="${#lists.isEmpty(analyses)}" class="card bg-base-200 p-6 text-center">
+        <h2 class="font-semibold" th:text="#{analysis.noneTitle}">No analyses yet</h2>
+        <p class="opacity-70" th:text="#{analysis.none}">Name one to start.</p>
+    </div>
+    <div class="overflow-x-auto" th:unless="${#lists.isEmpty(analyses)}">
+        <table class="table">
+            <thead><tr>
+                <th th:text="#{analysis.name}">Name</th>
+                <th th:text="#{analysis.groups}">Groups</th>
+                <th th:text="#{analysis.lastResult}">Last result</th>
+            </tr></thead>
+            <tbody>
+            <tr th:each="listed : ${analyses}" th:id="'analysis-row-' + ${listed.analysis.id.value}">
+                <td><a class="link" th:href="@{/analyses/{id}(id=${listed.analysis.id.value})}" th:text="${listed.analysis.name}">Name</a></td>
+                <td th:with="names=${groups.get(listed.analysis.id.value)}">
+                    <span th:if="${names != ''}" th:text="${names}">Groups</span>
+                    <span class="opacity-60" th:if="${names == ''}" th:text="#{analysis.noGroups}">None chosen</span>
+                </td>
+                <td>
+                    <span th:if="${listed.lastRun != null}" th:text="${@utcTime.format(listed.lastRun.ranAt)} + ' UTC'">time</span>
+                    <span class="opacity-60" th:if="${listed.lastRun == null}" th:text="#{analysis.notRun}">Not run</span>
+                    <span class="badge badge-warning badge-sm ml-1" th:if="${listed.resultOutOfDate()}" th:text="#{analysis.outOfDateShort}">Out of date</span>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

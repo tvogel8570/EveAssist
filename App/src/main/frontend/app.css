@@ -81,6 +81,7 @@ body[data-area="projects"] { --area: var(--color-accent); }
 body[data-area="facilities"], body[data-area="blueprint-copies"] { --area: #a78bfa; }
 body[data-area="inventory"], body[data-area="blueprints"] { --area: var(--color-success); }
 body[data-area="characters"] { --area: #f472b6; }
+body[data-area="analysis"] { --area: #fb923c; }
 
 .navbar a[aria-current="page"] {
   color: var(--area);

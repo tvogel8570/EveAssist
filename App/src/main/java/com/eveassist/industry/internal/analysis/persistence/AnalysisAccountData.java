@@ -1,0 +1,88 @@
+package com.eveassist.industry.internal.analysis.persistence;
+
+import com.eveassist.identity.AccountDataSource;
+import com.eveassist.identity.AccountId;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+/**
+ * An account's analyses, for the export and the deletion count: what the user chose. The result of a run is worked out
+ * from public data and those choices, can be had again by running it, and is not listed.
+ */
+@Component
+class AnalysisAccountData implements AccountDataSource {
+
+    private final JdbcClient jdbc;
+
+    AnalysisAccountData(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public Map<String, List<Map<String, Object>>> sections(AccountId account) {
+        var rows = jdbc.sql("""
+                SELECT a.id, a.name, f.name AS facility, a.industry_level, a.advanced_industry_level, a.implant_time_percent,
+                    a.isk_per_cubic_meter, a.material_price_side, a.parts_mode, a.selling_basis, a.broker_fee_percent,
+                    a.sales_tax_percent, a.flat_fee, a.ran_at
+                FROM analysis a LEFT JOIN facility f ON f.id = a.facility_id
+                WHERE a.owner_account_id = :owner ORDER BY a.name, a.id
+                """)
+                .param("owner", account.value())
+                .query((rs, n) -> {
+                    var line = new LinkedHashMap<String, Object>();
+                    var analysis = rs.getLong("id");
+                    line.put("name", rs.getString("name"));
+                    line.put("facility", rs.getString("facility"));
+                    line.put("industry", rs.getInt("industry_level"));
+                    line.put("advancedIndustry", rs.getInt("advanced_industry_level"));
+                    line.put("implantTimePercent", rs.getBigDecimal("implant_time_percent"));
+                    line.put("iskPerCubicMeter", rs.getBigDecimal("isk_per_cubic_meter"));
+                    line.put("materialPriceBasis", rs.getString("material_price_side"));
+                    line.put("parts", rs.getString("parts_mode"));
+                    line.put("sellingBasis", rs.getString("selling_basis"));
+                    line.put("brokerFeePercent", rs.getBigDecimal("broker_fee_percent"));
+                    line.put("salesTaxPercent", rs.getBigDecimal("sales_tax_percent"));
+                    line.put("flatFee", rs.getBigDecimal("flat_fee"));
+                    var ran = rs.getTimestamp("ran_at");
+                    line.put("lastRun", ran == null ? null : ran.toInstant().toString());
+                    line.put("marketGroups", marketGroups(analysis));
+                    line.put("skills", skills(analysis));
+                    return (Map<String, Object>) line;
+                }).list();
+        return Map.of("analyses", rows);
+    }
+
+    private List<Map<String, Object>> marketGroups(long analysis) {
+        return jdbc.sql("""
+                SELECT b.market_group_id, g."marketGroupName" AS name
+                FROM analysis_branch b LEFT JOIN sde."invMarketGroups" g ON g."marketGroupID" = b.market_group_id
+                WHERE b.analysis_id = :analysis ORDER BY b.market_group_id
+                """)
+                .param("analysis", analysis)
+                .query((rs, n) -> {
+                    var line = new LinkedHashMap<String, Object>();
+                    line.put("id", rs.getInt("market_group_id"));
+                    line.put("name", rs.getString("name"));
+                    return (Map<String, Object>) line;
+                }).list();
+    }
+
+    private List<Map<String, Object>> skills(long analysis) {
+        return jdbc.sql("""
+                SELECT s.skill_type_id, t."typeName" AS name, s.level
+                FROM analysis_skill s LEFT JOIN sde."invTypes" t ON t."typeID" = s.skill_type_id
+                WHERE s.analysis_id = :analysis ORDER BY s.skill_type_id
+                """)
+                .param("analysis", analysis)
+                .query((rs, n) -> {
+                    var line = new LinkedHashMap<String, Object>();
+                    line.put("typeId", rs.getInt("skill_type_id"));
+                    line.put("name", rs.getString("name"));
+                    line.put("level", rs.getInt("level"));
+                    return (Map<String, Object>) line;
+                }).list();
+    }
+}

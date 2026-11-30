@@ -39,6 +39,9 @@ Decided with the developer on 2026-11-26, the limit and what is left out on 2026
   | Capital ships, **including freighters, jump freighters and industrial capitals** | 8 | 8 |
   | Capital parts: capital construction components, **Tech II ones included** | 10 | 10 |
 
+  Some Tech II ships (Black Ops, for example) are **built from capital parts and are not capital ships** (the
+  developer, 2026-11-29). **The Orca is not a capital ship** either (the developer, 2026-11-29).
+
   Faction and storyline items use the Tech I values, unless their blueprint is priced from contracts (below).
 - **Parts: a switch** per analysis between **buy**, **build** and **cheapest** (for each part, whichever costs less).
   **Cheapest is the default.** It compares **materials and job fees** only, **not hauling or time value**.
@@ -58,16 +61,29 @@ typed is shown without a margin**.
 
 ## What it would sell for
 
-- The user **chooses the selling basis**, and **the fees follow it**:
+- The user **chooses the selling basis**, which sets the price the products fetch and **the fees to start from**
+  (changed by the developer on 2026-11-29):
 
-  | Basis | Revenue at | Fees |
-  |---|---|---|
-  | Sell order | Jita sell | broker fee and sales tax |
-  | Sell to buy orders | Jita buy | sales tax only |
-  | Contract | Jita split | none |
+  | Basis | Revenue at | Sales tax | Broker fee | Flat fee |
+  |---|---|---|---|---|
+  | Sell order | Jita sell | 3.375% | 1.5% | 0 |
+  | Sell to buy orders | Jita buy | 3.375% | 0 | 0 |
+  | Contract | Jita split | 0 | 0 | 10,000 ISK |
+  | None | Jita sell (confirmed 2026-11-29) | 0 | 0 | 0 |
 
-- The fee percentages are **typed**. Working them out from a character's skills and standings
-  ([Fees](market-logistics.md#fees)) is later.
+- The market figures are **worked out from trading skills and standings** in a station:
+  - **sales tax** = 7.5% × (1 − 0.11 × Accounting level);
+  - **broker fee** = 3% − 0.3 × Broker Relations level − 0.03 × faction standing − 0.02 × corporation standing, in
+    percentage points, with **unmodified** standings.
+  The skills' figures are those of the SDE's skill descriptions and the broker's base. The standings' coefficients are
+  **the community's**: CCP does not publish them, and they have **not been checked in game**.
+- **For now both skills are taken at V and the standings at 0**, so standings have **no effect** (the developer,
+  2026-11-29). They are filled in when a character is applied to an analysis, later.
+- **All three can be changed**, and what stands is applied, whatever the basis. Choosing a basis fills them in again.
+- **A flat fee is paid once for each item's batch** of runs (10, or 1), as one contract for it would be, and each unit
+  carries its part.
+- **A new analysis starts with the sell order** and its fees.
+- Working the fees out from a character's skills and standings ([Fees](market-logistics.md#fees)) is later.
 
 ## The ranking
 

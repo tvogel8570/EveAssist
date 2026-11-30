@@ -1,0 +1,133 @@
+package com.eveassist.industry.internal.analysis.domain;
+
+import com.eveassist.industry.internal.costing.domain.BuilderTerms;
+import com.eveassist.industry.internal.costing.domain.FacilityTerms;
+import com.eveassist.industry.internal.costing.domain.JobTerms;
+import com.eveassist.industry.internal.costing.domain.PartChoice;
+import com.eveassist.industry.internal.costing.domain.PlanProduct;
+import com.eveassist.industry.internal.costing.domain.ProductSkill;
+import com.eveassist.industry.internal.project.costing.domain.ProjectBuild;
+import com.eveassist.industry.internal.project.costing.domain.ProjectCost;
+import com.eveassist.industry.internal.project.costing.domain.ProjectCosting;
+import com.eveassist.industry.internal.project.costing.domain.ProjectDefinition;
+import com.eveassist.industry.internal.project.costing.domain.ProjectWarning;
+import com.eveassist.industry.internal.project.domain.ProjectSettings;
+import com.eveassist.sde.ProductKind;
+import com.eveassist.sde.Recipe;
+import com.eveassist.sde.TimeSkill;
+import com.eveassist.sde.TypeId;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+
+/**
+ * Works out the items of one analysis. A product is costed as a project of that one item is ({@link ProjectCosting}),
+ * with no time value and no contract fee, jobs cut at least cost and no blueprint cost; selling, fees and margin are the
+ * analysis's own. It reads nothing: all it needs arrives as {@link Inputs}. Not safe to share between threads.
+ */
+public final class ItemEvaluation {
+
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    private static final int SCALE = 6;
+
+    /**
+     * @param materialPrices a unit's price at the settings' material side, for what is bought and for surplus parts
+     * @param salePrices a unit's price at the selling basis, before fees
+     */
+    public record Inputs(
+            Function<TypeId, Optional<Recipe>> recipes, Function<TypeId, Optional<ProductKind>> kinds,
+            Function<TypeId, List<TimeSkill>> timeSkills, Function<TypeId, Optional<BigDecimal>> materialPrices,
+            Function<TypeId, Optional<BigDecimal>> salePrices, Function<TypeId, Optional<BigDecimal>> adjustedPrices,
+            Function<TypeId, Optional<BigDecimal>> volumes) {
+    }
+
+    private final AnalysisSettings settings;
+    private final FacilityTerms facility;
+    private final Inputs inputs;
+    private final PartChoice parts;
+    private final ProjectCosting costing;
+
+    /** @param facility the chosen facility's terms, or empty when none is chosen */
+    public ItemEvaluation(AnalysisSettings settings, Optional<FacilityTerms> facility, Inputs inputs) {
+        this.settings = settings;
+        this.facility = facility.orElse(null);
+        this.inputs = inputs;
+        this.parts = new PartChoice(inputs.recipes(), inputs.materialPrices(), inputs.adjustedPrices(),
+                part -> inputs.kinds().apply(part).filter(ItemRules::buildableAsPart).map(kind -> terms(part, kind)));
+        this.costing = new ProjectCosting(inputs.recipes(), inputs.materialPrices(), inputs.adjustedPrices(), inputs.volumes());
+    }
+
+    /** The product must have a recipe and a kind. */
+    public ItemResult evaluate(TypeId product) {
+        var recipe = inputs.recipes().apply(product).orElseThrow();
+        var kind = inputs.kinds().apply(product).orElseThrow();
+        int runs = ItemRules.runs(kind);
+        long units = Math.multiplyExact((long) runs, recipe.unitsPerRun());
+        var chosen = parts.partsOf(product, settings.parts());
+        Map<TypeId, ProjectBuild> builds = new HashMap<>();
+        builds.put(product, new ProjectBuild.Typed(terms(product, kind), BigDecimal.ZERO));
+        chosen.built().forEach(part -> builds.put(part,
+                new ProjectBuild.Typed(terms(part, inputs.kinds().apply(part).orElseThrow()), BigDecimal.ZERO)));
+        var cost = costing.cost(new ProjectDefinition(List.of(new PlanProduct(product, units)), chosen.bought(), builds,
+                new ProjectSettings(BigDecimal.ZERO, settings.haulingPerCubicMeter(), BigDecimal.ZERO,
+                        ProjectSettings.QuoteMode.MARGIN, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO)));
+        return result(product, runs, units, cost, chosen);
+    }
+
+    private ItemResult result(TypeId product, int runs, long units, ProjectCost cost, PartChoice.Parts chosen) {
+        var warnings = new LinkedHashSet<ItemWarning>();
+        for (ProjectWarning warning : cost.warnings()) {
+            kindOf(warning.kind()).ifPresent(kind -> warnings.add(new ItemWarning(kind, warning.type())));
+        }
+        if (facility == null) {
+            warnings.add(new ItemWarning(ItemWarning.Kind.NO_FACILITY, product));
+        }
+        var sale = inputs.salePrices().apply(product).filter(price -> price.signum() > 0).orElse(null);
+        if (sale == null) {
+            warnings.add(new ItemWarning(ItemWarning.Kind.NO_SALE_PRICE, product));
+        }
+        BigDecimal costPerUnit = null;
+        BigDecimal profit = null;
+        BigDecimal margin = null;
+        boolean complete = warnings.stream().noneMatch(warning -> warning.kind() == ItemWarning.Kind.UNPRICED_MATERIAL);
+        if (complete) {
+            costPerUnit = cost.deliveredCost().divide(BigDecimal.valueOf(units), SCALE, RoundingMode.HALF_UP);
+            if (sale != null) {
+                var fees = settings.fees();
+                var afterFees = sale.multiply(HUNDRED.subtract(fees.percent())).movePointLeft(2);
+                // the flat fee is paid once for the batch, so each unit carries its part
+                var flatPerUnit = fees.flatFee().divide(BigDecimal.valueOf(units), SCALE, RoundingMode.HALF_UP);
+                profit = afterFees.subtract(flatPerUnit).subtract(costPerUnit).setScale(SCALE, RoundingMode.HALF_UP);
+                margin = profit.multiply(HUNDRED).divide(sale, SCALE, RoundingMode.HALF_UP);
+            }
+        }
+        return new ItemResult(product, runs, units, sale, costPerUnit, profit, margin, cost.totalSeconds(),
+                new ArrayList<>(warnings), cost, chosen);
+    }
+
+    /** What the costing says that an analysis repeats. The rest does not arise or is about quoting. */
+    private static Optional<ItemWarning.Kind> kindOf(ProjectWarning.Kind kind) {
+        return switch (kind) {
+            case UNPRICED_MATERIAL -> Optional.of(ItemWarning.Kind.UNPRICED_MATERIAL);
+            case UNPRICED_SURPLUS -> Optional.of(ItemWarning.Kind.UNPRICED_SURPLUS);
+            case MISSING_ADJUSTED_PRICE -> Optional.of(ItemWarning.Kind.MISSING_ADJUSTED_PRICE);
+            case MISSING_VOLUME -> Optional.of(ItemWarning.Kind.MISSING_VOLUME);
+            case NO_FACILITY, NO_MARKET_PRICE, TOO_FEW_RUNS, USES_ORIGINAL, TIME_BOUND_NOT_MET -> Optional.empty();
+        };
+    }
+
+    private JobTerms terms(TypeId type, ProductKind kind) {
+        var efficiency = ItemRules.efficiency(kind);
+        var builder = settings.builder();
+        var skills = inputs.timeSkills().apply(type).stream()
+                .map(skill -> new ProductSkill(builder.level(skill.skill()), skill.percentPerLevel())).toList();
+        return new JobTerms(efficiency.me(), efficiency.te(), facility == null ? FacilityTerms.NONE : facility,
+                new BuilderTerms(builder.industry(), builder.advancedIndustry(), skills, builder.implantTimePercent()));
+    }
+}

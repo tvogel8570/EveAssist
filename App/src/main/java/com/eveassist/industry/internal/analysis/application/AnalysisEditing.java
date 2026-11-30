@@ -1,0 +1,64 @@
+package com.eveassist.industry.internal.analysis.application;
+
+import com.eveassist.identity.Viewer;
+import com.eveassist.industry.AnalysisId;
+import com.eveassist.industry.internal.analysis.domain.AnalysisSettings;
+import com.eveassist.industry.internal.facility.application.FacilityNotFoundException;
+import com.eveassist.industry.internal.facility.application.FacilityTermsLookup;
+import com.eveassist.industry.internal.project.defaults.application.ProjectDefaults;
+import java.util.Set;
+import org.jmolecules.architecture.hexagonal.PrimaryPort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@PrimaryPort
+@Transactional
+public class AnalysisEditing {
+
+    private static final int LONGEST_NAME = 100;
+
+    private final AnalysisRepository analyses;
+    private final ProjectDefaults defaults;
+    private final FacilityTermsLookup facilities;
+
+    AnalysisEditing(AnalysisRepository analyses, ProjectDefaults defaults, FacilityTermsLookup facilities) {
+        this.analyses = analyses;
+        this.defaults = defaults;
+        this.facilities = facilities;
+    }
+
+    /** A new analysis starts with a copy of the project defaults, which later changes of the defaults do not reach. */
+    public AnalysisId create(Viewer viewer, String name, Set<Integer> branches) {
+        return analyses.insert(viewer, named(name), AnalysisSettings.from(defaults.of(viewer)), branches);
+    }
+
+    public void rename(Viewer viewer, AnalysisId id, String name) {
+        if (!analyses.rename(viewer, id, named(name))) {
+            throw new AnalysisNotFoundException();
+        }
+    }
+
+    public void configure(Viewer viewer, AnalysisId id, long expectedVersion, AnalysisSettings settings, Set<Integer> branches) {
+        if (settings.facility() != null && facilities.termsOf(viewer, settings.facility()).isEmpty()) {
+            throw new FacilityNotFoundException();
+        }
+        if (!analyses.configure(viewer, id, expectedVersion, settings, branches)) {
+            throw analyses.find(viewer, id).isPresent() ? new AnalysisChangedException() : new AnalysisNotFoundException();
+        }
+    }
+
+    public void delete(Viewer viewer, AnalysisId id) {
+        if (!analyses.delete(viewer, id)) {
+            throw new AnalysisNotFoundException();
+        }
+    }
+
+    private static String named(String name) {
+        var trimmed = name == null ? "" : name.strip();
+        if (trimmed.isEmpty() || trimmed.length() > LONGEST_NAME) {
+            throw new InvalidAnalysisNameException();
+        }
+        return trimmed;
+    }
+}

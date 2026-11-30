@@ -1,0 +1,10 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head><title th:text="#{analysis.notFound}">No such analysis</title></head>
+<body>
+<main class="max-w-2xl mx-auto p-4">
+    <h1 class="text-xl font-semibold mb-3" th:text="#{analysis.notFound}">No such analysis</h1>
+    <p><a class="link" th:href="@{/analyses}" th:text="#{analysis.title}">Market analysis</a></p>
+</main>
+</body>
+</html>

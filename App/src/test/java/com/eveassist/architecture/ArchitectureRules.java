@@ -128,7 +128,8 @@ final class ArchitectureRules {
             "facility", Set.of("costing", "shared"),
             "plan", Set.of("costing", "shared"),
             "tryplan", Set.of("costing", "plan", "shared"),
-            "project", Set.of("costing", "facility", "plan", "shared"));
+            "project", Set.of("costing", "facility", "plan", "shared"),
+            "analysis", Set.of("costing", "facility", "project", "shared"));
 
     ArchRule industryFeaturesUseOnlyWhatTheyMay() {
         return featuresUseOnlyWhatTheyMay(base + ".industry.internal.", INDUSTRY_FEATURE_MAY_USE);
