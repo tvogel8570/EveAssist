@@ -355,3 +355,21 @@ Production has none of it yet: no tunnel document, role, IAM authentication or d
   alarms are `OK` with actions on, and their email subscriptions are confirmed.
 - **Tag:** `v0.4.0` on `ee489a3`, pushed on 2026-11-30 (annotation: both image digests, the pull requests since v0.3.1, `Notes: none`; what went wrong
   after the deploy is in this entry).
+
+## 2026-11-30: weekly backup fixed, old web server lines deleted
+
+No build or deploy. These changes followed a review of the CloudWatch monitoring.
+
+- **Weekly backup:** the AWS Backup jobs of 11-15, 11-22 and 11-29 had all failed, because the 09:00 UTC schedule was too close to the database's
+  automated backup window (10:01 UTC), and the vault `eveassist-prod` held no recovery point. No alarm covered backup jobs. The schedule of
+  `eveassist-weekly` is now Sundays at 12:00 UTC, otherwise unchanged. An on-demand backup into the same vault, kept 28 days, was started at
+  16:23 UTC and completed at 16:31 UTC; its recovery point is kept until 12-28. The first run on the new schedule is on 2026-12-06: check the vault after it.
+- **Old web server lines:** the log stream `eveassist-caddy-1` in `/eveassist/prod` is deleted. It held Caddy's lines from 11-12 01:34 to
+  11-30 04:13 UTC, 680 of them with a visitor's address, kept 30 days there although the privacy statement says 14. That includes the 6 error lines
+  of the v0.4.0 entry above. Checked afterwards: the group holds only the app and Keycloak streams, a 30-day query finds no Caddy line, and the
+  stream of the same name in `/eveassist/prod/proxy` is still there.
+- **Backup alarm:** `eveassist-prod-backup-failed` created in `us-west-2`, emailing `eveassist-alerts` when a backup job into the vault fails, and
+  added to `alarms.sh`. Tested by forcing it into
+  `ALARM` at 17:15 UTC: it was back to `OK` at 17:16 UTC, and CloudWatch recorded both notifications as sent to the topic. A real failed job has
+  not set it off.
+- **Termination protection:** turned on for the production instance, which had it off. Checked afterwards with the instance attribute.

@@ -84,6 +84,7 @@ flags, which cover one instance, so a second instance first needs each task to c
   Compose health checks and by a CloudWatch alarm.
 - CloudWatch metric filters count ERROR log lines and ESI failures (429s, 420s, 5xx). Alarms email the operator when
   either spikes.
+- An alarm emails the operator when an AWS Backup job fails.
 
 ## Open questions
 

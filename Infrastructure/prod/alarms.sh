@@ -65,6 +65,11 @@ alarm eveassist-prod-cpu-credits "The instance's CPU credit balance is below 20 
     --namespace AWS/EC2 --metric-name CPUCreditBalance --dimensions Name=InstanceId,Value=$INSTANCE \
     --statistic Minimum --period 300 --evaluation-periods 3 \
     --threshold 20 --comparison-operator LessThanThreshold --treat-missing-data notBreaching
+# AWS Backup publishes this only when there is something to count. A period of an hour leaves room for a datapoint that arrives late.
+alarm eveassist-prod-backup-failed "An AWS Backup job into the eveassist-prod vault failed" \
+    --namespace AWS/Backup --metric-name NumberOfBackupJobsFailed --dimensions Name=BackupVaultName,Value=eveassist-prod \
+    --statistic Sum --period 3600 --evaluation-periods 1 \
+    --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching
 
 echo "4. outside health check of the public site (Route 53, in us-east-1)"
 HC=$(aws route53 list-health-checks --query "HealthChecks[?CallerReference=='eveassist-prod-site'].Id | [0]" --output text)

@@ -275,7 +275,7 @@ Check that nothing was left silenced (prints the names of alarms whose actions a
 for r in us-west-2 us-east-1; do aws cloudwatch describe-alarms --profile EveAssist-admin --region $r --query 'MetricAlarms[?ActionsEnabled==`false`].AlarmName' --output text; done
 ```
 
-The other alarms (`eveassist-prod-errors`, `-esi-failures`, `-instance-status`, `-cpu-credits`, and the billing alarm in `us-east-1`) are left
+The other alarms (`eveassist-prod-errors`, `-esi-failures`, `-instance-status`, `-cpu-credits`, `-backup-failed`, and the billing alarm in `us-east-1`) are left
 on: a real ERROR during a restart is worth an email.
 
 ## On the *EC2 computer*

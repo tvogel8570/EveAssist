@@ -18,7 +18,7 @@ on. Their values are in `Infrastructure/prod/ops.env` (git-ignored; see "Values"
 | Security groups | `eveassist-ec2` `$EVEASSIST_EC2_SG` (80, 443 tcp, 443 udp; no SSH), `eveassist-rds` `$EVEASSIST_RDS_SG` |
 | Elastic IP | `$EVEASSIST_ELASTIC_IP`, `$EVEASSIST_EIP_ALLOCATION`, on the instance |
 | DNS (Route53 zone `$EVEASSIST_ZONE_ID`) | A `eveassist.net` and `auth.eveassist.net`, TTL 300 |
-| Instance | `$EVEASSIST_INSTANCE_ID`, `t4g.medium`, Ubuntu 24.04 arm64, 30 GB gp3 encrypted, in `us-west-2a`, IMDSv2 required with hop limit 2 (containers need 2), no key pair, reached by SSM only |
+| Instance | `$EVEASSIST_INSTANCE_ID`, `t4g.medium`, Ubuntu 24.04 arm64, 30 GB gp3 encrypted, in `us-west-2a`, IMDSv2 required with hop limit 2 (containers need 2), no key pair, reached by SSM only, termination protection on (since 2026-11-30) |
 | Instance role | `eveassist-ec2`, inline policy `eveassist-prod` plus `AmazonSSMManagedInstanceCore` |
 | KMS | key `$EVEASSIST_KMS_KEY_ID`, alias `eveassist-token-key` |
 | RDS | `eveassist-prod`, PostgreSQL 18.6, `$EVEASSIST_RDS_HOST`, subnet group `eveassist-prod` |
@@ -81,7 +81,9 @@ Check that no write scope is selected. The public commitment is read-only.
    deletion protection on. Use `--manage-master-user-password`: RDS makes the master password and keeps it in its own secret
    (`rds!db-...`), so nobody handles it. The instance role has no standing permission to read that secret (removed on 2026-11-12, see the
    deploy log): add it to the role's `ReadOwnSecrets` statement only for `db-setup.sh init` or a check as the master user, then take it away.
-3. **AWS Backup**: weekly plan, keep four.
+3. **AWS Backup**: weekly plan, keep four. Schedule it for Sundays at 12:00 UTC, well clear of the database's automated backup window
+   (10:01 to 10:31 UTC): AWS Backup refuses to start a job inside that window or shortly before it, and a schedule of 09:00 failed every week
+   until it was moved on 2026-11-30. Afterwards, check that the vault holds a recovery point.
 4. **ECR**: repository `eveassist-app`, plus `eveassist-keycloak` if you build the Keycloak image yourself. Lifecycle
    rule: keep the last 10 images.
 5. **CloudWatch**: log group `/eveassist/prod`, retention 30 days, and `/eveassist/prod/proxy`, retention 14 days (Caddy; the privacy policy promises 14 days for its access log).
