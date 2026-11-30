@@ -64,7 +64,14 @@ An account profile holds:
 ## Exporting an account's data
 
 - A user can download their data as one JSON file from the account page: the account, the linked characters (never a token),
-  the turned-on features, and the plans with their products and bought parts.
+  the turned-on features, the plans with their products and bought parts, the facilities, the projects (archived ones too)
+  with their settings, items, skills and prices, the quotes, the project defaults and the market analyses' settings.
+- A **quote** is exported as what the buyer was sent (number, dates, buyer, note, total and the price of each product),
+  its delivered cost and the inputs frozen when it was issued. The developer decided this on 2026-11-29.
+- The file leaves out what is worked out from these: **costings, calculation traces and analysis results**. The developer
+  decided this on 2026-11-29 (traces on 2026-11-18). The prices a plan was costed with are not in it either.
+- A new table that belongs to an account must be exported or listed as left out with the reason
+  (`AccountDataCoverageIT`).
 - The file leaves out the ESI data stored for the characters (assets and the like). EVE holds it, and it is fetched again when
   a character is linked. The developer decided this on 2026-11-11, and the privacy policy says so.
 

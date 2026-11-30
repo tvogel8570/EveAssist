@@ -4,7 +4,10 @@ import com.eveassist.industry.internal.project.costing.application.CostingDocume
 import com.eveassist.industry.internal.project.quote.application.QuoteInputsV1;
 import com.eveassist.industry.internal.project.costing.application.TraceDocumentV1;
 import com.eveassist.industry.internal.project.application.UnreadableDocumentException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import tools.jackson.core.StreamWriteFeature;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -48,6 +51,12 @@ public final class DocumentJson {
             throw new UnreadableDocumentException("No reader for a quote's inputs of format " + format);
         }
         return read(json, QuoteInputsV1.class);
+    }
+
+    /** A document as plain maps and lists, with the names and forms it is stored with, for the account's export. */
+    public static Map<String, Object> asMap(Object document) {
+        return JSON.convertValue(document, new TypeReference<LinkedHashMap<String, Object>>() {
+        });
     }
 
     public static String write(Object document) {

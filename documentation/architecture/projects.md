@@ -154,7 +154,7 @@ costing does not change:
 
 | From → to | On delete |
 |---|---|
-| account → plan, project, facility | CASCADE. Deleting an account removes everything it owns |
+| account → plan, project, facility | CASCADE. Deleting an account removes everything it owns. Facilities, projects and quotes are each a section of the account's export and of the counts shown before deletion (`AccountDataSource`) |
 | plan → project | **No cascade.** `source_plan_id` becomes null. A project is a copy and owns its prices, so deleting, archiving or editing its plan changes nothing |
 | project → product, bought part, item, skill, price, costing, quote | CASCADE. Deleting a project removes it all, quotes and traces included |
 | costing → trace | CASCADE. The purge of an archived project's traces deletes trace rows and touches nothing else |

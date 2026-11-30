@@ -24,7 +24,7 @@ class AnalysisAccountData implements AccountDataSource {
     @Override
     public Map<String, List<Map<String, Object>>> sections(AccountId account) {
         var rows = jdbc.sql("""
-                SELECT a.id, a.name, f.name AS facility, a.industry_level, a.advanced_industry_level, a.implant_time_percent,
+                SELECT a.id, a.name, f.name AS facility, f.public_id AS facility_id, a.industry_level, a.advanced_industry_level, a.implant_time_percent,
                     a.isk_per_cubic_meter, a.material_price_side, a.parts_mode, a.selling_basis, a.broker_fee_percent,
                     a.sales_tax_percent, a.flat_fee, a.ran_at, a.min_days_traded, a.min_isk_per_day, a.show_unobtainable,
                     a.include_no_margin
@@ -37,6 +37,7 @@ class AnalysisAccountData implements AccountDataSource {
                     var analysis = rs.getLong("id");
                     line.put("name", rs.getString("name"));
                     line.put("facility", rs.getString("facility"));
+                    line.put("facilityId", rs.getString("facility_id"));
                     line.put("industry", rs.getInt("industry_level"));
                     line.put("advancedIndustry", rs.getInt("advanced_industry_level"));
                     line.put("implantTimePercent", rs.getBigDecimal("implant_time_percent"));

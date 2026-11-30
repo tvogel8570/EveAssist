@@ -26,5 +26,6 @@ class AccountDeletionLabelsIT extends IntegrationTest {
                 .authorities(new SimpleGrantedAuthority("ROLE_USER")))).andReturn().getResponse().getContentAsString();
 
         assertThat(page).contains("deletion-counts").doesNotContain("??");
+        assertThat(page).contains("0 facilities", "0 projects", "0 quotes");
     }
 }
