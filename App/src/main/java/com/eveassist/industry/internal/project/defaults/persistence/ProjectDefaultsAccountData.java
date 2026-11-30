@@ -22,7 +22,7 @@ class ProjectDefaultsAccountData implements AccountDataSource {
     public Map<String, List<Map<String, Object>>> sections(AccountId account) {
         var rows = jdbc.sql("""
                 SELECT d.price_side, d.isk_per_hour, d.isk_per_cubic_meter, d.contract_fee, d.quote_mode, d.margin_percent, d.premium_percent,
-                    d.quote_step, d.split_strategy, d.max_job_seconds, f.name AS facility, d.industry_level, d.advanced_industry_level,
+                    d.quote_step, d.split_strategy, d.max_job_seconds, f.name AS facility, f.public_id AS facility_id, d.industry_level, d.advanced_industry_level,
                     d.implant_time_percent
                 FROM project_default d LEFT JOIN facility f ON f.id = d.default_facility_id
                 WHERE d.owner_account_id = :owner
@@ -41,6 +41,7 @@ class ProjectDefaultsAccountData implements AccountDataSource {
                     line.put("splitStrategy", rs.getString("split_strategy"));
                     line.put("maxJobSeconds", rs.getObject("max_job_seconds"));
                     line.put("defaultFacility", rs.getString("facility"));
+                    line.put("defaultFacilityId", rs.getString("facility_id"));
                     line.put("industry", rs.getInt("industry_level"));
                     line.put("advancedIndustry", rs.getInt("advanced_industry_level"));
                     line.put("implantTimePercent", rs.getBigDecimal("implant_time_percent"));
