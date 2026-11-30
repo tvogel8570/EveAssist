@@ -90,6 +90,67 @@ Without its `--document-name` part, a session starts in plain `sh`, where a mult
 (An account-wide alternative is a Session Manager preferences document, `SSM-SessionManagerRunShell`, with `shellProfile.linux` set to
 `exec /bin/bash`. It affects every session in the account and region, and is also where session logging is configured.)
 
+### Run a SQL script on the prod database
+
+`prodsql` runs a script file with `psql` through the support tunnel, as a **support role** ([Support access](support-access.md): what the
+roles can and cannot do). It logs in with a 15 minute IAM token that it makes itself and does not store. There is no `prodsql` for the
+master or owner user: a schema or data change that the support roles cannot make goes through a migration.
+
+It needs the tunnel, so first run `dbtunnel` in another terminal ("Daily use" in Support access) and leave it running.
+
+```bash
+prodsql query.sql                  # as support_ro: reads only, whatever the script says
+prodsql fix.sql support_rw         # asks before it runs
+```
+
+A script run as `support_rw` writes only if it says so itself, and only to the fix-up tables. Wrap it like this, and run it with
+`ROLLBACK` first to see the row counts:
+
+```sql
+BEGIN;
+SET TRANSACTION READ WRITE;
+DELETE FROM esi_cache WHERE cache_key = 'does-not-exist';
+ROLLBACK;  -- COMMIT once the counts are what you expect
+```
+
+The output can hold real users' data. Look at it only to find and fix a problem (the privacy statement says so), and do not paste it into
+an issue or a pull request.
+
+Define it once in `~/.bashrc` on the *development computer* (it needs `psql`, `ops.env` and the RDS certificate bundle that Support
+access names):
+
+```bash
+prodsql() (
+  # a subshell, so that nothing it sets stays in your terminal
+  script=${1:-} user=${2:-support_ro} profile=EveAssist-admin region=us-west-2 port=${EVEASSIST_TUNNEL_PORT:-15432}
+  ops=~/git/EveAssist/Infrastructure/prod/ops.env bundle=~/.aws/rds-global-bundle.pem
+  case "$user" in
+    support_ro|support_rw) ;;
+    *) script= ;;
+  esac
+  [ -n "$script" ] || { echo "usage: prodsql <script.sql> [support_ro|support_rw]" >&2; exit 2; }
+  [ -r "$script" ] || { echo "prodsql: cannot read $script" >&2; exit 2; }
+  [ -r "$ops" ] || { echo "prodsql: missing $ops: create it from template_ops.env" >&2; exit 1; }
+  [ -r "$bundle" ] || { echo "prodsql: missing the RDS certificate bundle $bundle" >&2; exit 1; }
+  host=$(. "$ops" >/dev/null 2>&1; echo "$EVEASSIST_RDS_HOST")
+  [ -n "$host" ] || { echo "prodsql: EVEASSIST_RDS_HOST is empty in $ops" >&2; exit 1; }
+  # with a time limit: under WSL's mirrored networking a connection to a port nothing listens on hangs instead of being refused
+  timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/$port" 2>/dev/null || { echo "prodsql: nothing listens on 127.0.0.1:$port: run dbtunnel first" >&2; exit 1; }
+  if [ "$user" = support_rw ]; then
+    read -r -p "Run $script on the PROD database as support_rw? Type yes: " answer
+    [ "$answer" = yes ] || { echo "prodsql: not run" >&2; exit 1; }
+  fi
+  token=$(AWS_MAX_ATTEMPTS=5 aws --cli-connect-timeout 5 rds generate-db-auth-token --hostname "$host" --port 5432 \
+    --region "$region" --username "$user" --profile "$profile") && [ -n "$token" ] \
+    || { echo "prodsql: no token: aws sso login --profile $profile --use-device-code" >&2; exit 1; }
+  # -X: your ~/.psqlrc is not read. The first error ends the script, and the exit status says so.
+  # verify-full with the database's own name: the connection goes to the tunnel (hostaddr), and nothing is sent unless the server
+  # there proves to be this database. Something else on the port, such as another tunnel, is refused.
+  PGPASSWORD=$token psql -X -v ON_ERROR_STOP=1 -P pager=off \
+    "host=$host hostaddr=127.0.0.1 port=$port dbname=eveassist user=$user sslmode=verify-full sslrootcert=$bundle" -f "$script"
+)
+```
+
 ### Container images in ECR
 
 Run these on the *development computer*, signed in with `aws sso login --profile EveAssist-admin --use-device-code`.
