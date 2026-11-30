@@ -118,7 +118,7 @@ names the profile (`--profile EveAssist-admin`), so it does not matter which pro
    ```bash
    cd ~/git/EveAssist
    ls -l Infrastructure/prod/ops.env                                   # must exist; mode -rw------- is expected
-   ./Infrastructure/prod/ops-env-values.sh  # no lines with DIFFER
+   ./Infrastructure/prod/ops-env-values.sh  # prints names only: none may say DIFFERS or NOT FOUND
    ```
 3. Load it into this shell, then check that the values this release needs are set (a value is never printed, so the check is safe to paste
    into a ticket). Do this in the same shell you use for the rest of the runbook; a new terminal starts without them. The block also defines three printing helpers for the later

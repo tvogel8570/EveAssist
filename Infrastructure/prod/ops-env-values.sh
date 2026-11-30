@@ -1,14 +1,19 @@
 #!/bin/bash
-# Looks up the current value of every name in ops.env from AWS and prints them as NAME=value lines, ready to paste into ops.env.
+# Looks up the current value of every name in ops.env from AWS and compares it with ops.env. It prints each name, followed by DIFFERS
+# when ops.env holds something else (or nothing), and never a value, so that none ends up in a terminal, its history or a screen share.
 # Read-only: it changes nothing in AWS and does not write ops.env. The lookups are the same commands as the comments in template_ops.env.
 # Run it on the development computer, signed in first:   aws sso login --profile EveAssist-admin
 #   ./Infrastructure/prod/ops-env-values.sh
-# If ops.env exists next to this script, a line whose value differs from it ends with "# DIFFERS from ops.env" (the old value is not
-# printed). The output holds identifiers: do not commit it, paste it into an issue or a pull request.
+# ops.env must be next to this script. To correct a name that differs, run its lookup from the comment in template_ops.env.
 set -u
 
 PROFILE=EveAssist-admin
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+if [ ! -r "$HERE/ops.env" ]; then
+  echo "No ops.env to compare with: create it from template_ops.env (documentation/runbooks/common-commands.md, Values)" >&2
+  exit 1
+fi
 
 # Every aws call names the profile; nothing depends on the default profile or on AWS_PROFILE.
 a() { aws --profile "$PROFILE" "$@"; }
@@ -19,16 +24,17 @@ if ! a sts get-caller-identity >/dev/null 2>&1; then
 fi
 
 # The current values, read in a subshell so that this script's own variables stay untouched.
-old() { [ -r "$HERE/ops.env" ] && ( set -a; . "$HERE/ops.env" >/dev/null 2>&1; eval "printf '%s' \"\${$1:-}\"" ); }
+old() { ( set -a; . "$HERE/ops.env" >/dev/null 2>&1; eval "printf '%s' \"\${$1:-}\"" ); }
 
-show() {  # show NAME VALUE
-  local name=$1 value=$2 mark=
+show() {  # show NAME VALUE (the value is compared, never printed)
+  local name=$1 value=$2
   if [ -z "$value" ] || [ "$value" = None ]; then
-    echo "$name=   # NOT FOUND: check the lookup in template_ops.env"
-    return
+    echo "$name   NOT FOUND in AWS: check the lookup in template_ops.env"
+  elif [ "$(old "$name")" != "$value" ]; then
+    echo "$name   DIFFERS"
+  else
+    echo "$name"
   fi
-  if [ -r "$HERE/ops.env" ] && [ "$(old "$name")" != "$value" ]; then mark="   # DIFFERS from ops.env"; fi
-  echo "$name=$value$mark"
 }
 
 ACCOUNT_ID=$(a sts get-caller-identity --query Account --output text)
