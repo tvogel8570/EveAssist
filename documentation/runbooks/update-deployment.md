@@ -54,6 +54,29 @@ Your shell history (`~/.bash_history`) shows the last commands you ran. To keep 
 `PROMPT_COMMAND='history -a'` (each command saved at once, not only when the shell exits) in `~/.bashrc`. Then set `VERSION` again and load
 `ops.env` (section 2, steps 3 and 4) before you continue.
 
+## Signing in to AWS and opening a shell on the EC2 computer
+
+Run both on the *development computer*. Sections 2 to 7 need the sign-in, and sections 5 and 6 need the shell.
+
+Sign in, and again whenever the session has expired (`Token has expired and refresh failed`). The command prints a web address and a code:
+open the address in any browser, check that the code matches, and approve. Nothing has to connect back to this computer, so it works in WSL
+and over SSH, where the browser sign-in can fail (`Redirect URI mismatch`).
+
+```bash
+aws sso login --profile EveAssist-admin --use-device-code
+```
+
+Open a terminal on the prod *EC2 computer* (Session Manager) with `prod`, the shell function that "AWS" in
+[Common commands](common-commands.md) defines for `~/.bashrc`. It signs in first if the session is missing or expired.
+
+```bash
+prod stack      # in the prod stack's directory, /opt/eveassist/Infrastructure/prod, where sections 5 and 6 run
+prod            # in the home directory
+```
+
+The prompt changes to `ssm-user@ip-...`; if it still shows your own user, the session did not start. `exit` ends it. If it hangs at
+"Starting session", press Ctrl+C and run it again.
+
 ## 1. Release readiness
 
 - [ ] The change is on `development`, `./mvnw verify` passes there (includes architecture checks and `MigrationNamingTest`).
