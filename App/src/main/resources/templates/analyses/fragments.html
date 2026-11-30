@@ -1,0 +1,34 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* A branch of the market tree with its tick box, and the branches in it behind a triangle. A ticked branch includes all below it. */-->
+<li th:fragment="branch(node, chosen, opened)" class="flex flex-col">
+    <label class="flex cursor-pointer items-center gap-2 py-0.5 text-sm">
+        <input type="checkbox" class="checkbox checkbox-xs checkbox-primary" name="branch" th:value="${node.id}" th:id="'branch-' + ${node.id}"
+               th:checked="${chosen.contains(node.id)}">
+        <span th:text="${node.name}">Branch</span>
+        <span class="text-xs opacity-60 num" th:text="${node.items}">1</span>
+    </label>
+    <details class="ml-5" th:if="${!#lists.isEmpty(node.children)}" th:open="${opened.contains(node.id)}" th:id="'inside-' + ${node.id}">
+        <summary class="flex w-fit cursor-pointer select-none items-center gap-2 text-xs opacity-70">
+            <span th:replace="~{fragments/chevron :: chevron}"></span>
+            <span th:text="#{analysis.inside(${node.name})}">Groups in it</span>
+        </summary>
+        <ul class="ml-2">
+            <!--/* th:replace runs before th:each, so the loop is around it */-->
+            <th:block th:each="child : ${node.children}"><li th:replace="~{analyses/fragments :: branch(${child}, ${chosen}, ${opened})}"></li></th:block>
+        </ul>
+    </details>
+</li>
+
+<!--/* The three fee boxes: choosing a selling basis puts its starting fees here, and what stands is what is used. */-->
+<div th:fragment="fees(fees)" id="fee-fields" class="contents">
+    <label class="form-control"><span class="text-xs opacity-70" th:text="#{analysis.salesTax}">Sales tax, %</span>
+        <input class="input input-sm w-full" type="number" step="any" min="0" max="100" required name="salesTaxPercent" th:value="${fees.salesTaxPercent.stripTrailingZeros().toPlainString()}"></label>
+    <label class="form-control"><span class="text-xs opacity-70" th:text="#{analysis.brokerFee}">Broker fee, %</span>
+        <input class="input input-sm w-full" type="number" step="any" min="0" max="100" required name="brokerFeePercent" th:value="${fees.brokerFeePercent.stripTrailingZeros().toPlainString()}"></label>
+    <label class="form-control"><span class="text-xs opacity-70" th:text="#{analysis.flatFee}" th:title="#{analysis.flatFee.hint}">Flat fee a batch, ISK</span>
+        <input class="input input-sm w-full" type="number" step="any" min="0" required name="flatFee" th:title="#{analysis.flatFee.hint}" th:value="${fees.flatFee.stripTrailingZeros().toPlainString()}"></label>
+</div>
+</body>
+</html>

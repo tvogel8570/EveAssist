@@ -1,7 +1,7 @@
 # Market analysis: design and build order
 
 Status: drafted 2026-11-27. **The [order book](#order-book) and [history](#history) loaders (build steps 1 and 2) are
-built**, and of step 3 the items, the run and its storage, with no page yet. The
+built**, and step 3: the items, the run, its storage and plain pages. The
 [decisions below](#decisions-the-developer-2026-11-27) are **agreed**; the rest is **proposed**.
 The requirements are in [Market analysis](../requirements/market-analysis.md), and the chosen page is
 [mocked up](../mockups/market-analysis-page.html).
@@ -201,7 +201,7 @@ reads it yet.
 ## Items and their kinds
 
 **Built** (2026-11-29, the first part of build step 3): `SdeService.marketGroups()` and `marketProductsUnder`, with
-`MarketProduct` saying each product's `TechLevel` and `ProductClass`. Nothing uses them yet.
+`MarketProduct` saying each product's `TechLevel` and `ProductClass`.
 
 - Loaded into memory with the other industry data. A branch gives every market product listed in it or below it.
 - Left out: recipes that need the product itself, and products with no materials.
@@ -218,7 +218,7 @@ reads it yet.
 ## Running an analysis
 
 **Built** (2026-11-29, `industry.internal.analysis`): the use cases `AnalysisEditing`, `AnalysisQueries` and
-`AnalysisRuns`. Nothing calls them yet, since there is no page.
+`AnalysisRuns`.
 
 One use case, synchronous:
 
@@ -249,8 +249,21 @@ One use case, synchronous:
   `TradingProfile` (Accounting, Broker Relations and both standings). Nothing gives it another profile than the assumed
   one (V, V, no standings) yet, and none is stored. A new analysis has the sell order's. The flat fee is paid once a batch, shared by its units, and taken from the profit, not added to the cost.
 - **A second run** of an analysis while one is going is refused (in memory, per instance).
-- **Time:** about 1 s for all 4,030 items was [timed](../requirements/market-analysis.md#how-long-a-run-takes) with a
-  throwaway program. The built run has **not** been timed.
+- **Measured** 2026-11-29, the built run and pages in a test copy of the application with the development SDE, price
+  snapshot and adjusted prices, in a throwaway Postgres **with `fsync` off**, on the development computer, with one
+  facility. Ranges are over two or three tries:
+
+| | Ammunition & Charges (281 items) | Every top branch (2,868 items) |
+|---|---|---|
+| Run, storing included | 0.21 to 0.33 s | 0.56 to 0.87 s |
+| Result page in a browser (200 rows) | 0.10 to 0.17 s, 462 KB | 0.09 to 0.12 s, 467 KB |
+| Reading all stored rows | 4 ms | 12 ms |
+
+  The page before a run was 352 KB, almost all of it the market tree (0.05 to 0.25 s to load), and building the tree took
+  6 to 13 ms. The stored results of both analyses (3,149 rows) took **14 MB**, about 4.5 KB an item. Of the 2,868, 200
+  had no margin. **Not measured:** the production computer and database, or several users at once.
+- **The ranking is not yet usable for decisions:** 275 of the 2,868 showed a margin over 90%, headed by items such as
+  the Praxis and the Gnosis whose blueprints cannot be bought. Step 4's filters are what remove them.
 
 ## Tables
 
@@ -275,6 +288,22 @@ The analysis tables are account-owned, with `ON DELETE CASCADE` from the account
 - A market group that a new SDE no longer has is listed as missing, and the user removes it.
 
 ## Page
+
+**Built so far** (2026-11-29, `industry.internal.analysis.web`), the plain version of build step 3, in the chosen layout:
+
+- `/analyses` lists the analyses and makes one. `/analyses/{id}` has a breadcrumb, **Run**, rename and delete, the
+  settings in two sections (**Groups**, the market tree with tick boxes; **Costing and selling**) saved by one button,
+  and the result.
+- The tree offers only branches that hold something an analysis ranks, with how many. A chosen branch it no longer
+  offers is listed to be unticked.
+- Choosing a selling basis asks for its starting fees (`/analyses/starting-fees`) and swaps the three fee boxes.
+- A run with unsaved settings asks first. The result is a plain table, highest margin first, **200 rows at a time**.
+  "No facility" is said once above it instead of on every row.
+- The builder's skills in single blueprints are copied from the project defaults and **cannot be changed on the page
+  yet**.
+
+The rest of this section is **not built**: sorting, the volume filters and checkboxes, the breakdown panel and its
+circle, the widening and CSV (steps 4 and 5).
 
 - Sorting and filtering are **queries on `analysis_result`**: thousands of rows are quick to cost and heavy to send. Long
   lists use "show more", as inventory does. A checkbox, **Items without a margin**, includes or excludes them
@@ -311,5 +340,4 @@ Each step is merged on its own, with its tests, and is useful or observable by i
 
 ## Open questions
 
-None at present. Left to measure while building: the size of a stored result, and how many items a later day's history pass finds
-unchanged.
+None at present. Left to measure: how many items a later day's history pass finds unchanged.
