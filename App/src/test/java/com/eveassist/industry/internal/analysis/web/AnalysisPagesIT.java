@@ -269,6 +269,7 @@ class AnalysisPagesIT extends IntegrationTest {
 
         mvc.perform(filters(sub, id, "16", "0")).andExpect(redirectedUrl(address(id)));
         mvc.perform(filters(sub, id, "1", "-1")).andExpect(redirectedUrl(address(id)));
+        mvc.perform(filters(sub, id, "1", "1e19")).andExpect(redirectedUrl(address(id)));
         mvc.perform(posting(sub, address(id) + "/filters")).andExpect(redirectedUrl(address(id)));
         mvc.perform(filters(newSub(), id, "1", "1")).andExpect(status().isNotFound());
 

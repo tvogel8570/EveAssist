@@ -89,15 +89,15 @@ class QuoteExportIT extends IntegrationTest {
                 Deliver by contract
                 Delivered by contract
 
-                Test Hauler: 2 \u00d7 7,500 = 15,000
-                Total: 15,000 ISK""".formatted(day));
+                Test Hauler: 2 \u00d7 7,500.00 = 15,000.00
+                Total: 15,000.00 ISK""".formatted(day));
         assertThat(shareable.csv()).isEqualTo(String.join("\r\n",
                 "Quote,Buyer,Valid until,Note",
                 "1,Kestrel Dawn,%s,Deliver by contract".formatted(day),
                 "",
                 "Item,Quantity,Price (ISK),Extension (ISK)",
-                "Test Hauler,2,7500,15000",
-                "Total,,,15000", ""));
+                "Test Hauler,2,7500.00,15000.00",
+                "Total,,,15000.00", ""));
         // the scenario has no Jita price for the Hauler itself, so there is no market value to share the total by, and the lines are priced alike
         assertThat(shareable.evenly()).isTrue();
         assertThat(shareable.fileName()).isEqualTo("quote-two-haulers-1.csv");
@@ -119,7 +119,7 @@ class QuoteExportIT extends IntegrationTest {
         var shareable = export.of(owner, id, 1);
 
         assertThat(shareable.evenly()).isFalse();
-        assertThat(shareable.text()).contains("Test Hauler: 2 \u00d7 7,500 = 15,000");
+        assertThat(shareable.text()).contains("Test Hauler: 2 \u00d7 7,500.00 = 15,000.00");
     }
 
     private QuoteFacts splitQuoteOf(java.math.BigDecimal sell, java.math.BigDecimal buy) {
@@ -153,8 +153,8 @@ class QuoteExportIT extends IntegrationTest {
                 Quote 1
                 Delivered by contract
 
-                Test Hauler: 2 \u00d7 7,500 = 15,000
-                Total: 15,000 ISK""");
+                Test Hauler: 2 \u00d7 7,500.00 = 15,000.00
+                Total: 15,000.00 ISK""");
     }
 
     @Test

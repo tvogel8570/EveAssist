@@ -464,4 +464,45 @@ class InventoryBrowserIT extends IntegrationTest {
         assertThat(page.locator("input[name=fq]")).hasValue("mat");
         assertThat(((Number) eval("document.activeElement.selectionStart")).intValue()).isEqualTo(3);
     }
+
+    /** More item types than the first part of the list holds. The game data is shared by the tests, so they are taken away again. */
+    private static void sde(String sql) {
+        try {
+            var script = java.nio.file.Files.createTempFile("many-items", ".sql");
+            java.nio.file.Files.writeString(script, sql);
+            java.nio.file.Files.setPosixFilePermissions(script, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+            com.eveassist.PostgresTestDatabase.runPsqlScript("eveassist", script);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    void aListExtendedWithShowMoreStaysSoWhenTheStatusPollFinishes() {
+        try {
+            sde("""
+                    INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published)
+                    SELECT 700000 + n, 3, 'Many Item ' || n, true FROM generate_series(1, 150) n;
+                    """);
+            assets.replace(one, java.util.stream.IntStream.rangeClosed(1, 150).mapToObj(n -> asset(n, 700000 + n, 1, JITA)).toList(),
+                    Instant.now());
+            var polls = new java.util.concurrent.atomic.AtomicInteger();
+            page.onResponse(response -> {
+                if (response.url().contains("/inventory/status")) {
+                    polls.incrementAndGet();
+                }
+            });
+
+            page.navigate(url("/inventory?ui=1&limit=200"));
+            var atFirst = page.locator("tr[data-item]").count();
+            // the poll starts the fetch and asks again every 2 seconds while it runs, which may be not at all
+            page.waitForCondition(() -> polls.get() >= 1);
+            page.waitForTimeout(6000);
+
+            assertThat(atFirst).isGreaterThan(100);
+            assertThat(page.locator("tr[data-item]")).hasCount(atFirst);
+        } finally {
+            sde("DELETE FROM sde.\"invTypes\" WHERE \"typeID\" > 700000 AND \"typeID\" <= 700150;");
+        }
+    }
 }

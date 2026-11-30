@@ -584,4 +584,33 @@ class AnalysisIT extends IntegrationTest {
         assertThat(queries.list(owner)).isEmpty();
         assertThatThrownBy(() -> queries.get(owner, id)).isInstanceOf(AnalysisNotFoundException.class);
     }
+
+    @Test
+    void changingTheFacilityOfARunMakesTheResultOutOfDate() {
+        var owner = owner();
+        var id = editing.create(owner, "Goods", Set.of(2));
+        var facility = facilityOf(owner);
+        var was = settingsOf(owner, id);
+        editing.configure(owner, id, 0, new AnalysisSettings(facility, was.builder(), was.haulingPerCubicMeter(),
+                was.materialPrice(), was.parts(), was.selling(), was.fees()), Set.of(2));
+        runs.run(owner, id);
+        assertThat(queries.get(owner, id).resultOutOfDate()).isFalse();
+
+        jdbc.sql("UPDATE facility SET system_cost_index_percent = 8, updated_at = clock_timestamp() + interval '1 second' WHERE public_id = :id")
+                .param("id", facility.value()).update();
+
+        assertThat(queries.get(owner, id).resultOutOfDate()).isTrue();
+        assertThat(queries.list(owner)).singleElement().satisfies(listed -> assertThat(listed.resultOutOfDate()).isTrue());
+    }
+
+    @Test
+    void amountsFarAboveAnyRealOneAreRefused() {
+        var huge = new BigDecimal("1e19");
+
+        assertThatThrownBy(() -> new ResultFilters(1, huge, false, true)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Fees(BigDecimal.ONE, BigDecimal.ONE, huge)).isInstanceOf(IllegalArgumentException.class);
+        var was = AnalysisSettings.from(com.eveassist.industry.internal.project.domain.ProjectConfig.defaults());
+        assertThatThrownBy(() -> new AnalysisSettings(null, was.builder(), huge, was.materialPrice(), was.parts(), was.selling(),
+                was.fees())).isInstanceOf(IllegalArgumentException.class);
+    }
 }

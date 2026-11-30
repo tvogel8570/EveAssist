@@ -43,7 +43,15 @@ public class AdjustedPriceService {
         var now = clock.instant();
         String problem = null;
         switch (result.outcome()) {
-            case UPDATED -> prices.replaceAll(result.data(), now, result.lastModified());
+            case UPDATED -> {
+                try {
+                    prices.replaceAll(result.data(), now, result.lastModified());
+                } catch (RuntimeException e) {
+                    // the client remembers the ETag of this answer, so without this ESI would next say "unchanged" about old rows
+                    esi.forgetMarketPrices();
+                    throw e;
+                }
+            }
             case UNCHANGED -> {
                 if (prices.hasAny()) {
                     prices.confirm(now, result.lastModified());

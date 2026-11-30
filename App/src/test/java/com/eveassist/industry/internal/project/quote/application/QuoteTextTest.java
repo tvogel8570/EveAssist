@@ -14,14 +14,18 @@ class QuoteTextTest {
     /** The page stores "valid until 2026-12-02" as the start of the next day. */
     private static final Instant EXPIRES = Instant.parse("2026-12-03T00:00:00Z");
 
+    private static QuoteFacts.Line line(String name, long quantity, long unitPrice) {
+        return LinePrices.line(name, quantity, BigDecimal.valueOf(unitPrice).setScale(2));
+    }
+
     private static QuoteFacts ishtars() {
         return new QuoteFacts(1, "Kestrel Dawn", "Delivery to Perimeter.", EXPIRES, new BigDecimal("266053000.00"),
-                List.of(new QuoteFacts.Line("Ishtar", 5, 53_210_600, 266_053_000)), false);
+                List.of(line("Ishtar", 5, 53_210_600)), false);
     }
 
     private static QuoteFacts sheet() {
-        return new QuoteFacts(1, "bogus", "notes here", EXPIRES, new BigDecimal("8"),
-                List.of(new QuoteFacts.Line("Vexor", 1, 2, 2), new QuoteFacts.Line("Legion", 2, 3, 6)), false);
+        return new QuoteFacts(1, "bogus", "notes here", EXPIRES, new BigDecimal("8.00"),
+                List.of(line("Vexor", 1, 2), line("Legion", 2, 3)), false);
     }
 
     @Test
@@ -32,30 +36,30 @@ class QuoteTextTest {
                 notes here
                 Delivered by contract
 
-                Vexor: 1 × 2 = 2
-                Legion: 2 × 3 = 6
-                Total: 8 ISK""");
+                Vexor: 1 × 2.00 = 2.00
+                Legion: 2 × 3.00 = 6.00
+                Total: 8.00 ISK""");
         assertThat(QuoteText.text(ishtars())).isEqualTo("""
                 Quote 1 for Kestrel Dawn
                 Valid until 2026-12-02
                 Delivery to Perimeter.
                 Delivered by contract
 
-                Ishtar: 5 × 53,210,600 = 266,053,000
-                Total: 266,053,000 ISK""");
+                Ishtar: 5 × 53,210,600.00 = 266,053,000.00
+                Total: 266,053,000.00 ISK""");
     }
 
     @Test
     void aQuoteWithNoBuyerNoExpiryAndNoNoteLeavesThoseLinesOut() {
-        var quote = new QuoteFacts(3, null, null, null, new BigDecimal("1500000"), List.of(new QuoteFacts.Line("Vexor", 1, 1_500_000, 1_500_000)),
+        var quote = new QuoteFacts(3, null, null, null, new BigDecimal("1500000.00"), List.of(line("Vexor", 1, 1_500_000)),
                 false);
 
         assertThat(QuoteText.text(quote)).isEqualTo("""
                 Quote 3
                 Delivered by contract
 
-                Vexor: 1 × 1,500,000 = 1,500,000
-                Total: 1,500,000 ISK""");
+                Vexor: 1 × 1,500,000.00 = 1,500,000.00
+                Total: 1,500,000.00 ISK""");
     }
 
     @Test
@@ -65,14 +69,14 @@ class QuoteTextTest {
                 "1,bogus,2026-12-02,notes here",
                 "",
                 "Item,Quantity,Price (ISK),Extension (ISK)",
-                "Vexor,1,2,2",
-                "Legion,2,3,6",
-                "Total,,,8", ""));
+                "Vexor,1,2.00,2.00",
+                "Legion,2,3.00,6.00",
+                "Total,,,8.00", ""));
     }
 
     @Test
     void aCsvWithNoBuyerNoExpiryAndNoNoteHasThoseCellsEmpty() {
-        var quote = new QuoteFacts(3, null, null, null, new BigDecimal("1500000"), List.of(new QuoteFacts.Line("Vexor", 1, 1_500_000, 1_500_000)),
+        var quote = new QuoteFacts(3, null, null, null, new BigDecimal("1500000.00"), List.of(line("Vexor", 1, 1_500_000)),
                 false);
 
         assertThat(QuoteText.csv(quote)).isEqualTo(String.join("\r\n",
@@ -80,17 +84,8 @@ class QuoteTextTest {
                 "3,,,",
                 "",
                 "Item,Quantity,Price (ISK),Extension (ISK)",
-                "Vexor,1,1500000,1500000",
-                "Total,,,1500000", ""));
-    }
-
-    @Test
-    void theExtensionOfTheBiggestLineMayCarryTheLeftoverAndTheTotalStillAddsUp() {
-        var quote = new QuoteFacts(2, "Buyer", null, null, new BigDecimal("16000001"),
-                List.of(new QuoteFacts.Line("Vexor", 1, 4_000_000, 4_000_000), new QuoteFacts.Line("Legion", 2, 6_000_000, 12_000_001)), false);
-
-        assertThat(QuoteText.text(quote)).contains("Legion: 2 × 6,000,000 = 12,000,001").endsWith("Total: 16,000,001 ISK");
-        assertThat(QuoteText.csv(quote)).contains("Legion,2,6000000,12000001\r\n").endsWith("Total,,,16000001\r\n");
+                "Vexor,1,1500000.00,1500000.00",
+                "Total,,,1500000.00", ""));
     }
 
     @Test
@@ -98,8 +93,9 @@ class QuoteTextTest {
         var before = Locale.getDefault();
         try {
             Locale.setDefault(Locale.GERMANY);
-            assertThat(QuoteText.money(new BigDecimal("1234567.5"))).isEqualTo("1,234,568");
-            assertThat(QuoteText.text(ishtars())).contains("Total: 266,053,000 ISK").contains("5 × 53,210,600 = 266,053,000");
+            assertThat(QuoteText.money(new BigDecimal("1234567.50"))).isEqualTo("1,234,567.50");
+            assertThat(QuoteText.money(new BigDecimal("1234567"))).isEqualTo("1,234,567.00");
+            assertThat(QuoteText.text(ishtars())).contains("Total: 266,053,000.00 ISK").contains("5 × 53,210,600.00 = 266,053,000.00");
         } finally {
             Locale.setDefault(before);
         }
@@ -126,8 +122,8 @@ class QuoteTextTest {
         // a field with an equals sign inside it is not a formula
         assertThat(QuoteText.csvField("a=b")).isEqualTo("a=b");
 
-        var quote = new QuoteFacts(1, "=cmd", "@note", null, new BigDecimal("1000"), List.of(new QuoteFacts.Line("+Item", 1, 1000, 1000)), false);
-        assertThat(QuoteText.csv(quote)).contains("1,'=cmd,,'@note").contains("'+Item,1,1000,1000");
+        var quote = new QuoteFacts(1, "=cmd", "@note", null, new BigDecimal("1000.00"), List.of(line("+Item", 1, 1000)), false);
+        assertThat(QuoteText.csv(quote)).contains("1,'=cmd,,'@note").contains("'+Item,1,1000.00,1000.00");
     }
 
     @Test
@@ -138,5 +134,14 @@ class QuoteTextTest {
         assertThat(long40).startsWith("quote-").endsWith("-7.csv");
         assertThat(long40.length()).isLessThanOrEqualTo("quote-".length() + 40 + "-7.csv".length());
         assertThat(long40).matches("[a-z0-9.-]+");
+    }
+
+    @Test
+    void aQuoteWithCentsShowsThemInTheTextAndTheCsv() {
+        var quote = new QuoteFacts(4, null, null, null, new BigDecimal("10000.02"),
+                List.of(new QuoteFacts.Line("Ammo", 3, new BigDecimal("3333.34"), new BigDecimal("10000.02"))), false);
+
+        assertThat(QuoteText.text(quote)).contains("Ammo: 3 × 3,333.34 = 10,000.02").endsWith("Total: 10,000.02 ISK");
+        assertThat(QuoteText.csv(quote)).contains("Ammo,3,3333.34,10000.02\r\n").endsWith("Total,,,10000.02\r\n");
     }
 }

@@ -1,5 +1,8 @@
 package com.eveassist.industry.internal.project.web;
 
+import com.eveassist.industry.internal.facility.application.FacilityNotFoundException;
+import com.eveassist.industry.internal.project.quote.application.AfterDelete;
+import com.eveassist.industry.internal.project.quote.application.QuoteChoiceNeededException;
 import com.eveassist.identity.Viewer;
 import com.eveassist.industry.internal.shared.domain.InvalidQuantityException;
 import com.eveassist.industry.internal.shared.application.UnknownProductException;
@@ -314,8 +317,9 @@ public class ProjectPageController {
     }
 
     @PostMapping("/quotes/{number}/delete")
-    String deleteQuote(Viewer viewer, @PathVariable UUID id, @PathVariable int number) {
-        quoting.deleteQuote(viewer, new ProjectId(id), number);
+    String deleteQuote(Viewer viewer, @PathVariable UUID id, @PathVariable int number,
+            @RequestParam(required = false) AfterDelete then) {
+        quoting.deleteQuote(viewer, new ProjectId(id), number, then);
         return back(id);
     }
 
@@ -345,7 +349,7 @@ public class ProjectPageController {
 
     @ExceptionHandler({ProjectChangedException.class, CostingOutOfDateException.class, NotQuotableException.class,
             ProjectLockedException.class, ProjectNotQuotedException.class, InvalidQuoteException.class,
-            NothingToCostException.class, InvalidFormException.class, InvalidPriceException.class, PriceNotNeededException.class,
+            NothingToCostException.class, InvalidFormException.class, QuoteChoiceNeededException.class, FacilityNotFoundException.class, InvalidPriceException.class, PriceNotNeededException.class,
             MethodArgumentTypeMismatchException.class, org.springframework.validation.BindException.class,
             java.time.format.DateTimeParseException.class, NumberFormatException.class, InvalidQuantityException.class, UnknownProductException.class})
     String refused(Exception problem, HttpServletRequest request, RedirectAttributes flash) {
@@ -366,6 +370,8 @@ public class ProjectPageController {
             case ProjectNotQuotedException notQuoted -> "notQuoted";
             case InvalidQuoteException invalid -> "invalidQuote";
             case NothingToCostException nothing -> "nothingToCost";
+            case QuoteChoiceNeededException choice -> "quoteChoice";
+            case FacilityNotFoundException gone -> "facilityGone";
             case InvalidPriceException price -> "price";
             case InvalidQuantityException quantity -> "quantity";
             case UnknownProductException unknown -> "notBuildable";

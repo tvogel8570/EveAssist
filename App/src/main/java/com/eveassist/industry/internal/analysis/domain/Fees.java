@@ -15,13 +15,16 @@ public record Fees(BigDecimal salesTaxPercent, BigDecimal brokerFeePercent, BigD
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
+    /** Far above any real amount, and well within what the database column holds. */
+    private static final BigDecimal MOST = new BigDecimal("1000000000000000");
+
     public Fees {
         if (salesTaxPercent == null || brokerFeePercent == null || salesTaxPercent.signum() < 0
                 || brokerFeePercent.signum() < 0 || salesTaxPercent.add(brokerFeePercent).compareTo(HUNDRED) > 0) {
             throw new IllegalArgumentException("The sales tax and broker fee are 0 or more, and no more than 100 together");
         }
-        if (flatFee == null || flatFee.signum() < 0) {
-            throw new IllegalArgumentException("The flat fee is 0 or more");
+        if (flatFee == null || flatFee.signum() < 0 || flatFee.compareTo(MOST) > 0) {
+            throw new IllegalArgumentException("The flat fee is from 0 to " + MOST);
         }
     }
 

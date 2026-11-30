@@ -345,7 +345,7 @@ The rest of this section is **not built**: sorting, the breakdown panel and its 
   (agreed, ticked at first), and the page says how many there are. When they are included, they, and any item with no value in the sorted
   column, come last in both directions.
 - The volume filters, the unobtainable and no-margin checkboxes and the sort change the list at once. Groups and settings mark the result
-  as out of date until **Run again**.
+  as out of date until **Run again**. So does a change of the chosen **facility's values** after the run (2026-11-29).
 - The breakdown panel is an htmx fragment. Layout, the circle on a row, the widening from 1440 px and the breadcrumb
   follow the [mockup](../mockups/market-analysis-page.html).
 - **Start a project:** a new use case in `project` that creates a Draft from one product. Today a project starts only

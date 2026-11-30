@@ -45,7 +45,8 @@ class JdbcAnalysisRepository implements AnalysisRepository {
             SELECT a.id, a.public_id, a.name, a.version, f.public_id AS facility, a.industry_level, a.advanced_industry_level,
                 a.implant_time_percent, a.isk_per_cubic_meter, a.material_price_side, a.parts_mode, a.selling_basis,
                 a.broker_fee_percent, a.sales_tax_percent, a.flat_fee, a.ran_at, a.ran_version, a.ran_sde_version, a.ran_with_facility,
-                a.prices_as_of, a.min_days_traded, a.min_isk_per_day, a.show_unobtainable, a.include_no_margin
+                a.prices_as_of, a.min_days_traded, a.min_isk_per_day, a.show_unobtainable, a.include_no_margin,
+                EXISTS (SELECT 1 FROM facility changed WHERE changed.id = a.facility_id AND changed.updated_at > a.ran_at) AS facility_changed
             FROM analysis a LEFT JOIN facility f ON f.id = a.facility_id
             WHERE a.owner_account_id = :owner
             """;
@@ -100,7 +101,7 @@ class JdbcAnalysisRepository implements AnalysisRepository {
         return new AnalysisOverview(new Analysis(new AnalysisId(rs.getObject("public_id", UUID.class)), rs.getString("name"),
                 rs.getLong("version"), settings, branches,
                 new ResultFilters(rs.getInt("min_days_traded"), rs.getBigDecimal("min_isk_per_day"),
-                        rs.getBoolean("show_unobtainable"), rs.getBoolean("include_no_margin"))), run);
+                        rs.getBoolean("show_unobtainable"), rs.getBoolean("include_no_margin"))), run, rs.getBoolean("facility_changed"));
     }
 
     @Override

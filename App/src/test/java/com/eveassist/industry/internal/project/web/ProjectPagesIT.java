@@ -751,5 +751,66 @@ class ProjectPagesIT extends IntegrationTest {
         page(sub, id).andExpect(content().string(containsString("name=\"maxJobDays\" value=\"1.5\"")))
                 .andExpect(content().string(containsString("id=\"banner-stale\"")));
     }
-}
 
+    @Test
+    void savingSettingsWithAFacilityDeletedElsewhereIsAMessageOnThePage() throws Exception {
+        var sub = newSub();
+        var id = started(sub);
+        var gone = azbel(sub);
+        jdbc.sql("DELETE FROM facility WHERE public_id = :id").param("id", gone).update();
+        var before = versionOf(id);
+
+        mvc.perform(post("/projects/" + id + "/config").param("expectedVersion", String.valueOf(before))
+                        .param("defaultFacility", gone.toString()).with(signedIn(sub)).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("error", "facilityGone"));
+
+        assertThat(versionOf(id)).isEqualTo(before);
+    }
+
+    @Test
+    void aHugeFeeIsRefusedWithAMessage() throws Exception {
+        var sub = newSub();
+        var id = started(sub);
+        var before = versionOf(id);
+
+        for (var field : new String[] {"contractFee", "iskPerHour", "iskPerCubicMeter", "quoteStep", "premiumPercent"}) {
+            mvc.perform(post("/projects/" + id + "/config").param("expectedVersion", String.valueOf(before))
+                            .param(field, "1e19").with(signedIn(sub)).with(csrf()))
+                    .andExpect(status().is3xxRedirection()).andExpect(flash().attributeExists("error"));
+        }
+        mvc.perform(post("/projects/" + id + "/items/" + HAULER.value()).param("expectedVersion", String.valueOf(before))
+                        .param("me", "1").param("te", "2").param("facility", "").param("blueprintCostPerRun", "1e19")
+                        .with(signedIn(sub)).with(csrf()))
+                .andExpect(status().is3xxRedirection()).andExpect(flash().attributeExists("error"));
+
+        assertThat(versionOf(id)).isEqualTo(before);
+    }
+
+    @Test
+    void theLatestQuoteOfSeveralOffersTheTwoWaysToDeleteItAndOthersOffer0ne() throws Exception {
+        var sub = newSub();
+        var id = quotable(sub);
+        for (int number = 1; number <= 2; number++) {
+            if (number > 1) {
+                mvc.perform(post("/projects/" + id + "/quotes/1/new-version").param("expectedVersion", String.valueOf(versionOf(id)))
+                        .with(signedIn(sub)).with(csrf()));
+                mvc.perform(post("/projects/" + id + "/cost").with(signedIn(sub)).with(csrf()));
+            }
+            mvc.perform(post("/projects/" + id + "/quotes").param("expectedVersion", String.valueOf(versionOf(id)))
+                    .with(signedIn(sub)).with(csrf()));
+        }
+
+        var html = rendered(page(sub, id)).andReturn().getResponse().getContentAsString();
+
+        assertThat(html).contains("id=\"delete-quote-draft-2\"", "id=\"delete-quote-previous-2\"", "Delete and go back to quote 1",
+                "id=\"delete-quote-confirm-1\"").doesNotContain("id=\"delete-quote-confirm-2\"", "id=\"delete-quote-draft-1\"");
+
+        mvc.perform(post("/projects/" + id + "/quotes/2/delete").with(signedIn(sub)).with(csrf()))
+                .andExpect(flash().attribute("error", "quoteChoice"));
+        mvc.perform(post("/projects/" + id + "/quotes/2/delete").param("then", "DRAFT").with(signedIn(sub)).with(csrf()))
+                .andExpect(status().is3xxRedirection());
+        assertThat(jdbc.sql("SELECT status FROM project WHERE public_id = :id").param("id", id).query(String.class).single())
+                .isEqualTo("draft");
+    }
+}

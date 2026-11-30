@@ -149,6 +149,8 @@ public class BlueprintFetcher {
             }
         } catch (RuntimeException e) {
             log.warn("Fetching the blueprints of a character failed: {}", e.getClass().getSimpleName());
+            // the answer may be remembered and not stored: forget it, so that the next read is the whole list
+            esi.forgetCharacter(character.eveCharacterId());
             recordCharacterFailure(character.id(), now, "The fetch failed unexpectedly");
         }
     }
@@ -207,6 +209,7 @@ public class BlueprintFetcher {
                 }
             } catch (RuntimeException e) {
                 log.warn("Fetching the blueprints of a corporation failed: {}", e.getClass().getSimpleName());
+                esi.forgetCorporation(eveCorporationId);
                 lastProblem = "The fetch failed unexpectedly";
             }
         }

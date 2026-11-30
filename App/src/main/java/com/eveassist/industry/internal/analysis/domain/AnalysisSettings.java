@@ -20,13 +20,16 @@ public record AnalysisSettings(
         FacilityId facility, ProjectBuilder builder, BigDecimal haulingPerCubicMeter, PriceSide materialPrice,
         PartsMode parts, SellingBasis selling, Fees fees) {
 
+    /** Far above any real amount, and well within what the database column holds. */
+    private static final BigDecimal MOST = new BigDecimal("1000000000000000");
+
     public AnalysisSettings {
         if (builder == null || materialPrice == null || parts == null || selling == null || fees == null) {
             throw new IllegalArgumentException(
                     "An analysis needs a builder, a material price side, a parts mode, a selling basis and fees");
         }
-        if (haulingPerCubicMeter == null || haulingPerCubicMeter.signum() < 0) {
-            throw new IllegalArgumentException("The hauling rate is 0 or more");
+        if (haulingPerCubicMeter == null || haulingPerCubicMeter.signum() < 0 || haulingPerCubicMeter.compareTo(MOST) > 0) {
+            throw new IllegalArgumentException("The hauling rate is from 0 to " + MOST);
         }
     }
 

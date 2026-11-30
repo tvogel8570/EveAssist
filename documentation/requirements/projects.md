@@ -123,7 +123,9 @@ Decided with the developer on 2026-11-17, and made exact on 2026-11-18 (the lock
   quoted it is no longer a Draft and cannot be edited**: no change, no price refresh, no costing. *New version from this quote* makes it a Draft
   again, starting as a copy of that quote, so the earlier quote stays as it was sent. Current prices are shown beside the frozen ones so the drift
   is visible.
-- **A single quote can be deleted** (the developer decided on 2026-11-18), and quote numbers are not reused.
+- **A single quote can be deleted** (the developer decided on 2026-11-18), and quote numbers are not reused. Deleting the **latest** quote of a quoted project that has
+  an older one **asks which of two things happens** (2026-11-29): *Delete and open as draft* keeps the project's products and settings, or *Delete and go back to quote N*
+  puts that quote's in their place and the project stays quoted.
 - Archive and delete work as for plans (see [Working with plans](manufacturing-invention.md#working-with-plans)), in either state. Archiving
   changes nothing else. The tables, use cases and what happens on a delete are in [Projects: persistence and use cases](../architecture/projects.md).
 
@@ -297,12 +299,15 @@ Decided with the developer on 2026-11-17: **both ways of pricing, switchable per
   show the cost breakdown.
   **Decided with the developer on 2026-11-25** (the layout of the developer's own sheet): a header (the quote, the buyer, the expiry and the note), then **a line for each product with its quantity,
   its price per unit and its extension**, then the total. The text is `Quote 1 for bogus`, `Valid until 2026-12-02`, the note, `Delivered by contract`, a blank line, then
-  `Vexor: 1 × 2 = 2`, `Legion: 2 × 3 = 6` and `Total: 8 ISK` (**ISK only on the grand total**, not on each price and extension, as the developer asked). The CSV is the same as a sheet: `Quote,Buyer,Valid until,Note`, a row of those, an empty row,
-  `Item,Quantity,Price (ISK),Extension (ISK)`, a row for each product, and a `Total` row with the total under Extension. Prices are plain whole numbers for a spreadsheet, and the expiry is an ISO date.
-  **Money is whole ISK with thousands separators**, whatever the server's language. **The line prices share the quote's total by market value:** each product's share is its Jita price at the
-  project's price basis (from the prices frozen in the quote) times its quantity, and a unit price is whole ISK. The app has no cost for a single product, because parts are shared, so the split
-  cannot follow cost. If any product has no Jita price every unit is priced alike, and the page says so. The leftover of the rounding, a few ISK, goes into the **extension of the biggest line**, so the lines add up to the
-  total exactly, and that row may not equal its quantity times its price to the ISK (the developer chose this over a "Rounding" line). The text and the CSV show nothing of the cost, the margin or the profit.
+  `Vexor: 1 × 2.00 = 2.00`, `Legion: 2 × 3.00 = 6.00` and `Total: 8.00 ISK` (**ISK only on the grand total**, not on each price and extension, as the developer asked). The CSV is the same as a sheet: `Quote,Buyer,Valid until,Note`, a row of those, an empty row,
+  `Item,Quantity,Price (ISK),Extension (ISK)`, a row for each product, and a `Total` row with the total under Extension. Prices are plain numbers for a spreadsheet, and the expiry is an ISO date.
+  **Money has two decimals and thousands separators**, whatever the server's language. **The line prices share the quote's total by market value:** each product's share is its Jita price at the
+  project's price basis (from the prices frozen in the quote) times its quantity. The app has no cost for a single product, because parts are shared, so the split
+  cannot follow cost. If any product has no Jita price every unit is priced alike, and the page says so.
+  **Every row adds up** (the developer decided on 2026-11-29): a unit price is rounded **up** to the cent, its extension is the quantity times it, and **the quote's total
+  is the sum of the extensions**. The total can be a little above what the costing calculated, by less than a cent for each unit. The prices per unit are frozen in the
+  quote. (Until then a unit price was whole ISK and the leftover went into one row, which for many cheap units could be far from its quantity times its price, or show a
+  price of 0.) The text and the CSV show nothing of the cost, the margin or the profit.
   A field that a spreadsheet would read as a formula (it starts with `=`, `+`, `-` or `@`) is put right with a leading quote, since the buyer's name and the note are typed text. Both are made from the quote **as
   it was frozen**, so they never change, and the file is named after the project and the quote (`quote-haulers-for-kestrel-1.csv`).
 - Buyer-supplied materials, where the buyer provides some inputs and the quote is a build fee only, are not needed for

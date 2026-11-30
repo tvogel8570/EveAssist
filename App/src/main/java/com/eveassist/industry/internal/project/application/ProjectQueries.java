@@ -11,7 +11,6 @@ import com.eveassist.industry.internal.project.costing.application.StoredCosting
 import com.eveassist.industry.internal.project.domain.Project;
 import com.eveassist.industry.internal.project.domain.ProjectItem;
 import com.eveassist.industry.internal.project.quote.application.ProjectQuoteRepository;
-import com.eveassist.industry.internal.project.quote.application.QuoteInputs;
 import com.eveassist.sde.ItemType;
 import com.eveassist.sde.SdeService;
 import com.eveassist.sde.TypeId;
@@ -39,15 +38,18 @@ public class ProjectQueries {
     private final ProjectQuoteRepository quotes;
     private final ProjectRecipes recipes;
     private final SdeService sde;
+    private final CostingFreshness freshness;
 
     ProjectQueries(ProjectRepository projects, FacilityRepository facilities, ProjectCostingRepository costings,
-            ProjectQuoteRepository quotes, ProjectRecipes recipes, SdeService sde) {
+            ProjectQuoteRepository quotes, ProjectRecipes recipes, SdeService sde,
+            CostingFreshness freshness) {
         this.projects = projects;
         this.facilities = facilities;
         this.costings = costings;
         this.quotes = quotes;
         this.recipes = recipes;
         this.sde = sde;
+        this.freshness = freshness;
     }
 
     /** The viewer's active projects. */
@@ -159,21 +161,6 @@ public class ProjectQueries {
                     .orElse(null);
         }
         Optional<StoredCosting> stored = costings.findDraft(viewer, project.id());
-        return stored.map(costing -> new CostingView(costing, false, 0, staleness(project, costing, viewersFacilities))).orElse(null);
-    }
-
-    private List<CostingStaleness> staleness(Project project, StoredCosting costing, List<FacilityOverview> viewersFacilities) {
-        var reasons = new ArrayList<CostingStaleness>();
-        if (costing.costedProjectVersion() != project.version()) {
-            reasons.add(CostingStaleness.PROJECT_EDITED);
-        }
-        if (!costing.sdeVersion().equals(sde.version())) {
-            reasons.add(CostingStaleness.SDE_CHANGED);
-        }
-        var used = QuoteInputs.facilitiesOf(project);
-        if (viewersFacilities.stream().anyMatch(facility -> used.contains(facility.id()) && facility.updatedAt().isAfter(costing.costedAt()))) {
-            reasons.add(CostingStaleness.FACILITY_CHANGED);
-        }
-        return reasons;
+        return stored.map(costing -> new CostingView(costing, false, 0, freshness.reasons(viewer, project, costing, viewersFacilities))).orElse(null);
     }
 }

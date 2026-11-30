@@ -25,7 +25,21 @@ public record QuoteInputsV1(
         facilities = List.copyOf(facilities);
     }
 
-    public record Product(int type, long quantity) {
+    /** A product and the price of one that the buyer was given, in ISK with cents. The price is nothing until the quote is issued. */
+    public record Product(int type, long quantity, BigDecimal unitPrice) {
+
+        public Product(int type, long quantity) {
+            this(type, quantity, null);
+        }
+    }
+
+    /** The same inputs with the price of one of each product, in the order of the products. */
+    QuoteInputsV1 withUnitPrices(List<BigDecimal> unitPrices) {
+        var priced = new java.util.ArrayList<Product>();
+        for (int i = 0; i < products.size(); i++) {
+            priced.add(new Product(products.get(i).type(), products.get(i).quantity(), unitPrices.get(i)));
+        }
+        return new QuoteInputsV1(priced, boughtParts, items, config, prices, facilities);
     }
 
     /** How one built item was made. {@code facility} is a facility's public id as text, or null for the project's default. */
