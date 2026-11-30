@@ -103,6 +103,9 @@ the case), so the JSON shapes live in `persistence`.
 - **What changes the format version.** A change that alters what a stored field *means* or removes one a reader needs: a rename, a unit (percent or
   fraction), a rounding rule, a split of one field into two. A new **optional** field does not, because an old document simply lacks it. Tolerant
   fields therefore cover additions only, and the version covers everything else.
+  **One exception, accepted by the developer on 2026-11-29:** the price per unit was added to the products of a quote's inputs, with a new rounding rule,
+  **within format 1**, and a reader requires it. Projects had not been released, so no quote without it exists outside a development database, where it has to
+  be deleted.
 - **A document class per format version.** Each version is its own record (`QuoteCostingV1`, `QuoteCostingV2`, and for the inputs `QuoteInputsV1`), written by
   its mapper and read straight back by Jackson with no further annotation. A new version adds a class and keeps the old one, and the page renders
   through one reader per version. Direct Jackson serialization of the domain records was considered and **not taken**: it saves only the writing mapper,

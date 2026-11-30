@@ -27,8 +27,15 @@ public record ResultFilters(int minDaysTraded, BigDecimal minIskPerDay, boolean 
         if (minDaysTraded < 0 || minDaysTraded > MOST_DAYS) {
             throw new IllegalArgumentException("The days traded are from 0 to " + MOST_DAYS);
         }
-        if (minIskPerDay == null || minIskPerDay.signum() < 0 || minIskPerDay.compareTo(MOST_ISK) > 0) {
-            throw new IllegalArgumentException("The ISK a day is from 0 to " + MOST_ISK);
+        if (minIskPerDay == null || minIskPerDay.signum() < 0) {
+            throw new IllegalArgumentException("The ISK a day is 0 or more");
+        }
+    }
+
+    /** Refuses an amount too large to store, for a value as it is entered. */
+    public void requireEnterable() {
+        if (minIskPerDay.compareTo(MOST_ISK) > 0) {
+            throw new IllegalArgumentException("The ISK a day is at most " + MOST_ISK);
         }
     }
 }

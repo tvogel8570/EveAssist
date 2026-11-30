@@ -604,13 +604,46 @@ class AnalysisIT extends IntegrationTest {
     }
 
     @Test
-    void amountsFarAboveAnyRealOneAreRefused() {
+    void amountsFarAboveAnyRealOneAreRefusedAsTheyAreEntered() {
         var huge = new BigDecimal("1e19");
-
-        assertThatThrownBy(() -> new ResultFilters(1, huge, false, true)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new Fees(BigDecimal.ONE, BigDecimal.ONE, huge)).isInstanceOf(IllegalArgumentException.class);
         var was = AnalysisSettings.from(com.eveassist.industry.internal.project.domain.ProjectConfig.defaults());
+
+        assertThatThrownBy(() -> new ResultFilters(1, huge, false, true).requireEnterable()).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Fees(BigDecimal.ONE, BigDecimal.ONE, huge).requireEnterable())
+                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new AnalysisSettings(null, was.builder(), huge, was.materialPrice(), was.parts(), was.selling(),
-                was.fees())).isInstanceOf(IllegalArgumentException.class);
+                was.fees()).requireEnterable()).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void anAmountStoredAboveWhatMayBeEnteredStillLoads() {
+        var owner = owner();
+        var id = editing.create(owner, "Goods", Set.of(2));
+        jdbc.sql("""
+                UPDATE analysis SET flat_fee = 5e16, isk_per_cubic_meter = 5e16, min_isk_per_day = 5e16 WHERE public_id = :id
+                """).param("id", id.value()).update();
+
+        assertThat(queries.get(owner, id).analysis().filters().minIskPerDay()).isEqualByComparingTo("5e16");
+        assertThat(queries.list(owner)).hasSize(1);
+    }
+
+    @Test
+    void aFacilityChangedWhileTheRunIsGoingOnMakesTheResultOutOfDate() {
+        var owner = owner();
+        var id = editing.create(owner, "Goods", Set.of(2));
+        var facility = facilityOf(owner);
+        var was = settingsOf(owner, id);
+        editing.configure(owner, id, 0, new AnalysisSettings(facility, was.builder(), was.haulingPerCubicMeter(),
+                was.materialPrice(), was.parts(), was.selling(), was.fees()), Set.of(2));
+        // the change is saved after the run has read the facility and before it ends
+        doAnswer(call -> {
+            jdbc.sql("UPDATE facility SET system_cost_index_percent = 8, updated_at = clock_timestamp() WHERE public_id = :id")
+                    .param("id", facility.value()).update();
+            return call.callRealMethod();
+        }).when(adjustedPrices).refresh();
+
+        runs.run(owner, id);
+
+        assertThat(queries.get(owner, id).resultOutOfDate()).isTrue();
     }
 }

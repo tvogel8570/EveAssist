@@ -28,9 +28,17 @@ public record AnalysisSettings(
             throw new IllegalArgumentException(
                     "An analysis needs a builder, a material price side, a parts mode, a selling basis and fees");
         }
-        if (haulingPerCubicMeter == null || haulingPerCubicMeter.signum() < 0 || haulingPerCubicMeter.compareTo(MOST) > 0) {
-            throw new IllegalArgumentException("The hauling rate is from 0 to " + MOST);
+        if (haulingPerCubicMeter == null || haulingPerCubicMeter.signum() < 0) {
+            throw new IllegalArgumentException("The hauling rate is 0 or more");
         }
+    }
+
+    /** Refuses amounts too large to store, for values as they are entered. */
+    public void requireEnterable() {
+        if (haulingPerCubicMeter.compareTo(MOST) > 0) {
+            throw new IllegalArgumentException("The hauling rate is at most " + MOST);
+        }
+        fees.requireEnterable();
     }
 
     /**

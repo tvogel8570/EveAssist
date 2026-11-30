@@ -162,7 +162,19 @@ public class AssetFetcher {
         }
         try {
             switch (result.outcome()) {
-                case UPDATED -> assets.replace(character.id(), result.data(), namesOf(character, result.data()), now);
+                case UPDATED -> {
+                    var names = namesOf(character, result.data());
+                    try {
+                        assets.replace(character.id(), result.data(), names, now);
+                    } catch (RuntimeException e) {
+                        log.warn("Storing the assets of a character failed: {}", e.getClass().getSimpleName());
+                        // the answer is remembered and not stored: forget it, so that the next read is the whole list
+                        esi.forgetCharacter(character.eveCharacterId());
+                        // refused, and recorded nowhere, when the character was removed meanwhile: the catch below
+                        assets.recordFailure(character.id(), now, "The fetch failed unexpectedly");
+                        return;
+                    }
+                }
                 case UNCHANGED -> {
                     assets.recordUnchanged(character.id(), now);
                     if (rereadNames) {

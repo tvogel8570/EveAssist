@@ -3,6 +3,7 @@ package com.eveassist.industry.internal.project.quote.application;
 import com.eveassist.identity.ReadsNoAccountData;
 import com.eveassist.industry.internal.project.application.ProjectRecipes;
 import com.eveassist.industry.internal.project.domain.PriceSide;
+import com.eveassist.industry.internal.project.domain.Project;
 import com.eveassist.sde.TypeId;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -26,6 +27,19 @@ public class QuoteLines {
 
     QuoteLines(ProjectRecipes recipes) {
         this.recipes = recipes;
+    }
+
+    /**
+     * What a quote of this Draft would come to for its buyer, from the total its costing calculated: the same sharing as
+     * {@link #share}, so that the project's page shows what issuing would give.
+     */
+    public BigDecimal buyerTotal(BigDecimal calculated, Project project) {
+        var products = project.products().stream().map(product -> {
+            var frozen = project.prices().get(product.type());
+            var price = frozen == null ? null : project.config().priceSide().unitPrice(frozen.sell(), frozen.buy()).orElse(null);
+            return new LinePrices.Product(recipes.name(product.type()), product.quantity(), price);
+        }).toList();
+        return LinePrices.of(calculated, products).total();
     }
 
     /** The prices of a quote that is being issued, from the total the costing arrived at. */

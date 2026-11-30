@@ -11,9 +11,8 @@ import java.util.Locale;
 import java.util.stream.Collectors;
 
 /**
- * Writes a quote as the text and the CSV a buyer gets (decided with the developer on 2026-11-25). Money is whole ISK with thousands separators
- * ("266,053,000 ISK"), because a quote is rounded up to the quote step. A price per unit is given only for a quote of one product, since a price
- * per unit means nothing across several. The cost, the margin and the profit are never shown.
+ * Writes a quote as the text and the CSV a buyer gets (decided with the developer on 2026-11-25). Money has two decimals: a price per unit,
+ * its extension and the total, which is the sum of the extensions (2026-11-29, see {@link LinePrices}). Neither shows anything of the cost.
  */
 final class QuoteText {
 

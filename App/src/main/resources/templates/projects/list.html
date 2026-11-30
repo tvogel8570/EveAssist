@@ -84,7 +84,7 @@
                         <span class="opacity-60" th:unless="${project.deliveredCost != null}">—</span>
                     </td>
                     <td class="num">
-                        <span th:if="${project.latestQuotePrice != null}" th:text="${#numbers.formatDecimal(project.latestQuotePrice, 1, 'COMMA', 0, 'POINT')}">1</span>
+                        <span th:if="${project.latestQuotePrice != null}" th:text="${#numbers.formatDecimal(project.latestQuotePrice, 1, 'COMMA', 2, 'POINT')}">1</span>
                         <span class="opacity-60" th:unless="${project.latestQuotePrice != null}">—</span>
                     </td>
                     <td th:insert="~{projects/fragments :: expiry(${project})}"></td>
@@ -108,7 +108,7 @@
                 </div>
                 <p class="text-sm opacity-70"><span th:text="${project.productCount}">1</span> <span th:text="#{projects.productsLower}">products</span></p>
                 <p class="text-xl font-semibold num" th:if="${project.latestQuotePrice != null}"
-                   th:text="${#numbers.formatDecimal(project.latestQuotePrice, 1, 'COMMA', 0, 'POINT')} + ' ISK'">1 ISK</p>
+                   th:text="${#numbers.formatDecimal(project.latestQuotePrice, 1, 'COMMA', 2, 'POINT')} + ' ISK'">1 ISK</p>
                 <p class="text-xl font-semibold num" th:if="${project.latestQuotePrice == null and project.deliveredCost != null}"
                    th:text="${#numbers.formatDecimal(project.deliveredCost, 1, 'COMMA', 0, 'POINT')} + ' ISK'">1 ISK</p>
                 <p class="text-xl opacity-60" th:if="${project.latestQuotePrice == null and project.deliveredCost == null}" th:text="#{projects.notCosted}">Not costed</p>

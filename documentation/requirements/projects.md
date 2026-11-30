@@ -305,7 +305,8 @@ Decided with the developer on 2026-11-17: **both ways of pricing, switchable per
   project's price basis (from the prices frozen in the quote) times its quantity. The app has no cost for a single product, because parts are shared, so the split
   cannot follow cost. If any product has no Jita price every unit is priced alike, and the page says so.
   **Every row adds up** (the developer decided on 2026-11-29): a unit price is rounded **up** to the cent, its extension is the quantity times it, and **the quote's total
-  is the sum of the extensions**. The total can be a little above what the costing calculated, by less than a cent for each unit. The prices per unit are frozen in the
+  is the sum of the extensions**. The project's page shows **that total** as the quote, with the profit and the margin on it, for a Draft whose costing is current
+  and for a quoted project (2026-11-29). The total can be a little above what the costing calculated, by less than a cent for each unit. The prices per unit are frozen in the
   quote. (Until then a unit price was whole ISK and the leftover went into one row, which for many cheap units could be far from its quantity times its price, or show a
   price of 0.) The text and the CSV show nothing of the cost, the margin or the profit.
   A field that a spreadsheet would read as a formula (it starts with `=`, `+`, `-` or `@`) is put right with a leading quote, since the buyer's name and the note are typed text. Both are made from the quote **as

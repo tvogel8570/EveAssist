@@ -32,7 +32,7 @@
                 </div>
                 <div id="header-quote" th:if="${doc.quote != null}">
                     <p class="text-xs opacity-70" th:text="#{project.quote}">Quote</p>
-                    <p class="num text-lg font-bold" th:text="${#numbers.formatDecimal(doc.quote.price, 1, 'COMMA', 0, 'POINT')} + ' ISK'">1 ISK</p>
+                    <p class="num text-lg font-bold" th:text="${#numbers.formatDecimal(project.buyer.price, 1, 'COMMA', 2, 'POINT')} + ' ISK'">1 ISK</p>
                 </div>
             </div>
             <span id="state-badge" class="badge" th:classappend="${state == 'draft'} ? 'badge-warning' : (${state == 'costed'} ? 'badge-info' : (${state == 'quoted'} ? 'badge-success' : 'badge-error'))"
@@ -332,13 +332,13 @@
                 <div th:if="${doc == null}" id="no-price" class="text-sm opacity-70" th:text="#{project.noPrice}">No price yet: cost the project first.</div>
                 <div th:if="${doc != null and doc.quote != null}" th:classappend="${!#lists.isEmpty(reasons)} ? 'opacity-60'">
                     <p class="text-xs opacity-70" th:text="#{project.quoteToBuyer}">Quote to the buyer</p>
-                    <p id="quote-price" class="text-3xl font-bold num" th:text="${#numbers.formatDecimal(doc.quote.price, 1, 'COMMA', 0, 'POINT')} + ' ISK'">1 ISK</p>
-                    <p class="text-sm opacity-70" th:text="#{project.perUnit(${#numbers.formatDecimal(doc.quote.pricePerUnit, 1, 'COMMA', 0, 'POINT')}, ${units})}">per unit</p>
+                    <p id="quote-price" class="text-3xl font-bold num" th:text="${#numbers.formatDecimal(project.buyer.price, 1, 'COMMA', 2, 'POINT')} + ' ISK'">1 ISK</p>
+                    <p class="text-sm opacity-70" th:text="#{project.perUnit(${#numbers.formatDecimal(project.buyer.pricePerUnit, 1, 'COMMA', 2, 'POINT')}, ${units})}">per unit</p>
                     <table class="table table-sm mt-2">
                         <tbody>
                         <tr><td th:text="#{project.profit}">Profit</td>
-                            <td id="quote-profit" class="num" th:classappend="${doc.quote.profit.signum() >= 0} ? 'text-success' : 'text-error'"
-                                th:text="${#numbers.formatDecimal(doc.quote.profit, 1, 'COMMA', 0, 'POINT')} + ' ISK · ' + ${#numbers.formatDecimal(doc.quote.realizedMarginPercent, 1, 1)} + '%'">1</td></tr>
+                            <td id="quote-profit" class="num" th:classappend="${project.buyer.profit.signum() >= 0} ? 'text-success' : 'text-error'"
+                                th:text="${#numbers.formatDecimal(project.buyer.profit, 1, 'COMMA', 0, 'POINT')} + ' ISK · ' + ${#numbers.formatDecimal(project.buyer.marginPercent, 1, 1)} + '%'">1</td></tr>
                         <tr th:if="${doc.comparison != null}" class="opacity-70">
                             <td th:text="#{'project.compare.' + ${doc.comparison.mode}}">Other</td>
                             <td class="num" th:text="${#numbers.formatDecimal(doc.comparison.price, 1, 'COMMA', 0, 'POINT')} + ' ISK'">1</td></tr>

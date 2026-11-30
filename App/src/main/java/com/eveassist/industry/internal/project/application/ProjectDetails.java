@@ -19,13 +19,16 @@ import java.util.Map;
  *
  * @param sourcePlanName the plan it started from, or null if it was started without one or that plan has gone
  * @param costing null if there is nothing to show: a Draft that was never costed, or a Draft made from a quote that is not costed yet
+ *
+ * @param buyer what the buyer pays, or null where there is no quote price. For a costing that is out of date it is the
+ *              calculated price, since no quote can be issued from it
  */
 public record ProjectDetails(
         ProjectId id, String name, long version, ProjectStatus status, boolean archived, int lastQuoteNumber, Instant startedAt,
         String sourcePlanName, ProjectConfig config, List<ProductLine> products, List<PartLine> parts, List<ItemLine> items,
         List<FacilityOverview> facilities, List<ProjectQuoteRepository.QuoteSummary> quotes, CostingView costing,
         Map<Integer, String> warningTypeNames, List<TypedPrice> typedPrices,
-        List<SkillLine> skills) {
+        List<SkillLine> skills, BuyerFigures buyer) {
 
     public ProjectDetails {
         products = List.copyOf(products);

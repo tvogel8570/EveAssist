@@ -1,5 +1,9 @@
 package com.eveassist.industry.internal.project.application;
 
+import com.eveassist.industry.internal.costing.domain.PlanProduct;
+import java.math.RoundingMode;
+import java.math.BigDecimal;
+import com.eveassist.industry.internal.project.quote.application.QuoteLines;
 import com.eveassist.identity.Viewer;
 import com.eveassist.industry.ProjectId;
 import com.eveassist.industry.internal.facility.application.FacilityOverview;
@@ -39,10 +43,11 @@ public class ProjectQueries {
     private final ProjectRecipes recipes;
     private final SdeService sde;
     private final CostingFreshness freshness;
+    private final QuoteLines quoteLines;
 
     ProjectQueries(ProjectRepository projects, FacilityRepository facilities, ProjectCostingRepository costings,
             ProjectQuoteRepository quotes, ProjectRecipes recipes, SdeService sde,
-            CostingFreshness freshness) {
+            CostingFreshness freshness, QuoteLines quoteLines) {
         this.projects = projects;
         this.facilities = facilities;
         this.costings = costings;
@@ -50,6 +55,7 @@ public class ProjectQueries {
         this.recipes = recipes;
         this.sde = sde;
         this.freshness = freshness;
+        this.quoteLines = quoteLines;
     }
 
     /** The viewer's active projects. */
@@ -85,7 +91,8 @@ public class ProjectQueries {
                         recipes.name(product.type()), product.quantity())).toList(),
                 parts(project, costing),
                 items(project), viewersFacilities, projectQuotes, costing,
-                warningTypeNames(costing), typedPrices(project), skills(project));
+                warningTypeNames(costing), typedPrices(project), skills(project),
+                buyerFigures(project, costing, projectQuotes));
     }
 
     private List<ProjectDetails.PartLine> parts(Project project, CostingView costing) {
@@ -150,6 +157,28 @@ public class ProjectQueries {
     }
 
     /** The Draft's own latest costing with why it may be out of date, or a Quoted project's latest quote's costing, which is frozen. */
+    /** The quoted price of a locked project, or what a quote of a current Draft would come to. */
+    private BuyerFigures buyerFigures(Project project, CostingView view, List<ProjectQuoteRepository.QuoteSummary> projectQuotes) {
+        var calculated = view == null ? null : view.costing().document().quote();
+        if (calculated == null) {
+            return null;
+        }
+        if (view.current() && !view.frozen()) {
+            return figures(quoteLines.buyerTotal(calculated.price(), project), project.products(), view);
+        }
+        if (view.frozen()) {
+            return figures(projectQuotes.getLast().price(), project.products(), view);
+        }
+        return new BuyerFigures(calculated.price(), calculated.pricePerUnit(), calculated.profit(), calculated.realizedMarginPercent());
+    }
+
+    private static BuyerFigures figures(BigDecimal price, List<PlanProduct> products, CostingView view) {
+        var units = BigDecimal.valueOf(products.stream().mapToLong(PlanProduct::quantity).sum());
+        var profit = price.subtract(view.costing().document().deliveredCost());
+        return new BuyerFigures(price, price.divide(units, 2, RoundingMode.HALF_UP), profit,
+                price.signum() == 0 ? BigDecimal.ZERO : profit.multiply(BigDecimal.valueOf(100)).divide(price, 4, RoundingMode.HALF_UP));
+    }
+
     private CostingView costing(Viewer viewer, Project project, List<FacilityOverview> viewersFacilities,
             List<ProjectQuoteRepository.QuoteSummary> projectQuotes) {
         if (!project.draft()) {

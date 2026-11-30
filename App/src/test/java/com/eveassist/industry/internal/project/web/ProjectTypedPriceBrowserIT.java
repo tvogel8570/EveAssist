@@ -125,7 +125,7 @@ class ProjectTypedPriceBrowserIT extends IntegrationTest {
         assertThat(page.locator("#warnings").textContent()).contains("Typed: 1,250,000.00 ISK per unit. Press Cost it again.");
         page.click("#cost-it");
         page.waitForLoadState();
-        assertThat(page.locator("#quote-price").textContent()).contains("1,250,000 ISK");
+        assertThat(page.locator("#quote-price").textContent()).contains("1,250,000.00 ISK");
         // the warning that blocked the quote is gone. The notices about adjusted prices the test data has none of stay, and block nothing
         assertThat(page.locator("#warnings").textContent()).doesNotContain("has no Jita price");
         assertThat(page.locator("#cannot-issue").count()).isZero();

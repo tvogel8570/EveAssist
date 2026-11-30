@@ -27,12 +27,18 @@ public record ProjectItem(
     private static final BigDecimal MOST = new BigDecimal("1000000000000000");
 
     public ProjectItem {
-        if (type == null || source == null || blueprintCostPerRun == null || blueprintCostPerRun.signum() < 0
-                || blueprintCostPerRun.compareTo(MOST) > 0) {
+        if (type == null || source == null || blueprintCostPerRun == null || blueprintCostPerRun.signum() < 0) {
             throw new IllegalArgumentException("An item needs a type, a source and a blueprint cost of 0 or more");
         }
         if (me < 0 || me > 10 || te < 0 || te > 20) {
             throw new IllegalArgumentException("ME is from 0 to 10 and TE from 0 to 20, was " + me + " and " + te);
+        }
+    }
+
+    /** Refuses a cost too large to store, for a value as it is entered. */
+    public void requireEnterable() {
+        if (blueprintCostPerRun.compareTo(MOST) > 0) {
+            throw new IllegalArgumentException("The blueprint cost is at most " + MOST);
         }
     }
 

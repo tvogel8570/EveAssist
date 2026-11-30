@@ -211,6 +211,7 @@ public class ProjectPageController {
             item = new ProjectItem(new TypeId(type), BlueprintSource.valueOf(line.blueprintSource().toUpperCase(java.util.Locale.ROOT)),
                     me, te, blueprintCostPerRun == null ? line.blueprintCostPerRun() : blueprintCostPerRun, facilityOf(facility),
                     line.policy());
+            item.requireEnterable();
         } catch (IllegalArgumentException invalid) {
             throw new InvalidFormException(invalid);
         }
