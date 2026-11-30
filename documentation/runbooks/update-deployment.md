@@ -269,8 +269,8 @@ that way).
    image on the Compose network, memory capped at 900 MB, with Docker's own log driver (so its lines cannot trip the prod alarms) and no
    published port, waits up to 3 minutes for the health endpoint, prints the Flyway and start-up lines, and removes the *rehearsal container*. Copy it
    to the *EC2 computer* like the other scripts. Check `free -m` first: stop if less than about 1,200 MB is available, because the *prod stack*
-   keeps running. **A pass** is health `UP`, "Successfully validated N migrations", and either "No migration necessary" or the new
-   migration applied in the time you expect. The *rehearsal database* holds the same linked characters and tokens as prod, so the rehearsal may make one
+   keeps running. **A pass** is health `UP`, "Successfully validated N migrations", and either "No migration necessary" or a
+   "Migrating schema" line for each new migration followed by "Successfully applied N migrations" with the time it took. The *rehearsal database* holds the same linked characters and tokens as prod, so the rehearsal may make one
    round of ESI calls for them. On a pass the script ends by printing the `APP_IMAGE` line for `images.env` (and the lines now in the file, for the rollback
    note); on anything else it says so and exits with an error. Replace the *EC2 computer*'s copy of the script when it changes.
    ```bash
@@ -307,6 +307,25 @@ that way).
 ## 5. Deploy
 
 Start only when the rehearsal (section 4) passed and the *rehearsal database* is deleted.
+
+**First, the files on the host.** The *EC2 computer* has no git checkout, so a changed `compose.yaml` or `Caddyfile` reaches it only if it
+is copied (release 0.4.0 went live without them, and its web server log stayed off). On the *development computer*, with `COMMIT` of section 2,
+see what changed since the last release and print the checksums of the release's files:
+
+```bash
+cd ~/git/EveAssist
+PREV=$(git tag --list 'v*' --sort=-v:refname | head -1)
+git diff --stat $PREV ${COMMIT:?set COMMIT to the commit that was built} -- Infrastructure/prod     # also names changed scripts
+echo "sha256sum -c <<'SUMS'"
+for f in compose.yaml Caddyfile; do printf '%s  %s\n' "$(git show $COMMIT:Infrastructure/prod/$f | sha256sum | cut -d' ' -f1)" $f; done
+echo SUMS
+```
+
+Run the printed block on the *EC2 computer*, in the stack's directory. `OK` for both means the host is current. For a file that says `FAILED`,
+compare it with the release's version first (nothing edited on the host may be lost), then copy it, keeping a `.bak`; write the `Caddyfile`
+into the existing file ("Changing the Caddyfile"). `./start.sh app` recreates only the app: after a change of `compose.yaml` for another
+service run `sudo ./start.sh <service>` for it, and after a changed `Caddyfile` alone restart Caddy. Anything a release asks for once, such as
+a new log group, has a section of its own below: do it before step 2.
 
 On the *EC2 computer* (`/opt/eveassist/Infrastructure/prod`; the directory is owned by root, so write with `sudo`):
 
