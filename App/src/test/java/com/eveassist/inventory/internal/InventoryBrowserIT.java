@@ -208,6 +208,29 @@ class InventoryBrowserIT extends IntegrationTest {
     }
 
     @Test
+    void theBackButtonRestoresTheWholePageWithoutAReloadFirst() {
+        open();
+        addFilter("Category");
+        page.locator("#filter-list label", new Page.LocatorOptions().setHasText("Material")).locator("input").check();
+        assertThat(page.locator("#summary")).containsText("2 item types");
+
+        // htmx puts the earlier step back itself, by asking the server for its address: the answer must be the page
+        page.goBack();
+
+        assertThat(page.locator("#summary")).containsText("4 item types");
+        assertThat(page.locator("#chips")).hasCount(0);
+        assertThat(page.locator("#nav-inventory")).isVisible();
+        assertThat(page.locator("#browse-form")).isVisible();
+        assertThat(page.locator("#fetch-status")).isVisible();
+
+        page.goForward();
+
+        assertThat(page.locator("#chips")).containsText("Category: Material");
+        assertThat(page.locator("#nav-inventory")).isVisible();
+        assertThat(page.locator("#browse-form")).isVisible();
+    }
+
+    @Test
     void aRowOpensToShowWhereAndClosesAgain() {
         open();
         var row = page.locator("tr[data-item='Tritanium']");
@@ -218,7 +241,7 @@ class InventoryBrowserIT extends IntegrationTest {
         assertThat(detail).isVisible();
         assertThat(detail).containsText("Jita IV - Moon 4 - Caldari Navy Assembly Plant");
         assertThat(detail).containsText("Alt One 1,500, Alt Two 500");
-        assertThat(row.locator("[data-expander]")).hasText("▾");
+        assertThat(row.locator(".chevron[data-open]")).hasCount(1);
 
         row.click();
 
@@ -241,18 +264,21 @@ class InventoryBrowserIT extends IntegrationTest {
         assertThat(page.locator("#where-34")).not().containsText("1,500");
     }
 
+    /** The bars of who holds what, which are drawings, as the triangle of a row is. */
+    private static final String BARS = "#items svg:not(.chevron > svg)";
+
     @Test
     void theCharactersCanBeHiddenAndTheBarsGoWithThem() {
         open();
-        assertThat(page.locator("#items svg:visible").first()).isVisible();
+        assertThat(page.locator(BARS + ":visible").first()).isVisible();
 
         page.locator("#show-characters").uncheck();
 
-        assertThat(page.locator("#items svg")).hasCount(0);
+        assertThat(page.locator(BARS)).hasCount(0);
         assertThat(page.locator("#summary")).containsText("4 item types");
         assertThat(page.url()).doesNotContain("chars=1");
         page.locator("#show-characters").check();
-        assertThat(page.locator("#items svg:visible").first()).isVisible();
+        assertThat(page.locator(BARS + ":visible").first()).isVisible();
     }
 
     @Test
@@ -318,6 +344,47 @@ class InventoryBrowserIT extends IntegrationTest {
         // no reload: the status block asks until the fetch is done, and then the list asks again
         assertThat(page.locator("tr[data-item='Unpriced Ore']")).isVisible();
         assertThat(page.locator("#fetch-status")).not().containsText("updating");
+    }
+
+    @Test
+    void aVisitThatChangedNothingDoesNotFetchTheListAgain() throws Exception {
+        var lists = new java.util.concurrent.atomic.AtomicInteger();
+        var statuses = new java.util.concurrent.atomic.AtomicInteger();
+        page.route(address -> address.contains("/inventory"), route -> {
+            var request = route.request();
+            if (request.url().contains("/inventory/status")) {
+                statuses.incrementAndGet();
+            } else if (request.headers().containsKey("hx-request")) {
+                lists.incrementAndGet();
+            }
+            route.resume();
+        });
+
+        open();
+        // the status block has no address to ask for once the fetch is done, and its last answer could have told the
+        // list to look again: a moment more makes sure that nothing follows
+        assertThat(page.locator("#fetch-status[hx-get]")).hasCount(0,
+                new com.microsoft.playwright.assertions.LocatorAssertions.HasCountOptions().setTimeout(20_000));
+        Thread.sleep(1_500);
+
+        assertThat(statuses.get()).as("the fetch was asked for").isGreaterThanOrEqualTo(1);
+        assertThat(lists.get()).as("the list was fetched again although nothing changed").isZero();
+    }
+
+    @Test
+    void theFilterIsKeptWhenYouComeBackThroughTheMenu() {
+        page.navigate(url("/inventory?ui=1&chars=1&q=Tritanium"));
+        assertThat(page.locator("#items")).containsText("Tritanium");
+        assertThat(page.locator("#items")).not().containsText("Test Hauler");
+
+        page.locator("#nav-blueprints").click();
+        assertThat(page).hasURL(Pattern.compile(".*/blueprints.*"));
+        page.locator("#nav-inventory").click();
+
+        // the menu link has no filter, and the page comes back at the address it had, with the same list
+        assertThat(page).hasURL(Pattern.compile(".*/inventory\\?.*q=Tritanium.*"));
+        assertThat(page.locator("#items")).containsText("Tritanium");
+        assertThat(page.locator("#items")).not().containsText("Test Hauler");
     }
 
     @Test
@@ -396,5 +463,46 @@ class InventoryBrowserIT extends IntegrationTest {
         assertThat(page.locator("input[name=fq]")).isFocused();
         assertThat(page.locator("input[name=fq]")).hasValue("mat");
         assertThat(((Number) eval("document.activeElement.selectionStart")).intValue()).isEqualTo(3);
+    }
+
+    /** More item types than the first part of the list holds. The game data is shared by the tests, so they are taken away again. */
+    private static void sde(String sql) {
+        try {
+            var script = java.nio.file.Files.createTempFile("many-items", ".sql");
+            java.nio.file.Files.writeString(script, sql);
+            java.nio.file.Files.setPosixFilePermissions(script, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+            com.eveassist.PostgresTestDatabase.runPsqlScript("eveassist", script);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    void aListExtendedWithShowMoreStaysSoWhenTheStatusPollFinishes() {
+        try {
+            sde("""
+                    INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published)
+                    SELECT 700000 + n, 3, 'Many Item ' || n, true FROM generate_series(1, 150) n;
+                    """);
+            assets.replace(one, java.util.stream.IntStream.rangeClosed(1, 150).mapToObj(n -> asset(n, 700000 + n, 1, JITA)).toList(),
+                    Instant.now());
+            var polls = new java.util.concurrent.atomic.AtomicInteger();
+            page.onResponse(response -> {
+                if (response.url().contains("/inventory/status")) {
+                    polls.incrementAndGet();
+                }
+            });
+
+            page.navigate(url("/inventory?ui=1&limit=200"));
+            var atFirst = page.locator("tr[data-item]").count();
+            // the poll starts the fetch and asks again every 2 seconds while it runs, which may be not at all
+            page.waitForCondition(() -> polls.get() >= 1);
+            page.waitForTimeout(6000);
+
+            assertThat(atFirst).isGreaterThan(100);
+            assertThat(page.locator("tr[data-item]")).hasCount(atFirst);
+        } finally {
+            sde("DELETE FROM sde.\"invTypes\" WHERE \"typeID\" > 700000 AND \"typeID\" <= 700150;");
+        }
     }
 }

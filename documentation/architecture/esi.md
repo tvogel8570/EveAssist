@@ -91,6 +91,10 @@ need). It is switched off with `eveassist.market.contracts.background=false`, an
 shutdown wait can be set under `eveassist.market.contracts`. It uses the same client, so the simultaneous-call limit and the error-limit
 pause apply.
 
+**Exception: The Forge's order book and market history** (agreed 2026-11-27, built 2026-11-29). Public data, loaded for
+[market analysis](market-analysis.md#market-data) with no signed-in user: the order book every 30 minutes, and each
+item's history once a day.
+
 Status: **agreed**.
 
 ## Corporation data
@@ -115,8 +119,12 @@ carry the corporation's id), so phase 2 can share them with a group. A run is on
    (asked again after a day). A corporation no known character is in is dropped, with its rows. A failed lookup keeps
    what was known.
 3. For each corporation with a Director that granted the assets and divisions scopes, read the hangar names (after an
-   hour) and the assets with that Director's token. The first Director ESI answers for is used. The assets go through
-   the client's usual cache (`ETag`, `Expires`), so a page opened again within an hour asks nothing.
+   hour) and the assets with that Director's token. The first Director ESI answers for is used, and the one who last
+   worked is asked first. A Director who failed while another worked is left out for 15 minutes, because every refused
+   call costs 5 rate-limit tokens and counts towards the error limit; the Refresh button forgets that. (`DirectorHistory`,
+   in memory, so a restart starts in list order again. When every Director fails nobody is avoided, since ESI is the likelier
+   cause.) The Blueprints page reads corporation blueprints the same way. The assets go through the client's usual cache
+   (`ETag`, `Expires`), so a page opened again within an hour asks nothing.
 4. Name the structures the corporation has items in with the Director's token (see Character assets), and store the
    name under the Director.
 
@@ -130,6 +138,9 @@ once and sharing them. An office is an item (type 27, flag `OfficeFolder`) with 
 it (flags `CorpSAG1` to `CorpSAG7`); the office is not stored, and the division is. Status: **proposed**.
 
 ## Jita prices
+
+This section is about the prices of plans, projects and the try page. Market analysis will have
+[its own snapshot](market-analysis.md#order-book), loaded in the background.
 
 - Prices are public data, shared by all users. They are fetched on demand, and only when the user asks: the plan
   editor's Refresh prices button, or adding a product whose items the plan has no price for. Opening a plan never
@@ -165,6 +176,9 @@ it (flags `CorpSAG1` to `CorpSAG7`); the office is not stored, and the division 
   price. A migration flags the contracts already stored. Contracts up to 100 m³ are kept, newest first,
   and each batch reads up to 500 sets of lines (see [Background fetches](#background-fetches)). ESI's OpenAPI spec names
   no rate-limit group for these routes and the responses carry no rate-limit headers, so only the error limit applies.
+  The same can hold for `/characters/{id}/blueprints` and `/corporations/{id}/blueprints`, whose spec also says `runs` is
+  -1 for an original. Not yet checked against real responses. `HttpEsiClient` reads `runs` as optional and stores -1 when it
+  is missing, so an original shows no runs and is never taken for a copy with none left.
   The prices are worked out from the stored rows (see
   [Contract prices](../requirements/market-logistics.md#contract-prices)).
 
@@ -197,6 +211,38 @@ requirements make the share a user setting, and they would add a third-party ser
 
 Status: **agreed** (follows from the requirements).
 
+## Adjusted prices
+
+Built 2026-11-18 (step 2 of the project backend, issue #62). CCP's adjusted price of every item type, which a job's estimated item value, and so its
+install cost, is worked out from (see [Costing components](../requirements/costing-detail.md#3-component-details)).
+
+- **The route.** `GET /markets/prices`: public, one answer of about 16,000 rows (`type_id`, `adjusted_price`, `average_price`), no pages. ESI caches it for
+  an hour (`x-cache-age` 3,600 in the OpenAPI spec, with `ETag` and `Last-Modified`), so the client keeps to that: a call before the stored `Expires` is
+  answered from its own copy, and one after is asked with `If-None-Match`. The route has no per-route rate limit in the spec, so only the older error
+  limit applies. The client calls it as `EsiClient.marketPrices()` under the rate-limit group `market-price`, and sends no `page` parameter, which the
+  spec does not define for this route.
+- **Fields.** Only `type_id` is required. Either price may be missing, and the digits are kept exactly as ESI sends them, because the game's value matches
+  them to the ISK. **An adjusted price of 0 is a real value**: about half of the rows (7,758 of 16,234 on 2026-11-18) are 0, and the game uses them as
+  they are. Only a type with no row, or one whose adjusted price ESI left out, is treated as having none.
+- **Storage.** The whole answer replaces the table in one transaction (`adjusted_price`, with `adjusted_price_fetch` for when it was last known to be ESI's
+  current copy), shared by all users like the Jita orders.
+- **Two ages, both kept** (the developer asked on 2026-11-18, not yet knowing which a screen needs). `confirmed_at` is when the stored prices were last
+  confirmed to be ESI's current copy, by a call to ESI or because ESI's own cache time had not run out: it moves forward each time a project is costed and
+  nothing has changed, so it says **how recently the app checked**. `source_modified_at` is ESI's `Last-Modified` header for the list **as ESI sends it**. The
+  client carries `Last-Modified` out of every cached route (from the 200, from a 304, or from its stored entry when it answers without a call), and an
+  answer that does not say keeps the one stored. They are one `AdjustedPriceAge` value.
+- **`Last-Modified` is not a reliable age (found 2026-11-18, by the opt-in live check).** I had taken it to be when the list last changed at ESI. Real ESI
+  sent `Last-Modified: 22:42:41` with `Date: 22:22:15` (this machine's clock agreed with `Date`), so it was **20 minutes in the future**, `Expires` was
+  exactly an hour after it, and earlier the same day it read 20:41:10, two hours before. It behaves as a label for ESI's cached copy and not as a clock reading.
+  It is kept because the developer wants both and a screen may use it, but **`confirmed_at` is the one that is safe to show as an age** until what ESI means
+  by `Last-Modified` for this route is understood. Open: watch it over some hours (does it step by an hour, or by two?) and ask ESI's developers if it matters.
+- **When it is fetched.** On request, when a project is costed (`ProjectEntry.cost`), and only after ESI's hour is up, so costing twice in an hour makes
+  one call. A failure keeps the stored prices, and the costing says so and how old they are. A quoted project is refused before ESI is asked.
+- **A stuck copy.** If ESI says "unchanged" while nothing is stored (the table was emptied, or the client remembers an `ETag` from before), that would repeat
+  for as long as ESI's copy lasts. The client is told to forget the route (`forgetMarketPrices`) and ESI is asked once more for the whole answer.
+- **Not stored per quote.** The adjusted prices change with ESI's copy, so a costing records the ones it used and **both ages** (in its trace), and a quote
+  keeps them with its own. `ProjectCostResult.adjustedPricesAge` carries them to the page.
+
 ## Character assets
 
 Status: **proposed** (added 2026-11-09 with the asset fetch).
@@ -227,6 +273,16 @@ Status: **proposed** (added 2026-11-09 with the asset fetch).
   fetched, on virtual threads. ESI's cache time decides whether ESI is asked at all, so opening the page again costs
   nothing while its copy is current. A character already being fetched is skipped (an in-memory flag per character). The
   page shows stored data at once and polls a status block every two seconds while a task runs.
+- **The list is fetched again only when it changed** (the developer decided on 2026-11-18, for mobile data). When the last
+  poll says the tasks are done, the list used to be fetched again every time, so the same table was sent twice on a
+  visit, 128 KB for 100 blueprints before compression. Now the list on the page carries a fingerprint of the rows it
+  shows (`Page.fingerprint()` for Blueprints, `BrowseView.fingerprint()` for Inventory), and the poll sends it back with
+  the filter. The server works out the list again, which costs the same query as before, and sends the
+  `browse-refresh` or `blueprints-refresh` event only when the fingerprints differ. It compares what is shown, not when
+  ESI answered, because the list also depends on things that change apart from the asset fetch, such as structure and
+  container names and a blueprint's place. The page listens for the event on `document`, not `body`: htmx sends the event of
+  a response header from the element that made the request, and when that element was swapped out it falls back to
+  `document`, which a listener on `body` never hears.
 - **Storage**: each fetch replaces the character's rows in one transaction (`character_asset`, no history), after the
   ESI call and never inside it. `character_fetch` records when ESI last answered, when the rows last changed, how many
   rows there are and the last problem. A failed fetch keeps the stored rows and their age.

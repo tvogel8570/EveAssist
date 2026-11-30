@@ -19,7 +19,7 @@ set -a; . ~/git/EveAssist/Infrastructure/prod/ops.env; set +a
 ```
 
 **The AWS profile.** Every `aws` command in the runbooks that runs on the development computer names the profile explicitly
-(`--profile EveAssist-admin`), and `aws sso login --profile EveAssist-admin` signs it in. Signing in to one profile does not sign in the
+(`--profile EveAssist-admin`), and `aws sso login --profile EveAssist-admin --use-device-code` signs it in. Signing in to one profile does not sign in the
 default profile, and a command without `--profile` would use the default. Do not export `AWS_PROFILE` in your shell: it would redirect all
 your other AWS work too. Scripts that run on the *EC2 computer* (`start.sh`, `load-secrets.sh`, `rehearse-app.sh`, `db-setup.sh`) use the
 instance role and name no profile.
@@ -34,19 +34,21 @@ Run on the *development computer*.
 Sign in again when the SSO session has expired (`Token has expired and refresh failed`):
 
 ```bash
-aws sso login --profile EveAssist-admin
+aws sso login --profile EveAssist-admin --use-device-code
 ```
 
-Open a shell on the prod *EC2 computer* (Session Manager), started in bash. The prompt changes to `ssm-user@ip-...`; if it still shows
-the *development computer*'s user, the session did not start:
+Open a shell on the prod *EC2 computer* (Session Manager) with the function `prod`:
 
 ```bash
-aws ssm start-session --target "$EVEASSIST_INSTANCE_ID" --profile EveAssist-admin --region us-west-2 \
-  --document-name AWS-StartInteractiveCommand --parameters 'command=["bash -l"]'
+prod            # in the home directory
+prod stack      # in the stack's directory, /opt/eveassist/Infrastructure/prod
 ```
 
-To shorten it, put a function in `~/.bashrc` on the *development computer* (the profile, region and target are client-side, so nothing is set on
-the *EC2 computer*). A function is better than exporting `AWS_PROFILE`, which would redirect all your other AWS work too:
+The prompt changes to `ssm-user@ip-...`; if it still shows the *development computer*'s user, the session did not start.
+
+Define it once in `~/.bashrc` on each *development computer* (the profile, region and target are client-side, so nothing is set on the
+*EC2 computer*), and open a new terminal or run `source ~/.bashrc`. A function is better than exporting `AWS_PROFILE`, which would redirect
+all your other AWS work too:
 
 ```bash
 prod() {
@@ -78,20 +80,19 @@ The retry settings only cover the API calls (the sign-in check and starting the 
 opens afterwards: if a session hangs at "Starting session", press Ctrl+C and run `prod` again. (If the sign-in check fails because the network
 dropped a connection and not because the session expired, it signs you in again, which is harmless.)
 
-`prod` opens the shell in the home directory, `prod stack` in the stack's directory (`/opt/eveassist/Infrastructure/prod`). The `cd` runs
-first and `exec` then replaces the starting `sh` with bash, so `exit` ends the session at once.  `sudo` is still needed for Docker commands.
+The `cd` runs first and `exec` then replaces the starting `sh` with bash, so `exit` ends the session at once.  `sudo` is still needed for Docker commands.
 
 The sign-in is AWS IAM Identity Center's, so there is no password prompt in the terminal. `--use-device-code` prints a web address and
 a short code. Open the address in any browser (it works from WSL, where opening a browser automatically often does not), sign in there,
 enter the code if asked, and the command carries on by itself.
 
-Without the `--document-name` part, the session starts in plain `sh`, where a multi-line paste goes wrong. Run `bash` first then.
+Without its `--document-name` part, a session starts in plain `sh`, where a multi-line paste goes wrong. Run `bash` first then.
 (An account-wide alternative is a Session Manager preferences document, `SSM-SessionManagerRunShell`, with `shellProfile.linux` set to
 `exec /bin/bash`. It affects every session in the account and region, and is also where session logging is configured.)
 
 ### Container images in ECR
 
-Run these on the *development computer*, signed in with `aws sso login --profile EveAssist-admin`.
+Run these on the *development computer*, signed in with `aws sso login --profile EveAssist-admin --use-device-code`.
 
 List the repository names (the image names), and then the tags of every repository with the newest push last. A pushed tag is immutable, so check the
 name before you push, and before you read a digest back:
@@ -111,7 +112,7 @@ Today the repositories are `eveassist-app` and `eveassist-keycloak`, directly un
 
 ### RDS snapshots
 
-Run these on the *development computer*, signed in with `aws sso login --profile EveAssist-admin`.
+Run these on the *development computer*, signed in with `aws sso login --profile EveAssist-admin --use-device-code`.
 
 List the manual snapshots (the ones that never expire) with their status, creation time and the delete-by date from their `purpose` tag:
 
@@ -180,6 +181,14 @@ The stack's directory (read from the running Caddy container; it is `/opt/eveass
 
 ```bash
 D=$(sudo docker inspect eveassist-caddy-1 --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}'); echo "$D"; cd "$D"
+```
+
+What is running, with the image each container runs (the digest, so you can compare it with the one you deployed) and how long it has been up.
+Do not use `docker compose ps` for this: in the stack's directory Compose reads `compose.yaml` and stops with "required variable ... is missing a
+value" (for example `AWS_DEFAULT_REGION`), because `start.sh` is what exports them. `docker ps` does not read `compose.yaml`:
+
+```bash
+sudo docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
 ```
 
 Remove the stack's containers and network, keeping the volumes (certificates). Run it from a directory with no Compose file: inside

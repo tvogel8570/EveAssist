@@ -3,10 +3,13 @@ package com.eveassist.esi.internal;
 import com.eveassist.esi.AccessTokens;
 import com.eveassist.esi.TokenGrant;
 import com.eveassist.esi.CharacterAsset;
+import com.eveassist.esi.CharacterBlueprint;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.StructureLookup;
 import com.eveassist.esi.EsiResult;
+import com.eveassist.esi.MarketHistoryDay;
 import com.eveassist.esi.MarketOrder;
+import com.eveassist.esi.MarketPrice;
 import com.eveassist.esi.PublicContract;
 import com.eveassist.esi.PublicContractItem;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -15,10 +18,17 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,12 +49,17 @@ class HttpEsiClient implements EsiClient {
 
     private static final Logger log = LoggerFactory.getLogger(HttpEsiClient.class);
     private static final String MARKET_ORDER_GROUP = "market-order";
+    private static final String MARKET_PRICE_GROUP = "market-price";
+    /** ESI's OpenAPI spec names no rate-limit group for this route, so only the error limit applies. */
+    private static final String MARKET_HISTORY_GROUP = "market-history";
     /** 1,800 tokens per 15 minutes per character, from ESI's OpenAPI spec. */
     private static final String CHARACTER_ASSET_GROUP = "char-asset";
+    private static final String CHARACTER_INDUSTRY_GROUP = "char-industry";
     /** ESI's OpenAPI spec names no rate-limit group for this route, so only the error limit applies. */
     private static final String STRUCTURE_GROUP = "universe-structure";
     /** 1,800 tokens per 15 minutes per corporation, from ESI's OpenAPI spec. */
     private static final String CORPORATION_ASSET_GROUP = "corp-asset";
+    private static final String CORPORATION_INDUSTRY_GROUP = "corp-industry";
     /** The spec puts the divisions route in the wallet group (300 tokens per 15 minutes). */
     private static final String CORPORATION_DIVISIONS_GROUP = "corp-wallet";
     private static final String CHARACTER_DETAIL_GROUP = "char-detail";
@@ -94,6 +109,139 @@ class HttpEsiClient implements EsiClient {
     }
 
     @Override
+    public EsiResult<List<MarketOrder>> regionMarketOrders(
+            int regionId, Predicate<MarketOrder> keep, int atOnce, BooleanSupplier stop) {
+        var path = wholeBook(regionId);
+        var key = path.substring(1);
+        var stored = cache.find(key);
+        if (stored.isPresent() && stored.get().expires().isAfter(clock.instant())) {
+            return EsiResult.unchanged(stored.get().expires(), stored.get().lastModified());
+        }
+        var type = new ParameterizedTypeReference<List<EsiOrder>>() { };
+        var etag = stored.map(EsiCache.Entry::etag).orElse(null);
+        var first = get(MARKET_ORDER_GROUP, path + "&page=1", etag, type, null);
+        if (first.problem() != null) {
+            return EsiResult.failed(first.problem());
+        }
+        if (first.status() == 304 && stored.isPresent()) {
+            return stillCurrent(key, stored.get(), first.headers());
+        }
+        if (first.status() != 200) {
+            return EsiResult.failed("ESI answered " + first.status() + " for " + key);
+        }
+        var lastModified = first.headers().getLastModified();
+        var pages = (int) number(first.headers().getFirst("X-Pages"), 1);
+        var problem = new AtomicReference<String>();
+        var newerExpires = new AtomicReference<Instant>();
+        var read = new ArrayList<Future<List<MarketOrder>>>();
+        var slots = new Semaphore(atOnce);
+        read.add(CompletableFuture.completedFuture(kept(first.body(), keep)));
+        // closing the executor waits for the pages that are being read
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int page = 2; page <= pages; page++) {
+                // a slot is taken before the page is started, so nothing more is asked once something has gone wrong
+                slots.acquireUninterruptibly();
+                if (problem.get() != null || newerExpires.get() != null || stop.getAsBoolean()) {
+                    break;
+                }
+                var uri = path + "&page=" + page;
+                var number = page;
+                read.add(threads.submit(() -> {
+                    try {
+                        var next = get(MARKET_ORDER_GROUP, uri, null, type, null);
+                        if (next.problem() != null) {
+                            problem.compareAndSet(null, next.problem());
+                        } else if (next.status() != 200) {
+                            problem.compareAndSet(null,
+                                    "ESI answered " + next.status() + " for page " + number + " of " + key);
+                        } else if (next.headers().getLastModified() != lastModified) {
+                            newerExpires.compareAndSet(null, expiresOf(next.headers()));
+                        } else {
+                            return kept(next.body(), keep);
+                        }
+                        return List.of();
+                    } finally {
+                        slots.release();
+                    }
+                }));
+            }
+        }
+        if (problem.get() != null) {
+            return EsiResult.failed(problem.get());
+        }
+        if (newerExpires.get() != null) {
+            return EsiResult.failedUntil("The pages of " + key + " changed while they were being read", newerExpires.get());
+        }
+        if (read.size() < pages) {
+            return EsiResult.failed("Reading " + key + " was stopped");
+        }
+        // resultNow throws what a page's task threw, so a page is never silently left out
+        var orders = read.stream().flatMap(page -> page.resultNow().stream()).toList();
+        var expires = expiresOf(first.headers());
+        var modified = lastModified < 0 ? null : Instant.ofEpochMilli(lastModified);
+        cache.save(key, new EsiCache.Entry(first.headers().getETag(), modified, expires), clock.instant());
+        return EsiResult.updated(orders, expires, modified);
+    }
+
+    @Override
+    public void forgetRegionMarketOrders(int regionId) {
+        cache.forgetPrefix(wholeBook(regionId).substring(1));
+    }
+
+    private static String wholeBook(int regionId) {
+        return "/markets/%d/orders?order_type=all".formatted(regionId);
+    }
+
+    private static List<MarketOrder> kept(List<EsiOrder> page, Predicate<MarketOrder> keep) {
+        return page.stream().map(HttpEsiClient::toMarketOrder).filter(keep).toList();
+    }
+
+    /** ESI answered 304: the stored copy is current until the new expiry. */
+    private <T> EsiResult<T> stillCurrent(String key, EsiCache.Entry stored, HttpHeaders headers) {
+        var expires = expiresOf(headers);
+        cache.save(key, new EsiCache.Entry(stored.etag(), stored.lastModified(), expires), clock.instant());
+        var modified = headers.getLastModified();
+        return EsiResult.unchanged(expires, modified < 0 ? stored.lastModified() : Instant.ofEpochMilli(modified));
+    }
+
+    @Override
+    public EsiResult<List<MarketHistoryDay>> marketHistory(int regionId, int typeId) {
+        return paged(MARKET_HISTORY_GROUP, history(regionId, typeId), true, false, false,
+                new ParameterizedTypeReference<List<EsiHistoryDay>>() { }, null)
+                .map(days -> days.stream().map(day -> new MarketHistoryDay(day.date(), day.average(), day.highest(),
+                        day.lowest(), day.volume(), day.orderCount())).toList());
+    }
+
+    @Override
+    public void forgetMarketHistory(int regionId, int typeId) {
+        // the one key, not a prefix: the history of item 34 is a prefix of item 340's
+        cache.forget(history(regionId, typeId).substring(1));
+    }
+
+    private static Integer errorsLeft(HttpHeaders headers) {
+        var text = headers.getFirst("X-ESI-Error-Limit-Remain");
+        var left = number(text == null ? "" : text, -1);
+        return left < 0 ? null : Math.toIntExact(left);
+    }
+
+    private static String history(int regionId, int typeId) {
+        return "/markets/%d/history?type_id=%d".formatted(regionId, typeId);
+    }
+
+    @Override
+    public EsiResult<List<MarketPrice>> marketPrices() {
+        // not paginated, so no page parameter is sent (ESI ignores one today, but the spec does not define it for this route)
+        return paged(MARKET_PRICE_GROUP, "/markets/prices", true, false, false,
+                new ParameterizedTypeReference<List<EsiMarketPrice>>() { }, null)
+                .map(prices -> prices.stream().map(HttpEsiClient::toMarketPrice).toList());
+    }
+
+    @Override
+    public void forgetMarketPrices() {
+        cache.forgetPrefix("markets/prices");
+    }
+
+    @Override
     public EsiResult<List<PublicContract>> publicContracts(int regionId) {
         return paged(PUBLIC_CONTRACT_GROUP, "/contracts/public/%d".formatted(regionId), true, false,
                 new ParameterizedTypeReference<List<EsiContract>>() { })
@@ -113,6 +261,14 @@ class HttpEsiClient implements EsiClient {
                 new ParameterizedTypeReference<List<EsiAsset>>() { },
                 new Auth(eveCharacterId, ASSETS_SCOPE))
                 .map(assets -> assets.stream().map(HttpEsiClient::toCharacterAsset).toList());
+    }
+
+    @Override
+    public EsiResult<List<CharacterBlueprint>> characterBlueprints(long eveCharacterId) {
+        return paged(CHARACTER_INDUSTRY_GROUP, "/characters/%d/blueprints".formatted(eveCharacterId), true, false,
+                new ParameterizedTypeReference<List<EsiBlueprint>>() { },
+                new Auth(eveCharacterId, CHARACTER_BLUEPRINTS_SCOPE))
+                .map(blueprints -> blueprints.stream().map(HttpEsiClient::toCharacterBlueprint).toList());
     }
 
     @Override
@@ -155,6 +311,14 @@ class HttpEsiClient implements EsiClient {
                 new ParameterizedTypeReference<List<EsiAsset>>() { },
                 new Auth(viaEveCharacterId, CORPORATION_ASSETS_SCOPE))
                 .map(assets -> assets.stream().map(HttpEsiClient::toCharacterAsset).toList());
+    }
+
+    @Override
+    public EsiResult<List<CharacterBlueprint>> corporationBlueprints(long eveCorporationId, long viaEveCharacterId) {
+        return paged(CORPORATION_INDUSTRY_GROUP, "/corporations/%d/blueprints".formatted(eveCorporationId), true,
+                false, new ParameterizedTypeReference<List<EsiBlueprint>>() { },
+                new Auth(viaEveCharacterId, CORPORATION_BLUEPRINTS_SCOPE))
+                .map(blueprints -> blueprints.stream().map(HttpEsiClient::toCharacterBlueprint).toList());
     }
 
     @Override
@@ -365,30 +529,35 @@ class HttpEsiClient implements EsiClient {
 
     private <E> EsiResult<List<E>> paged(String group, String path, boolean cached, boolean goneOn403,
                                          ParameterizedTypeReference<List<E>> type, Auth auth) {
+        return paged(group, path, cached, goneOn403, true, type, auth);
+    }
+
+    /** With {@code paginated} false the route has no pages, and its one answer is read as it is. */
+    private <E> EsiResult<List<E>> paged(String group, String path, boolean cached, boolean goneOn403, boolean paginated,
+                                         ParameterizedTypeReference<List<E>> type, Auth auth) {
         var key = path.substring(1);
         var stored = cached ? cache.find(key) : Optional.<EsiCache.Entry>empty();
         if (stored.isPresent() && stored.get().expires().isAfter(clock.instant())) {
-            return EsiResult.unchanged(stored.get().expires());
+            return EsiResult.unchanged(stored.get().expires(), stored.get().lastModified());
         }
         var separator = path.contains("?") ? "&" : "?";
         // A page set that changes while it is read is read again once, without asking for a 304
         for (int attempt = 0; attempt < 2; attempt++) {
             var etag = attempt == 0 ? stored.map(EsiCache.Entry::etag).orElse(null) : null;
-            var first = get(group, path + separator + "page=1", etag, type, auth);
+            var first = get(group, paginated ? path + separator + "page=1" : path, etag, type, auth);
             if (first.problem() != null) {
                 return EsiResult.failed(first.problem());
             }
             if (first.status() == 304 && stored.isPresent()) {
-                var expires = expiresOf(first.headers());
-                cache.save(key, new EsiCache.Entry(stored.get().etag(), stored.get().lastModified(), expires),
-                        clock.instant());
-                return EsiResult.unchanged(expires);
+                return this.<List<E>>stillCurrent(key, stored.get(), first.headers())
+                        .withErrorsLeft(errorsLeft(first.headers()));
             }
             if (first.status() == 204 || (goneOn403 && first.status() == 403)) {
-                return EsiResult.updated(List.of(), expiresOf(first.headers()));
+                return EsiResult.updated(List.<E>of(), expiresOf(first.headers()), lastModifiedOf(first.headers()));
             }
             if (first.status() != 200) {
-                return EsiResult.failed("ESI answered " + first.status() + " for " + key);
+                return EsiResult.<List<E>>failed("ESI answered " + first.status() + " for " + key)
+                        .withErrorsLeft(errorsLeft(first.headers()));
             }
             var rows = new ArrayList<>(first.body());
             var lastModified = first.headers().getLastModified();
@@ -411,7 +580,8 @@ class HttpEsiClient implements EsiClient {
                     cache.save(key, new EsiCache.Entry(first.headers().getETag(),
                             lastModified < 0 ? null : Instant.ofEpochMilli(lastModified), expires), clock.instant());
                 }
-                return EsiResult.updated(rows, expires);
+                return EsiResult.<List<E>>updated(rows, expires, lastModified < 0 ? null : Instant.ofEpochMilli(lastModified))
+                        .withErrorsLeft(errorsLeft(first.headers()));
             }
         }
         return EsiResult.failed("The pages of " + key + " changed while they were being read");
@@ -479,6 +649,11 @@ class HttpEsiClient implements EsiClient {
         return body == null ? List.of() : body;
     }
 
+    private static Instant lastModifiedOf(HttpHeaders headers) {
+        var modified = headers.getLastModified();
+        return modified < 0 ? null : Instant.ofEpochMilli(modified);
+    }
+
     private Instant expiresOf(HttpHeaders headers) {
         var expires = headers.getExpires();
         if (expires > 0) {
@@ -508,6 +683,10 @@ class HttpEsiClient implements EsiClient {
         return "EveAssist/%s (%s+https://github.com/tvogel8570/EveAssist)".formatted(version == null ? "dev" : version, contact);
     }
 
+    private static MarketPrice toMarketPrice(EsiMarketPrice price) {
+        return new MarketPrice(price.typeId(), price.adjustedPrice(), price.averagePrice());
+    }
+
     private static MarketOrder toMarketOrder(EsiOrder order) {
         return new MarketOrder(order.orderId(), order.typeId(), order.locationId(), order.buy(), order.price(),
                 order.volumeRemain());
@@ -516,6 +695,12 @@ class HttpEsiClient implements EsiClient {
     private static CharacterAsset toCharacterAsset(EsiAsset asset) {
         return new CharacterAsset(asset.itemId(), asset.typeId(), asset.quantity(), asset.locationId(),
                 asset.locationType(), asset.locationFlag(), asset.singleton(), asset.blueprintCopy());
+    }
+
+    private static CharacterBlueprint toCharacterBlueprint(EsiBlueprint blueprint) {
+        return new CharacterBlueprint(blueprint.itemId(), blueprint.typeId(), blueprint.locationId(),
+                blueprint.locationFlag(), blueprint.quantity(), blueprint.materialEfficiency(),
+                blueprint.timeEfficiency(), blueprint.runs() == null ? -1 : blueprint.runs());
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -531,12 +716,29 @@ class HttpEsiClient implements EsiClient {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiBlueprint(
+            @JsonProperty("item_id") long itemId,
+            @JsonProperty("type_id") int typeId,
+            @JsonProperty("location_id") long locationId,
+            @JsonProperty("location_flag") String locationFlag,
+            @JsonProperty("quantity") long quantity,
+            @JsonProperty("material_efficiency") int materialEfficiency,
+            @JsonProperty("time_efficiency") int timeEfficiency,
+            @JsonProperty("runs") Integer runs) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
     private record EsiStructure(
             @JsonProperty("name") String name,
             @JsonProperty("solar_system_id") int solarSystemId) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiMarketPrice(
+            @JsonProperty("type_id") int typeId, @JsonProperty("adjusted_price") java.math.BigDecimal adjustedPrice,
+            @JsonProperty("average_price") java.math.BigDecimal averagePrice) {
+    }
+
     private record EsiName(@JsonProperty("item_id") long itemId, @JsonProperty("name") String name) {
     }
 
@@ -592,6 +794,11 @@ class HttpEsiClient implements EsiClient {
     private static PublicContractItem toPublicContractItem(EsiContractItem item) {
         return new PublicContractItem(item.recordId(), item.typeId(), item.quantity(), item.included(),
                 Boolean.TRUE.equals(item.blueprintCopy()), item.materialEfficiency(), item.timeEfficiency(), item.runs());
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record EsiHistoryDay(LocalDate date, BigDecimal average, BigDecimal highest, BigDecimal lowest, long volume,
+                         @JsonProperty("order_count") long orderCount) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

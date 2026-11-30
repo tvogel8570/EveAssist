@@ -1,0 +1,347 @@
+package com.eveassist.industry.internal.analysis.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.eveassist.IntegrationTest;
+import com.eveassist.identity.Viewer;
+import com.eveassist.industry.AnalysisId;
+import com.eveassist.industry.internal.analysis.application.AnalysisEditing;
+import com.eveassist.industry.internal.analysis.application.AnalysisQueries;
+import com.eveassist.industry.internal.analysis.domain.SellingBasis;
+import com.eveassist.industry.internal.costing.domain.PartsMode;
+import com.eveassist.industry.internal.project.defaults.application.ProjectDefaults;
+import com.eveassist.industry.internal.project.domain.PriceSide;
+import com.eveassist.industry.internal.project.domain.ProjectBuilder;
+import com.eveassist.industry.internal.project.domain.ProjectConfig;
+import com.eveassist.market.internal.MarketPriceRepository;
+import com.eveassist.market.internal.SnapshotPrice;
+import com.eveassist.market.internal.TradeHub;
+import com.eveassist.sde.TypeId;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+/** The analysis pages: what they show, what each form does and what is refused. */
+@AutoConfigureMockMvc
+class AnalysisPagesIT extends IntegrationTest {
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    AnalysisEditing editing;
+
+    @Autowired
+    AnalysisQueries queries;
+
+    @Autowired
+    MarketPriceRepository snapshot;
+
+    @Autowired
+    ProjectDefaults defaults;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @BeforeEach
+    void jitaPrices() {
+        for (var table : new String[] {"market_history", "market_history_fetch"}) {
+            jdbc.sql("DELETE FROM " + table + " WHERE region_id = :region").param("region", TradeHub.JITA.regionId()).update();
+        }
+        jdbc.sql("DELETE FROM contract_public WHERE region_id = :region").param("region", TradeHub.JITA.regionId()).update();
+        prices(Map.of(TRITANIUM, price("5"), PILOTS_MINERAL, price("10"), COMPONENT, price("200"), HAULER, price("5000")));
+    }
+
+    private static SnapshotPrice price(String both) {
+        return new SnapshotPrice(new BigDecimal(both), new BigDecimal(both));
+    }
+
+    private void prices(Map<TypeId, SnapshotPrice> prices) {
+        snapshot.replace(TradeHub.JITA.regionId(), prices, Instant.parse("2026-11-29T12:00:00Z"));
+    }
+
+    private RequestPostProcessor signedIn(String sub) {
+        accounts.signedIn(sub, "Test Pilot");
+        return oidcLogin().idToken(token -> token.subject(sub)).authorities(new SimpleGrantedAuthority("ROLE_USER"));
+    }
+
+    /** The page, which never shows a missing text. */
+    private String page(String sub, String address) throws Exception {
+        var html = mvc.perform(get(address).with(signedIn(sub))).andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsString();
+        assertThat(html).doesNotContain("??");
+        return html;
+    }
+
+    private String page(String sub, AnalysisId id) throws Exception {
+        return page(sub, "/analyses/" + id.value());
+    }
+
+    private MockHttpServletRequestBuilder posting(String sub, String address) {
+        return post(address).with(signedIn(sub)).with(csrf());
+    }
+
+    private AnalysisId analysisOf(Viewer viewer, Integer... branches) {
+        return editing.create(viewer, "Goods", Set.of(branches));
+    }
+
+    /** The settings form as a browser sends it: every field, each time. */
+    private MockHttpServletRequestBuilder settings(String sub, AnalysisId id, String version, String facility) {
+        return posting(sub, "/analyses/" + id.value() + "/settings").param("expectedVersion", version).param("branch", "1", "3")
+                .param("facility", facility).param("materialPrice", "SPLIT").param("parts", "BUY").param("selling", "CONTRACT")
+                .param("salesTaxPercent", "1.5").param("brokerFeePercent", "0.5").param("flatFee", "2500")
+                .param("haulingPerCubicMeter", "300").param("industry", "5").param("advancedIndustry", "4")
+                .param("implantTimePercent", "2");
+    }
+
+    private static String address(AnalysisId id) {
+        return "/analyses/" + id.value();
+    }
+
+    @Test
+    void theListSaysThereAreNoneAndCreatingOneOpensItWithTheTreeToChooseFrom() throws Exception {
+        var sub = newSub();
+        assertThat(page(sub, "/analyses")).contains("id=\"no-analyses\"", "id=\"nav-analysis\"");
+
+        var location = mvc.perform(posting(sub, "/analyses").param("name", "Frigates")).andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl();
+
+        var html = page(sub, location);
+        // the section of the groups is open while nothing is chosen, and does not offer the empty branch
+        assertThat(html).contains("Test Goods", "id=\"branch-2\"", "id=\"branch-1\"", "id=\"branch-4\"", "None chosen",
+                "id=\"never-run\"", "Run analysis").doesNotContain("id=\"branch-3\"", "id=\"result-table\"");
+        assertThat(html).containsPattern("(?s)<details id=\"groups-section\"[^>]*open=\"open\"");
+        assertThat(page(sub, "/analyses")).contains("Frigates", "None chosen", "Not run yet");
+    }
+
+    @Test
+    void aNameThatIsRefusedSaysSoAndMakesNothing() throws Exception {
+        var sub = newSub();
+
+        mvc.perform(posting(sub, "/analyses").param("name", "  ")).andExpect(redirectedUrl("/analyses"))
+                .andExpect(flash().attribute("error", "name"));
+
+        assertThat(queries.list(viewerFor(sub))).isEmpty();
+    }
+
+    @Test
+    void savingStoresEveryFieldAndTheTickedBranches() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        // a skill the new analysis copies, which the page has no field for
+        var skill = new TypeId(11442);
+        defaults.save(viewer, ProjectConfig.defaults()
+                .withBuilder(new ProjectBuilder(0, 0, BigDecimal.ZERO, Map.of(skill, 3))));
+        var id = analysisOf(viewer, 2);
+        var facility = UUID.randomUUID();
+        jdbc.sql("INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Test Azbel')")
+                .param("id", facility).param("owner", viewer.accountId().value()).update();
+
+        mvc.perform(settings(sub, id, "0", facility.toString())).andExpect(redirectedUrl(address(id)))
+                .andExpect(flash().attribute("done", "saved"));
+
+        var saved = queries.get(viewer, id).analysis();
+        assertThat(saved.branches()).containsExactlyInAnyOrder(1, 3);
+        var chosen = saved.settings();
+        assertThat(chosen.facility().value()).isEqualTo(facility);
+        assertThat(chosen.materialPrice()).isEqualTo(PriceSide.SPLIT);
+        assertThat(chosen.parts()).isEqualTo(PartsMode.BUY);
+        assertThat(chosen.selling()).isEqualTo(SellingBasis.CONTRACT);
+        assertThat(chosen.fees().salesTaxPercent()).isEqualByComparingTo("1.5");
+        assertThat(chosen.fees().brokerFeePercent()).isEqualByComparingTo("0.5");
+        assertThat(chosen.fees().flatFee()).isEqualByComparingTo("2500");
+        assertThat(chosen.haulingPerCubicMeter()).isEqualByComparingTo("300");
+        assertThat(chosen.builder().industry()).isEqualTo(5);
+        assertThat(chosen.builder().advancedIndustry()).isEqualTo(4);
+        assertThat(chosen.builder().implantTimePercent()).isEqualByComparingTo("2");
+        assertThat(chosen.builder().skillLevels()).containsExactly(Map.entry(skill, 3));
+        // branch 3 holds nothing to rank, so the tree does not offer it: it stays ticked, to be removed by hand
+        assertThat(page(sub, id)).contains("id=\"missing-groups\"", "value=\"2500\"", "value=\"1.5\"", "Test Azbel", "Contract");
+    }
+
+    @Test
+    void whatCannotBeSavedSaysWhyAndChangesNothing() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var id = analysisOf(viewer, 2);
+
+        mvc.perform(settings(sub, id, "7", "")).andExpect(redirectedUrl(address(id))).andExpect(flash().attribute("error", "changed"));
+        mvc.perform(settings(sub, id, "0", UUID.randomUUID().toString())).andExpect(flash().attribute("error", "facility"));
+        mvc.perform(settings(sub, id, "0", "not-an-id")).andExpect(flash().attribute("error", "invalid"));
+        mvc.perform(posting(sub, address(id) + "/settings").param("expectedVersion", "0")).andExpect(flash().attribute("error", "invalid"));
+        mvc.perform(posting(sub, address(id) + "/rename").param("name", "")).andExpect(redirectedUrl(address(id)))
+                .andExpect(flash().attribute("error", "name"));
+
+        var analysis = queries.get(viewer, id).analysis();
+        assertThat(analysis.version()).isZero();
+        assertThat(analysis.name()).isEqualTo("Goods");
+        mvc.perform(get(address(id)).with(signedIn(sub)).flashAttr("error", "changed"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void runningShowsTheResultByMarginAndAChangeSaysItIsOutOfDate() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var id = analysisOf(viewer, 2);
+
+        mvc.perform(posting(sub, address(id) + "/run")).andExpect(redirectedUrl(address(id)))
+                .andExpect(flash().attribute("ran", 2));
+
+        var html = page(sub, id);
+        assertThat(html).contains("Showing 2 of 2 listed, from 2 items", "id=\"no-facility\"", "Run again", "prices of 2026-11-29 12:00 UTC")
+                .doesNotContain("id=\"out-of-date\"", "id=\"show-more\"", "NO_FACILITY");
+        assertThat(html.indexOf("id=\"item-1001\"")).isPositive().isLessThan(html.indexOf("id=\"item-1002\""));
+        // 5,000 less 4.875% less 612 is 4,144.25, 82.9% of the price
+        assertThat(html).contains("82.9%", "4,144.25", "612.00", "5,000.00");
+
+        mvc.perform(settings(sub, id, "0", ""));
+        assertThat(page(sub, id)).contains("id=\"out-of-date\"", "Showing 2 of 2 listed, from 2 items");
+        assertThat(page(sub, "/analyses")).contains("Out of date");
+    }
+
+    @Test
+    void anUnpricedItemHasNoMarginAndNamesWhatIsMissing() throws Exception {
+        var sub = newSub();
+        var id = analysisOf(viewerFor(sub), 2);
+        prices(Map.of(TRITANIUM, price("5"), COMPONENT, price("200"), HAULER, price("5000")));
+
+        mvc.perform(posting(sub, address(id) + "/run"));
+
+        assertThat(page(sub, id)).contains("no margin", "No price: Pilot&#39;s Mineral");
+    }
+
+    private MockHttpServletRequestBuilder filters(String sub, AnalysisId id, String days, String isk) {
+        return posting(sub, address(id) + "/filters").param("minDaysTraded", days).param("minIskPerDay", isk);
+    }
+
+    @Test
+    void theResultHasItsFiltersAndAChangeDrawsOnlyTheListAndIsKept() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var id = analysisOf(viewer, 2, 4);
+        prices(Map.of(TRITANIUM, price("5"), PILOTS_MINERAL, price("10"), COMPONENT, price("200"), HAULER, price("5000"),
+                new TypeId(1022), price("1000")));
+        mvc.perform(posting(sub, address(id) + "/run"));
+
+        var html = page(sub, id);
+        assertThat(html).contains("id=\"filter-form\"", "name=\"minDaysTraded\"", "value=\"10\"", "value=\"10000000\"",
+                "no history yet", "Showing 2 of 2 listed, from 3 items", "1 with unobtainable blueprints")
+                .doesNotContain("id=\"item-1022\"");
+
+        var list = mvc.perform(filters(sub, id, "0", "0").param("showUnobtainable", "true")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        // the list alone, without the page around it
+        assertThat(list).contains("id=\"result-list\"", "id=\"item-1022\"", "Blueprint not obtainable: Zeta Drone",
+                "Showing 3 of 3 listed").doesNotContain("??", "<html", "id=\"filter-form\"");
+        var kept = queries.get(viewer, id).analysis().filters();
+        assertThat(kept.minDaysTraded()).isZero();
+        assertThat(kept.showUnobtainable()).isTrue();
+        // a box that is not ticked is not sent
+        assertThat(kept.includeNoMargin()).isFalse();
+        assertThat(page(sub, id)).contains("id=\"item-1022\"");
+    }
+
+    @Test
+    void aFilterThatIsRefusedChangesNothingAndNoOneElsesCanBeChanged() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var id = analysisOf(viewer, 2);
+
+        mvc.perform(filters(sub, id, "16", "0")).andExpect(redirectedUrl(address(id)));
+        mvc.perform(filters(sub, id, "1", "-1")).andExpect(redirectedUrl(address(id)));
+        mvc.perform(filters(sub, id, "1", "1e19")).andExpect(redirectedUrl(address(id)));
+        mvc.perform(posting(sub, address(id) + "/filters")).andExpect(redirectedUrl(address(id)));
+        mvc.perform(filters(newSub(), id, "1", "1")).andExpect(status().isNotFound());
+
+        assertThat(queries.get(viewer, id).analysis().filters().minDaysTraded()).isEqualTo(10);
+    }
+
+    @Test
+    void aLongResultIsShownAPartAtATime() throws Exception {
+        var sub = newSub();
+        var id = analysisOf(viewerFor(sub), 2);
+        mvc.perform(posting(sub, address(id) + "/run"));
+
+        var first = page(sub, address(id) + "?show=1");
+
+        assertThat(first).contains("Showing 1 of 2 listed, from 2 items", "id=\"show-more\"", "show=201", "id=\"item-1001\"")
+                .doesNotContain("id=\"item-1002\"");
+        assertThat(page(sub, address(id) + "?show=-5")).contains("Showing 0 of 2 listed, from 2 items");
+    }
+
+    @Test
+    void aRunWithoutMarketDataSaysSo() throws Exception {
+        var sub = newSub();
+        var id = analysisOf(viewerFor(sub), 2);
+        prices(Map.of());
+
+        mvc.perform(posting(sub, address(id) + "/run")).andExpect(redirectedUrl(address(id)))
+                .andExpect(flash().attribute("error", "notReady"));
+    }
+
+    @Test
+    void choosingASellingBasisGivesItsStartingFees() throws Exception {
+        var sub = newSub();
+
+        var market = page(sub, "/analyses/starting-fees?selling=SELL_ORDER");
+        var contract = page(sub, "/analyses/starting-fees?selling=CONTRACT");
+
+        assertThat(market).contains("id=\"fee-fields\"", "name=\"salesTaxPercent\" value=\"3.375\"",
+                "name=\"brokerFeePercent\" value=\"1.5\"").containsPattern("name=\"flatFee\"[^>]*value=\"0\"");
+        assertThat(contract).contains("name=\"salesTaxPercent\" value=\"0\"").containsPattern("name=\"flatFee\"[^>]*value=\"10000\"");
+    }
+
+    @Test
+    void renamingAndDeletingWork() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var id = analysisOf(viewer, 2);
+
+        mvc.perform(posting(sub, address(id) + "/rename").param("name", "Ships")).andExpect(redirectedUrl(address(id)));
+        assertThat(page(sub, id)).contains("Ships");
+        mvc.perform(posting(sub, address(id) + "/delete")).andExpect(redirectedUrl("/analyses"));
+
+        assertThat(queries.list(viewer)).isEmpty();
+    }
+
+    @Test
+    void anotherAccountsAnalysisIsNotFoundByAnyAddress() throws Exception {
+        var owner = viewerFor(newSub());
+        var id = analysisOf(owner, 2);
+        var other = newSub();
+
+        mvc.perform(get(address(id)).with(signedIn(other))).andExpect(status().isNotFound());
+        mvc.perform(settings(other, id, "0", "")).andExpect(status().isNotFound());
+        mvc.perform(posting(other, address(id) + "/rename").param("name", "Theirs")).andExpect(status().isNotFound());
+        mvc.perform(posting(other, address(id) + "/run")).andExpect(status().isNotFound());
+        mvc.perform(posting(other, address(id) + "/delete")).andExpect(status().isNotFound());
+
+        assertThat(queries.get(owner, id).analysis().name()).isEqualTo("Goods");
+        assertThat(queries.get(owner, id).lastRun()).isNull();
+    }
+
+    @Test
+    void aVisitorIsAskedToSignIn() throws Exception {
+        mvc.perform(get("/analyses")).andExpect(status().is3xxRedirection());
+    }
+}

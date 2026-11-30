@@ -101,6 +101,29 @@ class ContractPricesIT extends IntegrationTest {
     }
 
     @Test
+    void pricesManyBlueprintsAtOnceAsEachWouldBePricedAlone() {
+        var first = new TypeId(BLUEPRINT + 10);
+        var second = new TypeId(BLUEPRINT + 11);
+        var unoffered = new TypeId(BLUEPRINT + 12);
+        // one contract holds both: 1,000 over 10 runs. Another holds the first alone, dearer
+        esi.contract(contract(9_550_001, "item_exchange", "1000"),
+                List.of(copy(1, first.value(), 0, 0, 5), copy(2, second.value(), 0, 0, 5)));
+        esi.contract(contract(9_550_002, "item_exchange", "3000"), List.of(copy(1, first.value(), 0, 0, 10)));
+        market.refreshContracts(10);
+
+        var quotes = market.bpcPrices(List.of(first, second, unoffered), 0, 0);
+
+        assertThat(quotes).containsOnlyKeys(first, second);
+        assertThat(quotes.get(second).perRun()).isEqualByComparingTo("100.00");
+        assertThat(quotes.get(second).offers()).isEqualTo(1);
+        assertThat(quotes.get(first).offers()).isEqualTo(2);
+        for (var blueprint : List.of(first, second)) {
+            assertThat(quotes.get(blueprint)).isEqualTo(market.bpcPrice(blueprint, 0, 0).orElseThrow());
+        }
+        assertThat(market.bpcPrices(List.of(), 0, 0)).isEmpty();
+    }
+
+    @Test
     void recognisesAbyssalTypesFromTheSdeMappingsNotFromNames() {
         assertThat(sde.isAbyssal(new TypeId(3001))).isTrue();
         assertThat(sde.isAbyssal(new TypeId(34))).isFalse();

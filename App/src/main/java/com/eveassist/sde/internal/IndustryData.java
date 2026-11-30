@@ -1,9 +1,18 @@
 package com.eveassist.sde.internal;
 
+import java.util.HashSet;
+import java.util.Collection;
+import java.util.ArrayDeque;
+import com.eveassist.sde.Blueprint;
+import com.eveassist.sde.MarketProduct;
+import com.eveassist.sde.ProductKind;
+import com.eveassist.sde.MarketGroup;
 import com.eveassist.sde.ItemType;
 import com.eveassist.sde.Recipe;
 import com.eveassist.sde.RecipeMaterial;
+import com.eveassist.sde.TimeSkill;
 import com.eveassist.sde.TypeId;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -21,12 +30,23 @@ import org.springframework.stereotype.Component;
 public class IndustryData {
 
     private static final int MANUFACTURING = 1;
+    /** The dogma attribute `manufactureTimePerLevel` of a skill. */
+    private static final int MANUFACTURE_TIME_PER_LEVEL = 1982;
 
     private final String version;
     private final Map<TypeId, ItemType> types;
     private final Map<TypeId, Recipe> recipes;
+    private final Map<TypeId, Recipe> blueprintRecipes;
     private final Set<TypeId> blueprints;
+    private final Set<TypeId> marketProducts;
+    private final List<MarketGroup> marketGroups;
+    private final Map<TypeId, ProductKind> kinds;
+    private final Map<TypeId, Blueprint> blueprintsByProduct;
+    /** The market products that can be costed, by the branch they are listed in. */
+    private final Map<Integer, List<MarketProduct>> productsByMarketGroup;
     private final Set<TypeId> abyssalTypes;
+    private final Map<TypeId, BigDecimal> volumes;
+    private final Map<TypeId, List<TimeSkill>> timeSkills;
 
     IndustryData(JdbcClient jdbc) {
         version = jdbc.sql("SELECT name FROM sde.sde_version ORDER BY imported_at DESC LIMIT 1")
@@ -43,6 +63,9 @@ public class IndustryData {
                 .list().stream()
                 .collect(Collectors.toUnmodifiableMap(ItemType::id, type -> type));
         recipes = Map.copyOf(loadRecipes(jdbc));
+        blueprintRecipes = Map.copyOf(loadBlueprintRecipes(jdbc, recipes));
+        volumes = Map.copyOf(loadVolumes(jdbc));
+        timeSkills = Map.copyOf(loadTimeSkills(jdbc));
         // What a mutaplasmid turns an item into. Names are no guide: "50MN Abyssal Microwarpdrive" is one, "Abyssal Trace" is not.
         abyssalTypes = Set.copyOf(jdbc.sql("""
                 SELECT DISTINCT "resultingTypeID" FROM sde."dynamicItemAttributeMappings"
@@ -51,6 +74,101 @@ public class IndustryData {
                 SELECT DISTINCT p."typeID" FROM sde."industryActivityProducts" p
                 JOIN sde."invTypes" t ON t."typeID" = p."typeID" AND t.published
                 """).query((rs, row) -> new TypeId(rs.getInt("typeID"))).list());
+        marketProducts = Set.copyOf(jdbc.sql("""
+                SELECT DISTINCT p."productTypeID" FROM sde."industryActivityProducts" p
+                JOIN sde."invTypes" blueprint ON blueprint."typeID" = p."typeID" AND blueprint.published
+                JOIN sde."invTypes" product ON product."typeID" = p."productTypeID" AND product.published
+                WHERE p."activityID" = :activity AND product."marketGroupID" IS NOT NULL
+                """).param("activity", MANUFACTURING)
+                .query((rs, row) -> new TypeId(rs.getInt("productTypeID"))).list());
+        marketGroups = List.copyOf(jdbc.sql("""
+                SELECT "marketGroupID", "parentGroupID", "marketGroupName" FROM sde."invMarketGroups"
+                ORDER BY "marketGroupName", "marketGroupID"
+                """)
+                .query((rs, row) -> new MarketGroup(rs.getInt("marketGroupID"),
+                        rs.getObject("parentGroupID", Integer.class), rs.getString("marketGroupName")))
+                .list());
+        var byProduct = new HashMap<TypeId, Blueprint>();
+        jdbc.sql("""
+                SELECT p."productTypeID", p."typeID",
+                    EXISTS (SELECT 1 FROM sde."crpNPCCorporationTrades" npc WHERE npc."typeID" = p."typeID") AS sold
+                FROM sde."industryActivityProducts" p
+                JOIN sde."invTypes" b ON b."typeID" = p."typeID" AND b.published
+                WHERE p."activityID" = :activity
+                """).param("activity", MANUFACTURING)
+                .query(rs -> {
+                    byProduct.put(new TypeId(rs.getInt("productTypeID")),
+                            new Blueprint(new TypeId(rs.getInt("typeID")), rs.getBoolean("sold")));
+                });
+        blueprintsByProduct = Map.copyOf(byProduct);
+        var allKinds = new HashMap<TypeId, ProductKind>();
+        jdbc.sql("""
+                SELECT t."typeID", g."groupID", g."categoryID", m."metaGroupID"
+                FROM sde."invTypes" t JOIN sde."invGroups" g ON g."groupID" = t."groupID"
+                LEFT JOIN sde."invMetaTypes" m ON m."typeID" = t."typeID"
+                """)
+                .query(rs -> {
+                    var type = new TypeId(rs.getInt("typeID"));
+                    if (recipes.containsKey(type)) {
+                        allKinds.put(type, new ProductKind(
+                                ProductKinds.techLevel(rs.getObject("metaGroupID", Integer.class)),
+                                ProductKinds.productClass(rs.getInt("groupID"), rs.getInt("categoryID"))));
+                    }
+                });
+        kinds = Map.copyOf(allKinds);
+        productsByMarketGroup = jdbc.sql("""
+                SELECT t."typeID", t."marketGroupID", g."groupID", g."categoryID", m."metaGroupID"
+                FROM sde."invTypes" t JOIN sde."invGroups" g ON g."groupID" = t."groupID"
+                LEFT JOIN sde."invMetaTypes" m ON m."typeID" = t."typeID"
+                WHERE t."marketGroupID" IS NOT NULL
+                ORDER BY t."typeID"
+                """)
+                .query((rs, row) -> new MarketProduct(new TypeId(rs.getInt("typeID")), rs.getInt("marketGroupID"),
+                        ProductKinds.techLevel(rs.getObject("metaGroupID", Integer.class)),
+                        ProductKinds.productClass(rs.getInt("groupID"), rs.getInt("categoryID"))))
+                .list().stream()
+                .filter(product -> marketProducts.contains(product.type()) && canBeCosted(recipes.get(product.type())))
+                .collect(Collectors.groupingBy(MarketProduct::marketGroup));
+    }
+
+    private static boolean canBeCosted(Recipe recipe) {
+        return recipe != null
+                && recipe.materials().stream().noneMatch(material -> material.material().equals(recipe.product()));
+    }
+
+    public Map<TypeId, Blueprint> blueprints() {
+        return blueprintsByProduct;
+    }
+
+    public Optional<Blueprint> blueprintOf(TypeId product) {
+        return Optional.ofNullable(blueprintsByProduct.get(product));
+    }
+
+    public Optional<ProductKind> productKind(TypeId product) {
+        return Optional.ofNullable(kinds.get(product));
+    }
+
+    public List<MarketGroup> marketGroups() {
+        return marketGroups;
+    }
+
+    public List<MarketProduct> marketProductsUnder(Collection<Integer> branches) {
+        var children = marketGroups.stream().filter(group -> group.parent() != null)
+                .collect(Collectors.groupingBy(MarketGroup::parent));
+        var seen = new HashSet<Integer>();
+        var open = new ArrayDeque<Integer>(branches);
+        while (!open.isEmpty()) {
+            var next = open.pop();
+            if (seen.add(next)) {
+                children.getOrDefault(next, List.of()).forEach(child -> open.push(child.id()));
+            }
+        }
+        return seen.stream().flatMap(group -> productsByMarketGroup.getOrDefault(group, List.of()).stream())
+                .sorted(Comparator.comparingInt(product -> product.type().value())).toList();
+    }
+
+    public Set<TypeId> marketProducts() {
+        return marketProducts;
     }
 
     private static Map<TypeId, Recipe> loadRecipes(JdbcClient jdbc) {
@@ -84,6 +202,65 @@ public class IndustryData {
         return result;
     }
 
+    /**
+     * The volume of one unit of what manufacturing makes and uses, in cubic meters. Where an item has a packaged volume that is the one
+     * (a Vexor is 115,000 m3 assembled and 10,000 packaged, and a ship is hauled packaged). Only types that appear in a recipe are kept.
+     */
+    private static Map<TypeId, BigDecimal> loadVolumes(JdbcClient jdbc) {
+        var volumes = new HashMap<TypeId, BigDecimal>();
+        jdbc.sql("""
+                SELECT t."typeID", coalesce(t."packagedVolume", t.volume) AS unit_volume FROM sde."invTypes" t
+                WHERE coalesce(t."packagedVolume", t.volume) IS NOT NULL AND t."typeID" IN (
+                    SELECT "productTypeID" FROM sde."industryActivityProducts" WHERE "activityID" = :activity
+                    UNION SELECT "materialTypeID" FROM sde."industryActivityMaterials" WHERE "activityID" = :activity)
+                """)
+                .param("activity", MANUFACTURING)
+                .query((rs, row) -> volumes.put(new TypeId(rs.getInt("typeID")), rs.getBigDecimal("unit_volume")))
+                .list();
+        return volumes;
+    }
+
+    /**
+     * For each product, the skills its blueprint requires for manufacturing that save time (attribute 1982). The skill's level
+     * that the blueprint requires is not used: the builder's own level counts. The attribute is negative for a saving, and is stored
+     * here as a positive percent.
+     */
+    private static Map<TypeId, List<TimeSkill>> loadTimeSkills(JdbcClient jdbc) {
+        var skills = new HashMap<TypeId, List<TimeSkill>>();
+        jdbc.sql("""
+                SELECT p."productTypeID", s."skillID", abs(coalesce(d."valueFloat", d."valueInt")) AS percent_per_level
+                FROM sde."industryActivityProducts" p
+                JOIN sde."invTypes" blueprint ON blueprint."typeID" = p."typeID" AND blueprint.published
+                JOIN sde."industryActivitySkills" s ON s."typeID" = p."typeID" AND s."activityID" = p."activityID"
+                JOIN sde."dgmTypeAttributes" d ON d."typeID" = s."skillID" AND d."attributeID" = :attribute
+                WHERE p."activityID" = :activity
+                ORDER BY p."productTypeID", s."skillID"
+                """)
+                .param("activity", MANUFACTURING)
+                .param("attribute", MANUFACTURE_TIME_PER_LEVEL)
+                .query((rs, row) -> skills.computeIfAbsent(new TypeId(rs.getInt("productTypeID")), key -> new ArrayList<>())
+                        .add(new TimeSkill(new TypeId(rs.getInt("skillID")), rs.getBigDecimal("percent_per_level"))))
+                .list();
+        skills.replaceAll((product, list) -> List.copyOf(list));
+        return skills;
+    }
+
+    private static Map<TypeId, Recipe> loadBlueprintRecipes(JdbcClient jdbc, Map<TypeId, Recipe> recipes) {
+        return jdbc.sql("""
+                SELECT p."typeID" AS blueprint_type, p."productTypeID" AS product_type
+                FROM sde."industryActivityProducts" p
+                JOIN sde."invTypes" blueprint ON blueprint."typeID" = p."typeID" AND blueprint.published
+                WHERE p."activityID" = :activity
+                ORDER BY p."typeID", p."productTypeID"
+                """)
+                .param("activity", MANUFACTURING)
+                .query((rs, row) -> Map.entry(new TypeId(rs.getInt("blueprint_type")),
+                        new TypeId(rs.getInt("product_type"))))
+                .list().stream()
+                .filter(entry -> recipes.containsKey(entry.getValue()))
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> recipes.get(entry.getValue()), (first, ignored) -> first));
+    }
+
     public String version() {
         return version;
     }
@@ -94,6 +271,11 @@ public class IndustryData {
 
     public Optional<Recipe> recipeFor(TypeId product) {
         return Optional.ofNullable(recipes.get(product));
+    }
+
+    /** The manufacturing recipe produced by a blueprint type, when its output is in the SDE. */
+    public Optional<Recipe> recipeOfBlueprint(TypeId blueprint) {
+        return Optional.ofNullable(blueprintRecipes.get(blueprint));
     }
 
     /** Names that start with the text come first. */
@@ -135,6 +317,21 @@ public class IndustryData {
 
     public boolean isBlueprint(TypeId id) {
         return blueprints.contains(id);
+    }
+
+    /** The volume of one unit, the packaged volume where there is one. Empty for a type no recipe makes or uses. */
+    public Optional<BigDecimal> unitVolume(TypeId id) {
+        return Optional.ofNullable(volumes.get(id));
+    }
+
+    /** The skills the product's blueprint requires that shorten its manufacturing time, with the percent each level saves. */
+    public List<TimeSkill> timeSkillsOf(TypeId product) {
+        return timeSkills.getOrDefault(product, List.of());
+    }
+
+    /** Every skill that shortens the time of some product's blueprint, each once. */
+    public List<TimeSkill> allTimeSkills() {
+        return timeSkills.values().stream().flatMap(List::stream).distinct().toList();
     }
 
     public Set<TypeId> materialTypes() {

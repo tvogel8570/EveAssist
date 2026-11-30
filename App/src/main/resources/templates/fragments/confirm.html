@@ -1,0 +1,23 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/*
+    The two answers of every question asked before something is removed: a green Cancel, which has the focus when the question opens (app.js) so
+    that Enter removes nothing, and the button that does it. It goes inside the <details> that asks. yes is the button's text, yesId its id (or
+    null), yesClass its colour (btn-error for what removes), form the id of the form it sends when that is not the one around it (or null).
+*/-->
+<div th:fragment="buttons(yes, yesId, yesClass, form)" class="flex flex-wrap justify-end gap-2">
+    <button type="button" class="btn btn-success btn-sm" data-cancel th:text="#{confirm.cancel}">Cancel</button>
+    <button type="submit" th:class="'btn btn-sm ' + ${yesClass}" th:id="${yesId}" th:attr="form=${form}" th:text="${yes}">Yes</button>
+</div>
+<!--/*
+    The same question with two ways of removing. Both buttons send the form around them with name set to their own value, and Cancel comes first, as above.
+    yesClass is the colour of both (btn-error for what removes); the second is outlined.
+*/-->
+<div th:fragment="choice(name, yesClass, firstValue, firstText, firstId, secondValue, secondText, secondId)" class="flex flex-col gap-2">
+    <button type="button" class="btn btn-success btn-sm" data-cancel th:text="#{confirm.cancel}">Cancel</button>
+    <button type="submit" th:class="'btn btn-sm ' + ${yesClass}" th:name="${name}" th:value="${firstValue}" th:id="${firstId}" th:text="${firstText}">One way</button>
+    <button type="submit" th:class="'btn btn-outline btn-sm ' + ${yesClass}" th:name="${name}" th:value="${secondValue}" th:id="${secondId}" th:text="${secondText}">The other</button>
+</div>
+</body>
+</html>

@@ -1,0 +1,181 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head><title th:text="${overview.analysis.name}">Analysis</title></head>
+<body>
+<main class="max-w-6xl mx-auto p-4" th:with="analysis=${overview.analysis}, run=${overview.lastRun}">
+    <nav class="mb-2 text-sm" th:aria-label="#{analysis.breadcrumb}">
+        <a id="to-analyses" class="link" th:href="@{/analyses}" th:text="'← ' + #{analysis.title}">← Market analysis</a>
+        <span class="opacity-60">›</span> <span class="opacity-70" aria-current="page" th:text="${analysis.name}">Name</span>
+    </nav>
+
+    <div class="flex flex-wrap items-start gap-3 mb-3">
+        <div class="area-title grow"><span class="area-kind" th:text="#{kind.analysis}">Analysis</span><br>
+            <h1 class="text-xl font-semibold" th:text="${analysis.name}">Name</h1>
+            <p id="result-age" class="text-sm opacity-70" th:if="${run != null}"
+               th:text="#{analysis.resultOf(${@utcTime.format(run.ranAt)}, ${@utcTime.format(run.pricesAsOf)})}">Result of</p>
+            <p id="never-run" class="text-sm opacity-70" th:if="${run == null}" th:text="#{analysis.notRun}">Not run</p>
+        </div>
+        <form id="run-form" method="post" data-busy th:attr="data-reloads-page=#{analysis.runAsks}" th:action="@{/analyses/{id}/run(id=${analysis.id.value})}">
+            <button id="run-analysis" class="btn btn-sm btn-primary" type="submit" th:text="${run == null} ? #{analysis.run} : #{analysis.runAgain}">Run</button>
+        </form>
+        <details id="rename-analysis" class="dropdown dropdown-end" data-autoclose>
+            <summary class="btn btn-sm btn-outline" th:text="#{analysis.rename}">Rename</summary>
+            <form class="dropdown-content card bg-base-300 shadow z-30 w-72 p-3 gap-2" method="post" data-busy th:action="@{/analyses/{id}/rename(id=${analysis.id.value})}">
+                <input id="analysis-name" name="name" class="input input-sm w-full" maxlength="100" required autocomplete="off"
+                       th:value="${analysis.name}" th:aria-label="#{analysis.name}">
+                <button id="rename-confirm" class="btn btn-primary btn-sm" type="submit" th:text="#{analysis.rename}">Rename</button>
+            </form>
+        </details>
+        <details id="delete-analysis" class="dropdown dropdown-end" data-autoclose>
+            <summary class="btn btn-sm btn-outline" th:text="#{analysis.delete}">Delete</summary>
+            <form class="dropdown-content card bg-base-300 shadow z-30 w-80 p-3 gap-2" method="post" th:action="@{/analyses/{id}/delete(id=${analysis.id.value})}">
+                <p class="text-sm" th:text="#{analysis.deleteAsks}">The analysis and its result are removed.</p>
+                <div th:replace="~{fragments/confirm :: buttons(#{analysis.deleteYes}, 'delete-confirm', 'btn-error', null)}"></div>
+            </form>
+        </details>
+    </div>
+
+    <div id="analysis-done" class="alert alert-success mb-3" th:if="${done != null}" th:text="#{'analysis.done.' + ${done}}">Saved</div>
+    <div id="analysis-ran" class="alert alert-success mb-3" th:if="${ran != null}" th:text="#{analysis.ran(${ran})}">Ran</div>
+    <div id="analysis-error" class="alert alert-error mb-3" th:if="${error != null}" th:text="#{'analysis.error.' + ${error}}">Refused</div>
+    <div id="out-of-date" class="alert alert-warning mb-3" th:if="${overview.resultOutOfDate()}" th:text="#{analysis.outOfDate}">Run again</div>
+
+    <form id="settings-form" class="group flex flex-col gap-3" data-track-unsaved method="post" th:action="@{/analyses/{id}/settings(id=${analysis.id.value})}">
+        <input type="hidden" name="expectedVersion" th:value="${analysis.version}">
+
+        <details id="groups-section" data-section="analysis-groups" class="group/section rounded-box bg-base-200" th:open="${#sets.isEmpty(chosen)}"
+                 th:attr="data-keep-open=${#sets.isEmpty(chosen)} ? '' : null">
+            <summary class="flex cursor-pointer select-none flex-wrap items-center gap-2 rounded-box px-4 py-3">
+                <span th:replace="~{fragments/chevron :: chevron}"></span>
+                <h2 class="font-semibold" th:text="#{analysis.groups}">Groups</h2>
+                <span id="chosen-groups" class="grow text-sm opacity-70" th:text="${#lists.isEmpty(chosenNames)} ? #{analysis.noGroups} : ${#strings.listJoin(chosenNames, ', ')}">None chosen</span>
+                <span class="badge badge-warning badge-sm hidden group-data-[dirty]/section:inline" th:text="#{project.unsavedShort}">Unsaved</span>
+            </summary>
+            <div class="px-4 pb-4">
+                <p class="text-xs opacity-70 mb-2" th:text="#{analysis.groupsHelp}">A ticked branch includes everything below it.</p>
+                <div id="missing-groups" class="alert alert-warning mb-2 flex-col items-start" th:unless="${#lists.isEmpty(missing)}">
+                    <span th:text="#{analysis.missingGroups}">No longer in the market tree: untick to remove.</span>
+                    <label class="flex items-center gap-2" th:each="id : ${missing}">
+                        <input type="checkbox" class="checkbox checkbox-xs" name="branch" th:value="${id}" checked><span th:text="'#' + ${id}">#1</span></label>
+                </div>
+                <ul id="market-tree">
+                    <th:block th:each="node : ${tree}"><li th:replace="~{analyses/fragments :: branch(${node}, ${chosen}, ${opened})}"></li></th:block>
+                </ul>
+            </div>
+        </details>
+
+        <details id="costing-section" data-section="analysis-costing" class="group/section rounded-box bg-base-200">
+            <summary class="flex cursor-pointer select-none flex-wrap items-center gap-2 rounded-box px-4 py-3">
+                <span th:replace="~{fragments/chevron :: chevron}"></span>
+                <h2 class="font-semibold" th:text="#{analysis.costing}">Costing and selling</h2>
+                <span class="grow text-sm opacity-70" th:text="#{'analysis.parts.' + ${settings.parts}} + ' · ' + #{'analysis.selling.' + ${settings.selling}}">Summary</span>
+                <span class="badge badge-warning badge-sm hidden group-data-[dirty]/section:inline" th:text="#{project.unsavedShort}">Unsaved</span>
+            </summary>
+            <div class="grid gap-3 px-4 pb-4 sm:grid-cols-2 lg:grid-cols-3">
+                <label class="form-control"><span class="text-xs opacity-70" th:text="#{analysis.facility}">Facility</span>
+                    <select class="select select-sm w-full" name="facility">
+                        <option value="" th:text="#{project.noFacility}">None</option>
+                        <option th:each="facility : ${facilities}" th:value="${facility.id.value}" th:text="${facility.name}"
+                                th:selected="${settings.facility != null and settings.facility.value == facility.id.value}">Facility</option>
+                    </select></label>
+                <label class="form-control"><span class="text-xs opacity-70" th:text="#{analysis.materialPrice}">Materials priced at</span>
+                    <select class="select select-sm w-full" name="materialPrice">
+                        <option value="SELL" th:selected="${settings.materialPrice.name() == 'SELL'}" th:text="#{project.basis.sell}">Jita sell</option>
+                        <option value="BUY" th:selected="${settings.materialPrice.name() == 'BUY'}" th:text="#{project.basis.buy}">Jita buy</option>
+                        <option value="SPLIT" th:selected="${settings.materialPrice.name() == 'SPLIT'}" th:text="#{project.basis.split}">Jita split</option>
+                    </select></label>
+                <label class="form-control"><span class="text-xs opacity-70" th:text="#{analysis.parts}">Parts</span>
+                    <select class="select select-sm w-full" name="parts">
+                        <option th:each="mode : ${ {'CHEAPEST', 'BUY', 'BUILD'} }" th:value="${mode}" th:text="#{'analysis.parts.' + ${mode}}"
+                                th:selected="${settings.parts.name() == mode}">Parts</option>
+                    </select></label>
+                <label class="form-control"><span class="text-xs opacity-70" th:text="#{analysis.selling}">Selling</span>
+                    <select id="selling" class="select select-sm w-full" name="selling" th:attr="hx-get=@{/analyses/starting-fees}" hx-target="#fee-fields" hx-swap="outerHTML">
+                        <option th:each="basis : ${ {'SELL_ORDER', 'BUY_ORDER', 'CONTRACT', 'NONE'} }" th:value="${basis}" th:text="#{'analysis.selling.' + ${basis}}"
+                                th:selected="${settings.selling.name() == basis}">Selling</option>
+                    </select></label>
+                <div th:replace="~{analyses/fragments :: fees(${settings.fees})}"></div>
+                <label class="form-control"><span class="text-xs opacity-70" th:text="#{project.hauling}">Hauling, ISK per m³</span>
+                    <input class="input input-sm w-full" type="number" step="any" min="0" required name="haulingPerCubicMeter" th:value="${settings.haulingPerCubicMeter.stripTrailingZeros().toPlainString()}"></label>
+                <label class="form-control"><span class="text-xs opacity-70" th:text="#{project.industry}">Industry</span>
+                    <input class="input input-sm w-full" type="number" min="0" max="5" required name="industry" th:value="${settings.builder.industry}"></label>
+                <label class="form-control"><span class="text-xs opacity-70" th:text="#{project.advancedIndustry}">Advanced Industry</span>
+                    <input class="input input-sm w-full" type="number" min="0" max="5" required name="advancedIndustry" th:value="${settings.builder.advancedIndustry}"></label>
+                <label class="form-control"><span class="text-xs opacity-70" th:text="#{project.implant}">Implant, % time saved</span>
+                    <input class="input input-sm w-full" type="number" step="any" min="0" max="100" required name="implantTimePercent" th:value="${settings.builder.implantTimePercent.stripTrailingZeros().toPlainString()}"></label>
+                <p id="analysis-skills" class="col-span-full text-xs opacity-70" th:text="#{analysis.skills(${settings.builder.skillLevels.size()})}">Blueprint skills</p>
+                <p class="col-span-full text-xs opacity-70" th:text="#{analysis.efficiency}">ME and TE by kind of item.</p>
+            </div>
+        </details>
+
+        <div class="flex flex-wrap items-center gap-3">
+            <button id="save-settings" class="btn btn-sm btn-outline group-data-[dirty]:btn-warning" type="submit" th:text="#{analysis.save}">Save settings</button>
+            <span class="hidden group-data-[dirty]:inline text-xs text-warning" data-unsaved-note th:text="#{defaults.unsaved}">Unsaved changes</span>
+        </div>
+    </form>
+
+    <section id="result" class="mt-4" th:if="${run != null}">
+        <p id="no-facility" class="alert alert-warning mb-2" th:if="${!run.withFacility}" th:text="#{analysis.ranWithoutFacility}">No install cost.</p>
+        <!--/* the filters stand outside what a change draws again, so the box being typed in is never replaced */-->
+        <form id="filter-form" class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-box bg-base-200 px-4 py-3 mb-2 text-sm"
+              th:with="f=${analysis.filters}" th:attr="hx-post=@{/analyses/{id}/filters(id=${analysis.id.value})}"
+              hx-trigger="change, input changed delay:2s from:#filter-days, input changed delay:2s from:#filter-isk, submit" hx-target="#result-list" hx-swap="outerHTML" hx-sync="this:replace">
+            <span class="opacity-70" th:text="#{analysis.filter.show}">Show items with</span>
+            <label class="flex items-center gap-2"><span th:text="#{analysis.filter.days}">days traded, of 15, at least</span>
+                <input id="filter-days" class="input input-sm w-20" type="number" name="minDaysTraded" min="0" max="15" step="1" required th:value="${f.minDaysTraded}"></label>
+            <label class="flex items-center gap-2"><span th:text="#{analysis.filter.isk}">ISK a day at least</span>
+                <input id="filter-isk" class="input input-sm w-36" type="number" name="minIskPerDay" min="0" step="any" required th:value="${f.minIskPerDay.stripTrailingZeros().toPlainString()}"></label>
+            <label class="flex items-center gap-2 cursor-pointer"><input class="checkbox checkbox-sm checkbox-primary" type="checkbox" name="showUnobtainable" value="true" th:checked="${f.showUnobtainable}">
+                <span th:text="#{analysis.filter.unobtainable}">Unobtainable blueprints</span></label>
+            <label class="flex items-center gap-2 cursor-pointer"><input class="checkbox checkbox-sm checkbox-primary" type="checkbox" name="includeNoMargin" value="true" th:checked="${f.includeNoMargin}">
+                <span th:text="#{analysis.filter.noMargin}">Items without a margin</span></label>
+        </form>
+        <div id="result-list" th:fragment="resultList" th:with="analysis=${overview.analysis}">
+            <p class="text-sm mb-1">
+                <span id="result-count" th:text="#{analysis.shown(${#lists.size(rows)}, ${#lists.size(list.rows)}, ${list.total})}">0 of 0</span>
+                <span id="result-hidden" class="opacity-70" th:text="#{analysis.hidden(${list.belowVolume}, ${list.unobtainable}, ${list.noMarginHidden}, ${list.withoutMargin})}">hidden</span>
+            </p>
+            <div class="overflow-x-auto" th:if="${!#lists.isEmpty(list.rows)}">
+                <table id="result-table" class="table table-sm">
+                    <thead><tr>
+                        <th th:text="#{analysis.item}">Item</th>
+                        <th class="num" th:text="#{analysis.margin}">Margin</th>
+                        <th class="num" th:text="#{analysis.profit}">Profit / unit</th>
+                        <th class="num" th:text="#{analysis.cost}">Cost / unit</th>
+                        <th class="num" th:text="#{analysis.price}">Price / unit</th>
+                        <th class="num" th:text="#{analysis.unitsPerDay}" th:title="#{analysis.windowHint}">Units / day</th>
+                        <th class="num" th:text="#{analysis.iskPerDay}" th:title="#{analysis.windowHint}">ISK / day</th>
+                        <th class="num" th:text="#{analysis.days}" th:title="#{analysis.windowHint}">Days</th>
+                        <th class="num" th:text="#{analysis.time}" th:title="#{analysis.timeHint}">Build time</th>
+                        <th th:text="#{analysis.warnings}">Warnings</th>
+                    </tr></thead>
+                    <tbody>
+                    <tr th:each="entry : ${rows}" th:id="'item-' + ${entry.row.typeId}" th:with="row=${entry.row}">
+                        <td><span th:text="${row.name}">Item</span> <span class="text-xs opacity-60" th:text="#{analysis.runs(${row.runs})}">10 runs</span></td>
+                        <td class="num">
+                            <b th:if="${row.marginPercent != null}" th:classappend="${row.marginPercent.signum() < 0} ? 'text-error' : 'text-success'"
+                               th:text="${#numbers.formatDecimal(row.marginPercent, 1, 'COMMA', 1, 'POINT')} + '%'">1%</b>
+                            <span class="opacity-60" th:if="${row.marginPercent == null}" th:text="#{analysis.noMargin}">no margin</span>
+                        </td>
+                        <td class="num" th:text="${row.profitPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.profitPerUnit, 1, 'COMMA', 2, 'POINT')}">1</td>
+                        <td class="num" th:text="${row.costPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.costPerUnit, 1, 'COMMA', 2, 'POINT')}">1</td>
+                        <td class="num" th:text="${row.salePrice == null} ? '—' : ${#numbers.formatDecimal(row.salePrice, 1, 'COMMA', 2, 'POINT')}">1</td>
+                        <th:block th:if="${row.traded != null}">
+                            <td class="num" th:text="${#numbers.formatDecimal(row.traded.unitsPerDay, 1, 'COMMA', 1, 'POINT')}">1</td>
+                            <td class="num" th:text="${#numbers.formatDecimal(row.traded.iskPerDay, 1, 'COMMA', 0, 'POINT')}">1</td>
+                            <td class="num" th:text="${row.traded.days}">15</td>
+                        </th:block>
+                        <td class="text-center opacity-60" colspan="3" th:if="${row.traded == null}" th:text="#{analysis.noHistory}">no history</td>
+                        <td class="num whitespace-nowrap" th:text="${@durations.format(row.seconds)}">1h</td>
+                        <td><span class="badge badge-warning badge-outline badge-sm mr-1 h-auto whitespace-nowrap" th:each="notice : ${entry.notices}"
+                                  th:title="${notice.names}" th:text="#{'analysis.warning.' + ${notice.kind}(${notice.names})}">Warning</span></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <a id="show-more" class="btn btn-sm btn-outline mt-2" th:if="${more != null}" th:href="@{/analyses/{id}(id=${analysis.id.value}, show=${more})}" th:text="#{analysis.showMore}">Show more</a>
+        </div>
+    </section>
+</main>
+</body>
+</html>

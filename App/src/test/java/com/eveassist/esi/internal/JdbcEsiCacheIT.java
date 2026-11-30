@@ -25,4 +25,17 @@ class JdbcEsiCacheIT extends IntegrationTest {
         cache.save(key, second, Instant.parse("2026-11-08T21:05:01Z"));
         assertThat(cache.find(key)).contains(second);
     }
+
+    @Test
+    void forgetsOnlyTheEntryWithExactlyThatKey() {
+        var key = "test/" + newSub() + "?type_id=34";
+        var entry = new EsiCache.Entry("\"one\"", null, Instant.parse("2026-11-08T21:05:00Z"));
+        cache.save(key, entry, Instant.parse("2026-11-08T21:00:01Z"));
+        cache.save(key + "0", entry, Instant.parse("2026-11-08T21:00:01Z"));
+
+        cache.forget(key);
+
+        assertThat(cache.find(key)).isEmpty();
+        assertThat(cache.find(key + "0")).contains(entry);
+    }
 }

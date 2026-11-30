@@ -20,6 +20,8 @@ questions, and nothing depends on them.
 - [Identity and ESI tokens](identity-and-tokens.md): sign-in, character linking, token storage and refresh
 - [ESI access](esi.md): the ESI client, background fetches, freshness, prices and alerts
 - [Data and ownership](data.md): database layout, ownership and sharing, SDE import and versioning
+- [Projects: persistence and use cases](projects.md): the project's tables, use cases, quotes as snapshots and the steps to a UI-ready backend (proposed)
+- [Market analysis](market-analysis.md): market data loaders, the analysis run, its tables, page and build order (partly agreed, not built)
 - [External REST API](api.md): the API for outside clients and automation, designed now and built later
 - [Deployment and operations](deployment.md): dev, prod in AWS, backups, secrets and monitoring
 - [Automating the deployment](deployment-pipeline.md): options for a deployment pipeline, **potential** (not proposed, nothing depends on them)
@@ -147,6 +149,9 @@ What the htmx UI must get right, found while building the spikes:
   a correct response and no error. Only a browser shows this, so each kind of update has a browser test.
 - **A request waiting in an `hx-sync` queue sends the values from when it was triggered.** The shared set-up in `app.js`
   refreshes `expectedVersion` just before it is sent, or a quick second edit is refused as out of date.
+- **`app.js` loads before htmx**, found by a browser test. htmx 4 starts on a timer when the page is already read, so it
+  can start before a later deferred script has arrived. With `app.js` second, a late `app.js` made `/try` send an empty
+  plan on reload, and the answer could replace the plan the browser had kept.
 - **Latency**: screens are tried with Chrome's network throttling at 50 ms and 150 ms, which stand for a player near
   the AWS region and one on another continent.
 - **Large plans** update only the rows that changed and the totals, not the whole tree.

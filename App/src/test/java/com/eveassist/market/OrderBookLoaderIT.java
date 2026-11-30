@@ -1,0 +1,276 @@
+package com.eveassist.market;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.eveassist.IntegrationTest;
+import com.eveassist.esi.EsiResult;
+import com.eveassist.esi.MarketOrder;
+import com.eveassist.market.internal.MarketPriceRepository;
+import com.eveassist.market.internal.OrderBookLoader;
+import com.eveassist.market.internal.OrderRepository;
+import com.eveassist.market.internal.PriceQuoting;
+import com.eveassist.market.internal.PriceStatistics;
+import com.eveassist.market.internal.PriceStatisticsRepository;
+import com.eveassist.market.internal.SnapshotPrice;
+import com.eveassist.market.internal.TradeHub;
+import com.eveassist.sde.TypeId;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+class OrderBookLoaderIT extends IntegrationTest {
+
+    private static final Instant NOON = Instant.parse("2026-11-29T12:00:00Z");
+    private static final Duration SHUTDOWN_WAIT = Duration.ofSeconds(10);
+    /** Each test has a region of its own, since a load replaces everything stored for its region. */
+    private static final AtomicInteger REGIONS = new AtomicInteger(97_000_000);
+    private static final TypeId MINERAL = new TypeId(9_700_001);
+    private static final TypeId SHIP = new TypeId(9_700_002);
+    private static final TypeId ELSEWHERE = new TypeId(9_700_003);
+
+    @Autowired
+    MarketPriceRepository prices;
+
+    @Autowired
+    OrderRepository orderRepository;
+
+    @Autowired
+    PriceStatisticsRepository statistics;
+
+    private final TradeHub hub = new TradeHub(REGIONS.incrementAndGet(), 60003760L);
+
+    /** An ESI whose answers to the whole order book are given in turn. */
+    private static class Scripted implements OrdersEsi {
+        final ArrayDeque<Supplier<EsiResult<List<MarketOrder>>>> answers = new ArrayDeque<>();
+        final List<String> calls = new ArrayList<>();
+
+        Scripted answer(EsiResult<List<MarketOrder>> result) {
+            answers.add(() -> result);
+            return this;
+        }
+
+        @Override
+        public EsiResult<List<MarketOrder>> marketOrders(int regionId, int typeId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public EsiResult<List<MarketOrder>> regionMarketOrders(
+                int regionId, Predicate<MarketOrder> keep, int atOnce, BooleanSupplier stop) {
+            calls.add("read");
+            var result = answers.remove().get();
+            return result.map(orders -> orders.stream().filter(keep).toList());
+        }
+
+        @Override
+        public void forgetRegionMarketOrders(int regionId) {
+            calls.add("forget");
+        }
+    }
+
+    private OrderBookLoader loader(Scripted esi, Instant now) {
+        return new OrderBookLoader(esi, prices, new PriceStatistics(statistics, () -> Set.of(MINERAL)),
+                Clock.fixed(now, ZoneOffset.UTC), hub, 4, SHUTDOWN_WAIT, Duration.ZERO);
+    }
+
+    private static MarketOrder order(long id, TypeId type, boolean buy, String price, long volume) {
+        return new MarketOrder(id, type.value(), 60003760L, buy, new BigDecimal(price), volume);
+    }
+
+    private static EsiResult<List<MarketOrder>> book(MarketOrder... orders) {
+        return EsiResult.updated(List.of(orders), NOON.plusSeconds(300));
+    }
+
+    private Map<TypeId, SnapshotPrice> stored() {
+        return prices.pricesOf(hub.regionId(), List.of(MINERAL, SHIP, ELSEWHERE));
+    }
+
+    @Test
+    void storesTheSamePricesTheRuleForSingleItemsGivesAndOnlyFromTheHubsStation() {
+        var orders = List.of(
+                order(9_700_101, MINERAL, false, "5.00", 10), order(9_700_102, MINERAL, false, "6.00", 990),
+                order(9_700_103, MINERAL, true, "4.00", 1), order(9_700_104, MINERAL, true, "3.00", 999),
+                order(9_700_105, SHIP, false, "1000000.00", 2),
+                new MarketOrder(9_700_106, ELSEWHERE.value(), 60008494L, false, BigDecimal.ONE, 5),
+                new MarketOrder(9_700_107, SHIP.value(), 60008494L, false, BigDecimal.ONE, 5000));
+        var esi = new Scripted().answer(EsiResult.updated(orders, NOON.plusSeconds(300)));
+
+        assertThat(loader(esi, NOON).load()).isTrue();
+
+        for (var type : List.of(MINERAL, SHIP)) {
+            orderRepository.replace(type, orders.stream()
+                    .filter(order -> order.typeId() == type.value() && order.locationId() == 60003760L).toList(), NOON);
+        }
+        var single = PriceQuoting.quotes(List.of(MINERAL, SHIP), orderRepository);
+        assertThat(stored()).containsOnlyKeys(MINERAL, SHIP);
+        for (var type : List.of(MINERAL, SHIP)) {
+            assertThat(stored().get(type)).isEqualTo(new SnapshotPrice(single.get(type).sell(), single.get(type).buy()));
+        }
+        // 5% of 1,000 units on each side: 10 at 5.00 and 40 at 6.00; 1 at 4.00 and 49 at 3.00
+        assertThat(stored().get(MINERAL)).isEqualTo(new SnapshotPrice(new BigDecimal("5.80"), new BigDecimal("3.02")));
+        assertThat(stored().get(SHIP).buy()).isNull();
+        assertThat(prices.asOf(hub.regionId())).contains(NOON);
+    }
+
+    @Test
+    void replacesTheRegionsPricesAndLeavesOtherRegionsAlone() {
+        var other = hub.regionId() + 500_000;
+        prices.replace(other, Map.of(ELSEWHERE, new SnapshotPrice(BigDecimal.TEN, null)), NOON);
+        var esi = new Scripted()
+                .answer(book(order(1, MINERAL, false, "5.00", 10), order(2, SHIP, false, "9.00", 10)))
+                .answer(book(order(3, SHIP, false, "8.00", 10)));
+
+        loader(esi, NOON).load();
+        loader(esi, NOON.plusSeconds(1800)).load();
+
+        assertThat(stored()).containsOnlyKeys(SHIP);
+        assertThat(stored().get(SHIP).sell()).isEqualByComparingTo("8.00");
+        assertThat(prices.asOf(hub.regionId())).contains(NOON.plusSeconds(1800));
+        assertThat(prices.pricesOf(other, List.of(ELSEWHERE))).containsOnlyKeys(ELSEWHERE);
+        assertThat(prices.asOf(other)).contains(NOON);
+    }
+
+    @Test
+    void confirmsTheStoredPricesWhenEsiSaysTheBookIsUnchanged() {
+        var esi = new Scripted().answer(book(order(1, MINERAL, false, "5.00", 10)))
+                .answer(EsiResult.unchanged(NOON.plusSeconds(600)));
+
+        loader(esi, NOON).load();
+        loader(esi, NOON.plusSeconds(200)).load();
+
+        assertThat(stored()).containsOnlyKeys(MINERAL);
+        assertThat(prices.asOf(hub.regionId())).contains(NOON.plusSeconds(200));
+        assertThat(esi.calls).containsExactly("read", "read");
+    }
+
+    @Test
+    void readsTheWholeBookAgainWhenEsiSaysUnchangedButNothingIsStored() {
+        var esi = new Scripted().answer(EsiResult.unchanged(NOON.plusSeconds(300)))
+                .answer(book(order(1, MINERAL, false, "5.00", 10)));
+
+        loader(esi, NOON).load();
+
+        assertThat(esi.calls).containsExactly("read", "forget", "read");
+        assertThat(stored()).containsOnlyKeys(MINERAL);
+    }
+
+    @Test
+    void keepsTheStoredPricesAndTheirTimeWhenTheBookCannotBeRead() {
+        var esi = new Scripted().answer(book(order(1, MINERAL, false, "5.00", 10)))
+                .answer(EsiResult.failed("ESI answered 503"));
+
+        loader(esi, NOON).load();
+        loader(esi, NOON.plusSeconds(1800)).load();
+
+        assertThat(stored()).containsOnlyKeys(MINERAL);
+        assertThat(prices.asOf(hub.regionId())).contains(NOON);
+        assertThat(esi.calls).containsExactly("read", "read");
+    }
+
+    @Test
+    void readsTheNextCopyOnceWhenTheBookChangedWhileItWasRead() {
+        var changed = EsiResult.<List<MarketOrder>>failedUntil("The pages changed while they were being read", NOON);
+        var esi = new Scripted().answer(changed).answer(book(order(1, MINERAL, false, "5.00", 10)));
+
+        loader(esi, NOON).load();
+
+        assertThat(esi.calls).containsExactly("read", "read");
+        assertThat(stored()).containsOnlyKeys(MINERAL);
+
+        var twice = new Scripted().answer(changed).answer(changed);
+        loader(twice, NOON).load();
+
+        assertThat(twice.calls).containsExactly("read", "read");
+    }
+
+    @Test
+    void waitsForTheNewerCopyToExpireBeforeReadingAgain() {
+        var esi = new Scripted()
+                .answer(EsiResult.failedUntil("The pages changed", NOON.plusMillis(400)))
+                .answer(book(order(1, MINERAL, false, "5.00", 10)));
+
+        var started = System.nanoTime();
+        loader(esi, NOON).load();
+
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(400));
+        assertThat(stored()).containsOnlyKeys(MINERAL);
+    }
+
+    @Test
+    void keepsASampleOfTrackedItemsFromEachLoadThatBroughtPrices() {
+        var esi = new Scripted()
+                .answer(book(order(1, MINERAL, false, "5.00", 10), order(2, SHIP, false, "9.00", 10)))
+                .answer(EsiResult.unchanged(NOON.plusSeconds(600)))
+                .answer(EsiResult.failed("ESI answered 503"));
+
+        loader(esi, NOON).load();
+        loader(esi, NOON.plusSeconds(200)).load();
+        loader(esi, NOON.plusSeconds(400)).load();
+
+        assertThat(statistics.waiting(hub.regionId(), MINERAL)).isEqualTo(1);
+        assertThat(statistics.waiting(hub.regionId(), SHIP)).isZero();
+    }
+
+    @Test
+    void sumsUpAFinishedDayAfterALoadEvenOneThatBroughtNothing() {
+        var esi = new Scripted().answer(book(order(1, MINERAL, false, "5.00", 10)))
+                .answer(EsiResult.failed("ESI answered 503"));
+
+        loader(esi, NOON).load();
+        loader(esi, NOON.plus(Duration.ofDays(1))).load();
+
+        assertThat(statistics.waiting(hub.regionId(), MINERAL)).isZero();
+        assertThat(statistics.days(hub.regionId(), MINERAL)).hasSize(1);
+    }
+
+    @Test
+    void forgetsTheCopyWhenItsPricesCouldNotBeStored() {
+        // more digits than the column holds
+        var esi = new Scripted().answer(book(order(1, MINERAL, false, "1000000000000000000000.00", 10)));
+
+        assertThatThrownBy(() -> loader(esi, NOON).load()).isInstanceOf(RuntimeException.class);
+
+        assertThat(esi.calls).containsExactly("read", "forget");
+        assertThat(stored()).isEmpty();
+    }
+
+    @Test
+    void runsOneAtATimeAndStoppingEndsAWaitForTheNextCopyAtOnce() throws Exception {
+        var waiting = new CountDownLatch(1);
+        var esi = new Scripted();
+        esi.answers.add(() -> {
+            waiting.countDown();
+            return EsiResult.failedUntil("The pages changed", NOON.plusSeconds(300));
+        });
+        var loader = loader(esi, NOON);
+        var run = Thread.ofVirtual().start(loader::load);
+        assertThat(waiting.await(10, TimeUnit.SECONDS)).isTrue();
+
+        assertThat(loader.load()).isFalse();
+
+        var started = System.nanoTime();
+        loader.stop();
+        run.join(Duration.ofSeconds(5));
+
+        assertThat(run.isAlive()).isFalse();
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
+        assertThat(esi.calls).containsExactly("read");
+        assertThat(loader.load()).isFalse();
+    }
+}

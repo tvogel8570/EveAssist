@@ -1,0 +1,232 @@
+package com.eveassist.industry.internal.analysis.web;
+
+import com.eveassist.identity.Viewer;
+import com.eveassist.industry.AnalysisId;
+import com.eveassist.industry.internal.analysis.application.AnalysisAlreadyRunningException;
+import com.eveassist.industry.internal.analysis.application.AnalysisChangedException;
+import com.eveassist.industry.internal.analysis.application.AnalysisEditing;
+import com.eveassist.industry.internal.analysis.application.AnalysisNotFoundException;
+import com.eveassist.industry.internal.analysis.application.AnalysisQueries;
+import com.eveassist.industry.internal.analysis.application.AnalysisRuns;
+import com.eveassist.industry.internal.analysis.application.BranchNode;
+import com.eveassist.industry.internal.analysis.application.InvalidAnalysisNameException;
+import com.eveassist.industry.internal.analysis.application.MarketDataNotReadyException;
+import com.eveassist.industry.internal.analysis.domain.ResultFilters;
+import com.eveassist.industry.internal.analysis.domain.SellingBasis;
+import com.eveassist.industry.internal.facility.application.FacilityListing;
+import com.eveassist.industry.internal.facility.application.FacilityNotFoundException;
+import com.eveassist.industry.internal.facility.application.FacilityQueries;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.validation.BindException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.support.RequestContextUtils;
+
+/** The market analysis pages: the list of analyses, and one analysis with its settings and result. */
+@Controller
+@RequestMapping("/analyses")
+@PreAuthorize("hasRole('USER')")
+class AnalysisController {
+
+    /** The rows a page of a result shows at first, and how many more each "Show more" adds. */
+    static final int ROWS_AT_A_TIME = 200;
+
+    private final AnalysisQueries queries;
+    private final AnalysisEditing editing;
+    private final AnalysisRuns runs;
+    private final FacilityQueries facilities;
+
+    AnalysisController(AnalysisQueries queries, AnalysisEditing editing, AnalysisRuns runs, FacilityQueries facilities) {
+        this.queries = queries;
+        this.editing = editing;
+        this.runs = runs;
+        this.facilities = facilities;
+    }
+
+    @GetMapping
+    String list(Viewer viewer, Model model) {
+        var names = names(queries.marketTree(viewer));
+        var analyses = queries.list(viewer);
+        var groups = new HashMap<UUID, String>();
+        analyses.forEach(listed -> groups.put(listed.analysis().id().value(),
+                String.join(", ", listed.analysis().branches().stream()
+                        .map(id -> names.getOrDefault(id, "#" + id)).sorted().toList())));
+        model.addAttribute("analyses", analyses);
+        model.addAttribute("groups", groups);
+        return "analyses/list";
+    }
+
+    @PostMapping
+    String create(Viewer viewer, @RequestParam(defaultValue = "") String name, RedirectAttributes flash) {
+        try {
+            return toPage(editing.create(viewer, name, Set.of()));
+        } catch (InvalidAnalysisNameException e) {
+            flash.addFlashAttribute("error", "name");
+            return "redirect:/analyses";
+        }
+    }
+
+    @GetMapping("/{id}")
+    String page(Viewer viewer, @PathVariable UUID id, @RequestParam(defaultValue = "" + ROWS_AT_A_TIME) int show, Model model) {
+        var analysisId = new AnalysisId(id);
+        var overview = queries.get(viewer, analysisId);
+        var tree = queries.marketTree(viewer);
+        var names = names(tree);
+        var chosen = overview.analysis().branches();
+
+        model.addAttribute("overview", overview);
+        model.addAttribute("settings", overview.analysis().settings());
+        model.addAttribute("tree", tree);
+        // a copy the page can ask: it cannot call methods of the JDK's unmodifiable sets
+        model.addAttribute("chosen", new HashSet<>(chosen));
+        // the branches above a chosen one, so that the tree opens down to what is chosen
+        model.addAttribute("opened", above(tree, chosen));
+        model.addAttribute("chosenNames", chosen.stream().filter(names::containsKey).map(names::get).sorted().toList());
+        // chosen, and no longer offered: the market tree has changed with a new SDE
+        model.addAttribute("missing", chosen.stream().filter(branch -> !names.containsKey(branch)).sorted().toList());
+        model.addAttribute("facilities", facilities.list(viewer).stream().map(FacilityListing::facility).toList());
+        result(viewer, analysisId, show, model);
+        return "analyses/page";
+    }
+
+    /** What the result list needs: the part of it that is shown, and what the filters hide. */
+    private void result(Viewer viewer, AnalysisId id, int show, Model model) {
+        var list = queries.result(viewer, id);
+        var shown = Math.max(0, Math.min(show, list.rows().size()));
+        model.addAttribute("list", list);
+        model.addAttribute("rows", list.rows().subList(0, shown).stream().map(ResultRow::of).toList());
+        model.addAttribute("more", shown < list.rows().size() ? shown + ROWS_AT_A_TIME : null);
+    }
+
+    /** A change of a filter: it is stored, and the list alone is drawn again. */
+    @PostMapping("/{id}/filters")
+    String filter(Viewer viewer, @PathVariable UUID id, @RequestParam int minDaysTraded, @RequestParam BigDecimal minIskPerDay,
+            @RequestParam(defaultValue = "false") boolean showUnobtainable,
+            @RequestParam(defaultValue = "false") boolean includeNoMargin, Model model) {
+        var analysisId = new AnalysisId(id);
+        var filters = new ResultFilters(minDaysTraded, minIskPerDay, showUnobtainable, includeNoMargin);
+        filters.requireEnterable();
+        editing.filter(viewer, analysisId, filters);
+        model.addAttribute("overview", queries.get(viewer, analysisId));
+        result(viewer, analysisId, ROWS_AT_A_TIME, model);
+        return "analyses/page :: resultList";
+    }
+
+    /** What choosing a selling basis fills into the fee boxes. */
+    @GetMapping("/starting-fees")
+    String startingFees(@RequestParam SellingBasis selling, Model model) {
+        model.addAttribute("fees", selling.startingFees());
+        return "analyses/fragments :: fees(fees=${fees})";
+    }
+
+    @PostMapping("/{id}/settings")
+    String save(Viewer viewer, @PathVariable UUID id, @ModelAttribute AnalysisForm form, RedirectAttributes flash) {
+        var analysisId = new AnalysisId(id);
+        var current = queries.get(viewer, analysisId).analysis().settings();
+        editing.configure(viewer, analysisId, form.version(), form.applyTo(current), form.branches());
+        flash.addFlashAttribute("done", "saved");
+        return toPage(analysisId);
+    }
+
+    @PostMapping("/{id}/rename")
+    String rename(Viewer viewer, @PathVariable UUID id, @RequestParam(defaultValue = "") String name) {
+        var analysisId = new AnalysisId(id);
+        editing.rename(viewer, analysisId, name);
+        return toPage(analysisId);
+    }
+
+    @PostMapping("/{id}/run")
+    String run(Viewer viewer, @PathVariable UUID id, RedirectAttributes flash) {
+        var analysisId = new AnalysisId(id);
+        flash.addFlashAttribute("ran", runs.run(viewer, analysisId));
+        return toPage(analysisId);
+    }
+
+    @PostMapping("/{id}/delete")
+    String delete(Viewer viewer, @PathVariable UUID id) {
+        editing.delete(viewer, new AnalysisId(id));
+        return "redirect:/analyses";
+    }
+
+    @ExceptionHandler(AnalysisNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    String notFound() {
+        return "analyses/not-found";
+    }
+
+    /** What was asked cannot be done: nothing is written, and the analysis's page says why. */
+    @ExceptionHandler({IllegalArgumentException.class, MethodArgumentTypeMismatchException.class, BindException.class,
+            FacilityNotFoundException.class, AnalysisChangedException.class, InvalidAnalysisNameException.class,
+            MarketDataNotReadyException.class, AnalysisAlreadyRunningException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class})
+    String refused(Exception problem, HttpServletRequest request, HttpServletResponse response) {
+        var error = switch (problem) {
+            case FacilityNotFoundException e -> "facility";
+            case AnalysisChangedException e -> "changed";
+            case InvalidAnalysisNameException e -> "name";
+            case MarketDataNotReadyException e -> "notReady";
+            case AnalysisAlreadyRunningException e -> "running";
+            default -> "invalid";
+        };
+        RequestContextUtils.getOutputFlashMap(request).put("error", error);
+        // back to the page the form was on: /analyses/{id}/... gives /analyses/{id}
+        var parts = request.getRequestURI().substring(request.getContextPath().length()).split("/");
+        var back = parts.length > 3 ? "/analyses/" + parts[2] : "/analyses";
+        RequestContextUtils.saveOutputFlashMap(back, request, response);
+        return "redirect:" + back;
+    }
+
+    private static String toPage(AnalysisId id) {
+        return "redirect:/analyses/" + id.value();
+    }
+
+    private static Map<Integer, String> names(List<BranchNode> tree) {
+        var names = new HashMap<Integer, String>();
+        collect(tree, names);
+        return names;
+    }
+
+    private static void collect(List<BranchNode> nodes, Map<Integer, String> names) {
+        nodes.forEach(node -> {
+            names.put(node.id(), node.name());
+            collect(node.children(), names);
+        });
+    }
+
+    private static Set<Integer> above(List<BranchNode> tree, Set<Integer> chosen) {
+        var result = new HashSet<Integer>();
+        tree.forEach(node -> holdsChosen(node, chosen, result));
+        return result;
+    }
+
+    private static boolean holdsChosen(BranchNode node, Set<Integer> chosen, Set<Integer> result) {
+        var below = false;
+        for (var child : node.children()) {
+            below |= holdsChosen(child, chosen, result);
+        }
+        if (below) {
+            result.add(node.id());
+        }
+        return below || chosen.contains(node.id());
+    }
+}

@@ -504,4 +504,22 @@ class AssetFetcherIT extends IntegrationTest {
         assertThat(nameOf(character.id(), 10)).isEqualTo("   PI - T1 ");
         assertThat(nameOf(character.id(), 12)).isEqualTo(" ");
     }
+
+    @Test
+    void afterAFailedSaveTheCharactersCachedAnswerIsForgottenAndTheFailureShown() {
+        var viewer = viewerFor(newSub());
+        var character = linkActive(viewer, "Alt One");
+        esi.assetsOf(character.eveId(), List.of(stack(1, 34, 10)));
+        fetcher.refresh(viewer);
+        awaitIdle(viewer);
+        // saving the new list fails: the same item id twice breaks the primary key
+        esi.assetsOf(character.eveId(), List.of(stack(2, 35, 20), stack(2, 35, 20)));
+
+        fetcher.refresh(viewer);
+        awaitIdle(viewer);
+
+        assertThat(esi.forgottenCharacters()).containsExactly(character.eveId());
+        assertThat(statusOf(viewer, character.id()).phase()).isEqualTo(Phase.FAILED);
+        assertThat(storedRows(character.id())).isEqualTo(1);
+    }
 }

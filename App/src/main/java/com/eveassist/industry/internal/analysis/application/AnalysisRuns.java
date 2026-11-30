@@ -1,0 +1,186 @@
+package com.eveassist.industry.internal.analysis.application;
+
+import com.eveassist.identity.Viewer;
+import com.eveassist.industry.AnalysisId;
+import com.eveassist.industry.internal.analysis.domain.AnalysisSettings;
+import com.eveassist.industry.internal.analysis.domain.BlueprintOffer;
+import com.eveassist.industry.internal.analysis.domain.ItemWarning;
+import com.eveassist.industry.internal.analysis.domain.ItemEvaluation;
+import com.eveassist.industry.internal.analysis.domain.ItemResult;
+import com.eveassist.industry.internal.analysis.domain.ItemRules;
+import com.eveassist.industry.internal.costing.domain.Costing;
+import com.eveassist.industry.internal.costing.domain.FacilityTerms;
+import com.eveassist.industry.internal.costing.domain.LineCost;
+import com.eveassist.industry.internal.costing.domain.PlanProduct;
+import com.eveassist.industry.internal.facility.application.FacilityNotFoundException;
+import com.eveassist.industry.internal.facility.application.FacilityTermsLookup;
+import com.eveassist.industry.internal.project.domain.PriceSide;
+import com.eveassist.market.AdjustedPriceService;
+import com.eveassist.market.HistoryFigures;
+import com.eveassist.market.MarketHistoryService;
+import com.eveassist.market.PriceSnapshotService;
+import com.eveassist.market.SnapshotQuotes;
+import com.eveassist.sde.MarketProduct;
+import com.eveassist.sde.SdeService;
+import com.eveassist.sde.TypeId;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.jmolecules.architecture.hexagonal.PrimaryPort;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+/**
+ * Runs an analysis while the caller waits. It costs from the stored price snapshot. The adjusted prices are refreshed
+ * first, as when a project is costed, because nothing else keeps them current; ESI keeps them for an hour. Not
+ * transactional: no database connection is held while ESI is asked or while items are costed, and the result is replaced
+ * in one transaction.
+ */
+@Service
+@PrimaryPort
+public class AnalysisRuns {
+
+    private static final Logger log = LoggerFactory.getLogger(AnalysisRuns.class);
+    private static final BigDecimal WARN_AT = new BigDecimal("1.3");
+
+    private final AnalysisRepository analyses;
+    private final FacilityTermsLookup facilities;
+    private final SdeService sde;
+    private final PriceSnapshotService prices;
+    private final AdjustedPriceService adjustedPrices;
+    private final MarketHistoryService history;
+    private final BlueprintOffers blueprints;
+    private final Clock clock;
+    private final Set<AnalysisId> running = ConcurrentHashMap.newKeySet();
+
+    AnalysisRuns(AnalysisRepository analyses, FacilityTermsLookup facilities, SdeService sde, PriceSnapshotService prices,
+            AdjustedPriceService adjustedPrices, MarketHistoryService history, BlueprintOffers blueprints, Clock clock) {
+        this.analyses = analyses;
+        this.facilities = facilities;
+        this.sde = sde;
+        this.prices = prices;
+        this.adjustedPrices = adjustedPrices;
+        this.history = history;
+        this.blueprints = blueprints;
+        this.clock = clock;
+    }
+
+    /** @return how many items the result has */
+    public int run(Viewer viewer, AnalysisId id) {
+        var analysis = analyses.find(viewer, id).orElseThrow(AnalysisNotFoundException::new).analysis();
+        if (!running.add(id)) {
+            throw new AnalysisAlreadyRunningException();
+        }
+        try {
+            var settings = analysis.settings();
+            // the result is of this time: a facility changed from here on may not be in it
+            var asAt = clock.instant();
+            var facility = facilityTerms(viewer, settings);
+            var products = sde.marketProductsUnder(analysis.branches()).stream()
+                    .filter(product -> sde.productKind(product.type()).filter(ItemRules::ranked).isPresent())
+                    .map(MarketProduct::type).toList();
+            var needed = everythingNeeded(products);
+            var snapshot = prices.jita(needed);
+            if (snapshot.asOf() == null) {
+                throw new MarketDataNotReadyException();
+            }
+            adjustedPrices.refresh();
+            var adjusted = adjustedPrices.of(needed);
+            var started = System.nanoTime();
+            var offers = blueprints.forOneRun();
+            var evaluation = new ItemEvaluation(settings, facility, inputs(settings, snapshot, adjusted, offers));
+            var traded = history.figures(products);
+            var items = products.stream().map(evaluation::evaluate)
+                    .map(result -> stored(result, settings, traded.get(result.type()), offers)).toList();
+            var run = new RunInfo(asAt, analysis.version(), sde.version(), facility.isPresent(), snapshot.asOf());
+            if (!analyses.saveResult(viewer, id, run, items)) {
+                throw new AnalysisChangedException();
+            }
+            log.info("Analysis {} ran: {} items in {} ms", id.value(), items.size(), (System.nanoTime() - started) / 1_000_000);
+            return items.size();
+        } finally {
+            running.remove(id);
+        }
+    }
+
+    private Optional<FacilityTerms> facilityTerms(Viewer viewer, AnalysisSettings settings) {
+        if (settings.facility() == null) {
+            return Optional.empty();
+        }
+        return Optional.of(facilities.termsOf(viewer, settings.facility()).orElseThrow(FacilityNotFoundException::new));
+    }
+
+    /** The products and everything below them, bought or built, since which is chosen as they are costed. */
+    private Set<TypeId> everythingNeeded(List<TypeId> products) {
+        if (products.isEmpty()) {
+            return Set.of();
+        }
+        return new Costing(sde::recipeFor, type -> Optional.empty())
+                .cost(products.stream().map(product -> new PlanProduct(product, 1)).toList())
+                .lines().stream().map(LineCost::type).collect(Collectors.toUnmodifiableSet());
+    }
+
+    private ItemEvaluation.Inputs inputs(AnalysisSettings settings, SnapshotQuotes snapshot,
+            Map<TypeId, BigDecimal> adjusted, Function<TypeId, BlueprintOffer> offers) {
+        return new ItemEvaluation.Inputs(sde::recipeFor, sde::productKind, sde::timeSkillsOf,
+                type -> price(snapshot, type, settings.materialPrice()),
+                type -> price(snapshot, type, settings.selling().side()),
+                type -> Optional.ofNullable(adjusted.get(type)), sde::unitVolume, offers);
+    }
+
+    private static Optional<BigDecimal> price(SnapshotQuotes snapshot, TypeId type, PriceSide side) {
+        var quote = snapshot.quotes().get(type);
+        return quote == null ? Optional.empty() : side.unitPrice(quote.sell(), quote.buy());
+    }
+
+    private AnalysisResultItem stored(ItemResult result, AnalysisSettings settings, HistoryFigures figures,
+            Function<TypeId, BlueprintOffer> offers) {
+        var cost = result.cost();
+        var warnings = new ArrayList<>(result.warnings());
+        if (aboveTraded(result.salePrice(), figures)) {
+            warnings.add(new ItemWarning(ItemWarning.Kind.PRICE_ABOVE_TRADED, result.type()));
+        }
+        var row = new AnalysisRow(result.type().value(), name(result.type()), result.runs(), result.units(), result.salePrice(),
+                result.costPerUnit(), result.profitPerUnit(), result.marginPercent(), result.seconds(),
+                figures == null ? null
+                        : new AnalysisRow.Traded(figures.daysTraded(), figures.unitsPerDay(), figures.iskPerDay()),
+                offers.apply(result.type()).source() == BlueprintOffer.Source.UNOBTAINABLE,
+                warnings.stream()
+                        .map(warning -> new AnalysisRow.Warning(warning.kind(), warning.type().value(), name(warning.type())))
+                        .toList());
+        var lines = cost.lines().stream()
+                .map(line -> new AnalysisBreakdownV1.Line(line.component().name(), line.amount())).toList();
+        var bought = cost.bought().stream()
+                .map(item -> new AnalysisBreakdownV1.Bought(item.type().value(), name(item.type()), item.quantity(),
+                        item.unitPrice(), item.cost()))
+                .toList();
+        var built = cost.demands().stream().map(demand -> {
+            // the terms its jobs were costed with, which a contract's blueprint changes
+            var efficiency = cost.jobs().stream().filter(job -> job.job().product().equals(demand.type())).findFirst()
+                    .orElseThrow().terms();
+            return new AnalysisBreakdownV1.Built(demand.type().value(), name(demand.type()), demand.unitsNeeded(),
+                    demand.unitsMade(), demand.runsNeeded(), efficiency.me(), efficiency.te());
+        }).toList();
+        return new AnalysisResultItem(row,
+                new AnalysisBreakdownV1(lines, bought, built, result.salePrice(), settings.fees().percent(),
+                        settings.fees().flatFee()));
+    }
+
+    /** Whether the price is 1.3 times what the item has traded at, or more (agreed with the developer, 2026-11-26). */
+    private static boolean aboveTraded(BigDecimal price, HistoryFigures figures) {
+        return price != null && figures != null && figures.averagePrice() != null
+                && price.compareTo(figures.averagePrice().multiply(WARN_AT)) >= 0;
+    }
+
+    private String name(TypeId type) {
+        return sde.itemType(type).map(item -> item.name()).orElse("#" + type.value());
+    }
+}

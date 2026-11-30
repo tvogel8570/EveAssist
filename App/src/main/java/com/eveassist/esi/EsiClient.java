@@ -1,6 +1,8 @@
 package com.eveassist.esi;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 /**
  * Every call to ESI goes through here, so that caching, rate limits and the error limit are kept in one place.
@@ -14,6 +16,46 @@ public interface EsiClient {
      * what it stored.
      */
     EsiResult<List<MarketOrder>> marketOrders(int regionId, int typeId);
+
+    /**
+     * The orders in a region that {@code keep} accepts, from the whole of {@code GET /markets/{region_id}/orders}. That
+     * is hundreds of pages of one copy, which ESI replaces every few minutes, so {@code atOnce} pages are read at a time,
+     * and only the accepted orders are held. When the pages are not all of one copy the result is
+     * {@link EsiResult.Outcome#FAILED} and its {@code expires} says when the newer copy ends, so that the caller can read
+     * that one instead. Every other failure has no {@code expires}. Once {@code stop} says so, no more pages are asked
+     * for and the result is a failure. The other outcomes are those of {@link #marketOrders}.
+     */
+    EsiResult<List<MarketOrder>> regionMarketOrders(int regionId, Predicate<MarketOrder> keep, int atOnce, BooleanSupplier stop);
+
+    /**
+     * Forgets the stored {@code ETag} and expiry of a region's whole order book, so that the next call reads all of it.
+     * For a caller that holds nothing of it. What is stored about single items stays.
+     */
+    void forgetRegionMarketOrders(int regionId);
+
+    /**
+     * An item's daily trade in a region, from {@code GET /markets/{region_id}/history?type_id=...}, as far back as ESI
+     * keeps it. An item that never traded has no days. The outcomes are those of {@link #marketOrders}.
+     */
+    EsiResult<List<MarketHistoryDay>> marketHistory(int regionId, int typeId);
+
+    /**
+     * Forgets the stored {@code ETag} and expiry of one item's history, so that the next call reads all of it. For a
+     * caller that needs the days themselves, or could not keep them.
+     */
+    void forgetMarketHistory(int regionId, int typeId);
+
+    /**
+     * CCP's adjusted and average price of every item type, from {@code GET /markets/prices}. Public, not paginated, and cached by ESI
+     * for an hour, so a call before that is answered from the client's own copy. The outcomes are those of {@link #marketOrders}.
+     */
+    EsiResult<List<MarketPrice>> marketPrices();
+
+    /**
+     * Forgets the stored {@code ETag} and expiry of {@code /markets/prices}, so that the next call asks for the whole answer. For a
+     * caller that finds ESI saying "unchanged" while it holds nothing, which would otherwise repeat for as long as ESI's copy lasts.
+     */
+    void forgetMarketPrices();
 
     /**
      * All public contracts in a region, from {@code GET /contracts/public/{region_id}}, read through every page. The
@@ -38,6 +80,11 @@ public interface EsiClient {
     EsiResult<List<CharacterAsset>> characterAssets(long eveCharacterId);
 
     String ASSETS_SCOPE = "esi-assets.read_assets.v1";
+
+    /** Everything a character owns in blueprint form, from {@code GET /characters/{character_id}/blueprints}. */
+    EsiResult<List<CharacterBlueprint>> characterBlueprints(long eveCharacterId);
+
+    String CHARACTER_BLUEPRINTS_SCOPE = "esi-characters.read_blueprints.v1";
 
     /**
      * Forgets what is stored about a character's routes (the {@code ETag} and expiry of each), so that the next call asks
@@ -89,6 +136,11 @@ public interface EsiClient {
     EsiResult<List<CharacterAsset>> corporationAssets(long eveCorporationId, long viaEveCharacterId);
 
     String CORPORATION_ASSETS_SCOPE = "esi-assets.read_corporation_assets.v1";
+
+    /** Everything a corporation owns in blueprint form, read with a Director's token. */
+    EsiResult<List<CharacterBlueprint>> corporationBlueprints(long eveCorporationId, long viaEveCharacterId);
+
+    String CORPORATION_BLUEPRINTS_SCOPE = "esi-corporations.read_blueprints.v1";
 
     /**
      * The names a corporation gave its seven hangar divisions, by division number (1 to 7), from

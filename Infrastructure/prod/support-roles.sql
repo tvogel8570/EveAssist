@@ -1,7 +1,8 @@
 -- Support access to the production database: two login roles for a person looking at data, and fixing one small thing.
 --
 --   support_ro  reads an allowlist of tables. No writes, whatever the session asks for.
---   support_rw  reads the same, and may delete or update a few tables that a fix-up needs (the ESI cache, the fetch state, fetched assets).
+--   support_rw  reads the same, and may delete or update a few tables that a fix-up needs (the ESI cache, the fetch state, fetched assets
+--               and blueprints).
 --               Its transactions are read-only unless the session says BEGIN, SET TRANSACTION READ WRITE: a deliberate step, not a slip.
 --
 -- Neither role reads character_token (the encrypted refresh tokens) or spring_session* (a session id is the login cookie: whoever reads
@@ -47,12 +48,16 @@ SET ROLE eveassist_owner;
 GRANT CONNECT ON DATABASE eveassist TO support_ro, support_rw;
 GRANT USAGE ON SCHEMA public TO support_ro;
 
--- Readable. Not here, on purpose: character_token, spring_session, spring_session_attributes.
+-- Readable. Not here, on purpose: character_token, spring_session, spring_session_attributes, and the project tables (facility, project_default*, project and
+-- the tables of its items, prices, quotes, costings and traces) and the analysis tables until the privacy statement says support may read them.
 GRANT SELECT ON TABLE
     account,
     account_feature,
+    adjusted_price,
+    adjusted_price_fetch,
     character,
     character_asset,
+    character_blueprint,
     character_corporation,
     character_fetch,
     character_structure,
@@ -61,6 +66,7 @@ GRANT SELECT ON TABLE
     contract_public_item,
     corporation,
     corporation_asset,
+    corporation_blueprint,
     corporation_division,
     corporation_fetch,
     esi_cache,
@@ -68,6 +74,13 @@ GRANT SELECT ON TABLE
     holder_asset,
     jita_fetch,
     jita_order,
+    market_history,
+    market_history_fetch,
+    market_history_month,
+    market_price,
+    market_price_day,
+    market_price_month,
+    market_price_sample,
     plan,
     plan_bought_part,
     plan_price,
@@ -80,9 +93,11 @@ GRANT DELETE ON TABLE
     esi_cache,
     character_fetch,
     character_asset,
+    character_blueprint,
     character_structure,
     corporation_fetch,
     corporation_asset,
+    corporation_blueprint,
     corporation_division
 TO support_rw;
 

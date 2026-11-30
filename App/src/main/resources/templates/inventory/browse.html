@@ -28,6 +28,11 @@
 </div>
 
 <div th:fragment="results">
+    <!-- What this list shows, sent back with the status poll (see BrowseView.fingerprint). -->
+    <!-- The length of the list goes with it, or a list extended with "Show more" would be compared with, and drawn again as, its first part. -->
+    <div id="browse-view" hidden><input type="hidden" name="seen" th:value="${view.fingerprint}"><input type="hidden" name="limit" th:value="${view.limit}"></div>
+    <!--/* the filters in force, and the count with what can be done with the list: they stay in view under the filter */-->
+    <div class="list-head">
     <div id="chips" class="flex flex-wrap gap-2 items-center mb-2" th:unless="${#lists.isEmpty(view.chips)}">
         <span class="text-xs opacity-70" th:text="#{inventory.chips}">Filters, all of them apply:</span>
         <span class="badge badge-primary badge-outline gap-1 py-3" th:each="chip : ${view.chips}">
@@ -43,10 +48,7 @@
            th:text="#{inventory.clearAll}">Clear all</a>
     </div>
 
-    <p id="no-assets" class="opacity-70 text-center py-6" th:unless="${view.hasAssets}" th:text="#{inventory.noCharacters}">No characters.</p>
-
-    <div th:if="${view.hasAssets}">
-        <div class="flex flex-wrap items-center gap-3 text-sm mb-2">
+        <div class="flex flex-wrap items-center gap-3 text-sm pb-2" th:if="${view.hasAssets}">
             <span id="summary" class="opacity-80"
                   th:text="#{inventory.summary(${view.itemTypes}, ${view.stacks}, ${view.units})}">3 item types in 5 stacks with 12 units</span>
             <span class="grow"></span>
@@ -56,7 +58,11 @@
             <a id="export-csv" class="btn btn-ghost btn-xs" th:href="@{'/inventory/export.csv?' + ${view.exportQuery}}"
                th:text="#{inventory.export}">Export CSV</a>
         </div>
+    </div>
 
+    <p id="no-assets" class="opacity-70 text-center py-6" th:unless="${view.hasAssets}" th:text="#{inventory.noCharacters}">No characters.</p>
+
+    <div th:if="${view.hasAssets}">
         <div id="nothing-yet" class="card bg-base-200" th:if="${view.itemTypes == 0 and view.unfiltered}">
             <div class="card-body items-center text-center"><p th:text="#{inventory.nothingYet}">Nothing to show yet.</p></div>
         </div>
@@ -69,7 +75,7 @@
             </div>
         </div>
 
-        <div class="overflow-x-auto" th:if="${not #lists.isEmpty(view.items)}">
+        <div class="overflow-x-auto" data-wide-table th:if="${not #lists.isEmpty(view.items)}">
             <table class="table" id="items">
                 <thead>
                 <tr>
@@ -84,12 +90,13 @@
                 <tbody th:each="item : ${view.items}">
                 <tr class="hover cursor-pointer" th:attr="data-expand=${'where-' + item.typeId},data-item=${item.name},data-total=${item.total},hx-get=@{/inventory/item/{type}(type=${item.typeId})},hx-target=${'#where-body-' + item.typeId}"
                     hx-include="#browse-form" hx-trigger="click once" hx-swap="innerHTML">
-                    <td class="px-1"><span data-expander>&#9656;</span></td>
+                    <td class="px-1"><span th:replace="~{fragments/chevron :: chevron}"></span></td>
                     <td>
-                        <span class="font-medium" th:text="${item.name}">Item</span>
+                        <a class="link font-medium" data-blueprint-link th:if="${item.blueprintCopy or item.blueprintOriginal}"
+                           th:href="@{/blueprints(type=${item.typeId})}" th:text="${item.name}">Blueprint</a>
+                        <span class="font-medium" th:unless="${item.blueprintCopy or item.blueprintOriginal}" th:text="${item.name}">Item</span>
                         <span class="badge badge-sm badge-secondary" th:if="${item.blueprintCopy}" th:text="#{inventory.bpc}">BPC</span>
                         <span class="badge badge-sm badge-secondary" th:if="${item.blueprintOriginal}" th:text="#{inventory.bpo}">BPO</span>
-                        <span class="text-xs opacity-60" th:if="${item.blueprintCopy or item.blueprintOriginal}" th:text="#{inventory.noMeTe}">ME/TE not read yet</span>
                         <div class="text-xs opacity-60"><span th:text="${item.groupName}">Group</span><span class="lg:hidden"> &middot; <span th:text="${item.categoryName}">Category</span></span></div>
                         <div class="md:hidden mt-1" th:if="${view.showCharacters}">
                             <div th:replace="~{inventory/browse :: bar(${item}, 'w-40')}"></div>
@@ -114,7 +121,7 @@
            th:text="#{inventory.capped(${#lists.size(view.items)})}">Showing the first 1,000 item types.</p>
 
         <div class="text-center mt-3" th:if="${view.more}">
-            <a id="show-more" class="btn btn-sm btn-outline" th:href="@{'/inventory?' + ${view.moreQuery}}"
+            <a id="show-more" data-keeps-place class="btn btn-sm btn-outline" th:href="@{'/inventory?' + ${view.moreQuery}}"
                th:attr="hx-get=@{'/inventory?' + ${view.moreQuery}}" hx-target="#browse" hx-push-url="true"
                th:text="#{inventory.showMore}">Show more</a>
         </div>

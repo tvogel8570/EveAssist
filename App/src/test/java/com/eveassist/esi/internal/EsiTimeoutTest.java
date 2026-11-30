@@ -37,6 +37,11 @@ class EsiTimeoutTest {
         }
 
         @Override
+        public void forget(String key) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public void forgetPrefix(String keyPrefix) {
         }
     };

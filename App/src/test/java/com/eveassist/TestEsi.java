@@ -1,9 +1,11 @@
 package com.eveassist;
 
 import com.eveassist.esi.CharacterAsset;
+import com.eveassist.esi.CharacterBlueprint;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.EsiResult;
 import com.eveassist.esi.MarketOrder;
+import com.eveassist.esi.MarketPrice;
 import com.eveassist.esi.PublicContract;
 import com.eveassist.esi.PublicContractItem;
 import com.eveassist.esi.StructureLookup;
@@ -36,6 +38,7 @@ public class TestEsi implements EsiClient {
         contractItems.clear();
         itemsAsked.clear();
         assets.clear();
+        blueprints.clear();
         assetsAsked.clear();
         staleAssets.clear();
         staleCorporationAssets.clear();
@@ -46,6 +49,7 @@ public class TestEsi implements EsiClient {
         corporationOf.clear();
         rolesOf.clear();
         corporationNames.clear();
+        corporationNamesAsked.clear();
         corporationAssets.clear();
         hangarNames.clear();
         corporationAssetsAsked.clear();
@@ -53,9 +57,58 @@ public class TestEsi implements EsiClient {
         namesAsked.clear();
         namesFailure = null;
         assetsGate = null;
+        corporationAssetsGate = null;
         assetsFailure = null;
+        corporationBlueprints.clear();
+        blueprintsAsked.clear();
+        corporationBlueprintsAsked.clear();
+        refusedDirectors.clear();
         sells.put(34, new BigDecimal("5.00"));
         sells.put(35, new BigDecimal("10.00"));
+        indexPrices.clear();
+        pricesDown = false;
+        pricesAsked = 0;
+        pricesModified = PRICES_MODIFIED;
+    }
+
+    private final Map<Integer, MarketPrice> indexPrices = new ConcurrentHashMap<>();
+    private volatile boolean pricesDown;
+    private volatile int pricesAsked;
+    /** ESI's {@code Last-Modified} for the price list: when CCP last changed it. */
+    public static final Instant PRICES_MODIFIED = Instant.parse("2026-11-18T20:41:10Z");
+    private volatile Instant pricesModified = PRICES_MODIFIED;
+
+    /** What {@code /markets/prices} says it was last changed. */
+    public void pricesModifiedAt(Instant modified) {
+        pricesModified = modified;
+    }
+
+    /** CCP's adjusted price of an item, as ESI's {@code /markets/prices} would give it. A null average is left out, as ESI does. */
+    public void adjustedPrice(int type, String adjusted) {
+        indexPrices.put(type, new MarketPrice(type, new BigDecimal(adjusted), null));
+    }
+
+    /** From now on {@code /markets/prices} fails, as when ESI is down. */
+    public void failPrices() {
+        pricesDown = true;
+    }
+
+    /** How many times {@code /markets/prices} was asked since the last reset. */
+    public int pricesAsked() {
+        return pricesAsked;
+    }
+
+    @Override
+    public void forgetMarketPrices() {
+    }
+
+    @Override
+    public EsiResult<List<MarketPrice>> marketPrices() {
+        pricesAsked++;
+        if (pricesDown) {
+            return EsiResult.failed("test ESI is down for /markets/prices");
+        }
+        return EsiResult.updated(List.copyOf(indexPrices.values()), Instant.now().plusSeconds(3600), pricesModified);
     }
 
     public void sell(int type, String price) {
@@ -68,6 +121,57 @@ public class TestEsi implements EsiClient {
 
     private final Map<Long, EsiResult<List<CharacterAsset>>> assets = new ConcurrentHashMap<>();
     private final List<Long> assetsAsked = new CopyOnWriteArrayList<>();
+
+    private final Map<Long, EsiResult<List<CharacterBlueprint>>> blueprints = new ConcurrentHashMap<>();
+    private final List<Long> blueprintsAsked = new CopyOnWriteArrayList<>();
+    private final Map<Long, EsiResult<List<CharacterBlueprint>>> corporationBlueprints = new ConcurrentHashMap<>();
+    private final List<String> corporationBlueprintsAsked = new CopyOnWriteArrayList<>();
+    private final java.util.Set<Long> refusedDirectors = ConcurrentHashMap.newKeySet();
+
+    /** From now on corporation calls made through this character fail, as for a Director who lost the role. */
+    public void refuseDirector(long eveCharacterId) {
+        refusedDirectors.add(eveCharacterId);
+    }
+
+    /** Undoes {@link #refuseDirector}, as if the role was given back. */
+    public void acceptDirector(long eveCharacterId) {
+        refusedDirectors.remove(eveCharacterId);
+    }
+
+
+    public void blueprintsOf(long eveCharacterId, List<CharacterBlueprint> list) {
+        blueprints.put(eveCharacterId, EsiResult.updated(List.copyOf(list), Instant.now().plusSeconds(3600)));
+    }
+
+    public List<Long> blueprintsAsked() {
+        return List.copyOf(blueprintsAsked);
+    }
+
+    public void corporationBlueprintsOf(long eveCorporationId, List<CharacterBlueprint> list) {
+        corporationBlueprints.put(eveCorporationId,
+                EsiResult.updated(List.copyOf(list), Instant.now().plusSeconds(3600)));
+    }
+
+    public List<String> corporationBlueprintsAsked() {
+        return List.copyOf(corporationBlueprintsAsked);
+    }
+
+    @Override
+    public EsiResult<List<CharacterBlueprint>> characterBlueprints(long eveCharacterId) {
+        blueprintsAsked.add(eveCharacterId);
+        return blueprints.getOrDefault(eveCharacterId,
+                EsiResult.updated(List.of(), Instant.now().plusSeconds(3600)));
+    }
+
+    @Override
+    public EsiResult<List<CharacterBlueprint>> corporationBlueprints(long eveCorporationId, long viaEveCharacterId) {
+        corporationBlueprintsAsked.add(eveCorporationId + ":" + viaEveCharacterId);
+        if (refusedDirectors.contains(viaEveCharacterId)) {
+            return EsiResult.failed("ESI refused the Director (403)");
+        }
+        return corporationBlueprints.getOrDefault(eveCorporationId,
+                EsiResult.updated(List.of(), Instant.now().plusSeconds(3600)));
+    }
 
     /** What ESI answers for a character's assets from now on. A character with no answer set gets an empty list. */
     public void assetsOf(long eveCharacterId, List<CharacterAsset> list) {
@@ -135,6 +239,12 @@ public class TestEsi implements EsiClient {
 
     private volatile java.util.concurrent.CountDownLatch assetsGate;
     private volatile RuntimeException assetsFailure;
+    private volatile java.util.concurrent.CountDownLatch corporationAssetsGate;
+
+    /** Holds every corporation asset call until the latch opens, so a test can look at a run that is still going. */
+    public void holdCorporationAssetCalls(java.util.concurrent.CountDownLatch gate) {
+        corporationAssetsGate = gate;
+    }
 
     /** Makes every asset call throw, as an ESI client does for a failure it did not expect. */
     public void throwOnAssets(RuntimeException failure) {
@@ -166,6 +276,7 @@ public class TestEsi implements EsiClient {
     private final Map<Long, Long> corporationOf = new ConcurrentHashMap<>();
     private final Map<Long, Set<String>> rolesOf = new ConcurrentHashMap<>();
     private final Map<Long, String> corporationNames = new ConcurrentHashMap<>();
+    private final List<Long> corporationNamesAsked = new CopyOnWriteArrayList<>();
     private final Map<Long, EsiResult<List<CharacterAsset>>> corporationAssets = new ConcurrentHashMap<>();
     private final Map<Long, Map<Integer, String>> hangarNames = new ConcurrentHashMap<>();
     private final List<String> corporationAssetsAsked = new CopyOnWriteArrayList<>();
@@ -178,6 +289,11 @@ public class TestEsi implements EsiClient {
 
     public void corporationNamed(long corporationId, String name) {
         corporationNames.put(corporationId, name);
+    }
+
+    /** The corporations whose names were asked for so far, in the order made. */
+    public List<Long> corporationNamesAsked() {
+        return List.copyOf(corporationNamesAsked);
     }
 
     /** What ESI answers for a corporation's assets from now on. */
@@ -240,6 +356,7 @@ public class TestEsi implements EsiClient {
 
     @Override
     public EsiResult<String> corporationName(long eveCorporationId) {
+        corporationNamesAsked.add(eveCorporationId);
         var name = corporationNames.get(eveCorporationId);
         return name == null ? EsiResult.failed("test ESI does not know the corporation")
                 : EsiResult.updated(name, Instant.now().plusSeconds(3600));
@@ -248,6 +365,17 @@ public class TestEsi implements EsiClient {
     @Override
     public EsiResult<List<CharacterAsset>> corporationAssets(long eveCorporationId, long viaEveCharacterId) {
         corporationAssetsAsked.add(eveCorporationId + ":" + viaEveCharacterId);
+        var gate = corporationAssetsGate;
+        if (gate != null) {
+            try {
+                gate.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        if (refusedDirectors.contains(viaEveCharacterId)) {
+            return EsiResult.failed("ESI refused the Director (403)");
+        }
         return corporationAssets.getOrDefault(eveCorporationId,
                 EsiResult.updated(List.of(), Instant.now().plusSeconds(3600)));
     }
@@ -322,6 +450,27 @@ public class TestEsi implements EsiClient {
                 ? List.<MarketOrder>of()
                 : List.of(new MarketOrder(typeId * 10L, typeId, JITA_4_4, false, price, 1000));
         return EsiResult.updated(orders, Instant.now().plusSeconds(300));
+    }
+
+    /** The shared tests have no use for a region's whole book; the tests of its loader script their own. */
+    @Override
+    public EsiResult<List<MarketOrder>> regionMarketOrders(
+            int regionId, java.util.function.Predicate<MarketOrder> keep, int atOnce, java.util.function.BooleanSupplier stop) {
+        return EsiResult.failed("test ESI has no whole order book");
+    }
+
+    @Override
+    public void forgetRegionMarketOrders(int regionId) {
+    }
+
+    /** As for the order book: the tests of the history loader script their own. */
+    @Override
+    public EsiResult<List<com.eveassist.esi.MarketHistoryDay>> marketHistory(int regionId, int typeId) {
+        return EsiResult.failed("test ESI has no market history");
+    }
+
+    @Override
+    public void forgetMarketHistory(int regionId, int typeId) {
     }
 
     private final List<PublicContract> contracts = new CopyOnWriteArrayList<>();
