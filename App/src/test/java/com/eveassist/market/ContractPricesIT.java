@@ -106,9 +106,9 @@ class ContractPricesIT extends IntegrationTest {
         var second = new TypeId(BLUEPRINT + 11);
         var unoffered = new TypeId(BLUEPRINT + 12);
         // one contract holds both: 1,000 over 10 runs. Another holds the first alone, dearer
-        esi.contract(contract(9_500_001, "item_exchange", "1000"),
+        esi.contract(contract(9_550_001, "item_exchange", "1000"),
                 List.of(copy(1, first.value(), 0, 0, 5), copy(2, second.value(), 0, 0, 5)));
-        esi.contract(contract(9_500_002, "item_exchange", "3000"), List.of(copy(1, first.value(), 0, 0, 10)));
+        esi.contract(contract(9_550_002, "item_exchange", "3000"), List.of(copy(1, first.value(), 0, 0, 10)));
         market.refreshContracts(10);
 
         var quotes = market.bpcPrices(List.of(first, second, unoffered), 0, 0);
