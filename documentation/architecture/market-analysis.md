@@ -117,6 +117,15 @@ its stop line, reading and storing included, and stored prices for 19,234 items 
 price, 18,104 with a buy price), 1.6 MB with the index. The next scheduled load, 30 minutes later,
 replaced those rows in **16.5 s** (19,234 items from 344,117 orders).
 
+**In production** (v0.4.0), from the logs of 2026-11-30, 03:30 to 17:00 UTC:
+
+- The 15 loads from 03:30 to 10:30 each read in one pass and took **17.8 to 22.3 s**.
+- The 11:00 load failed on an ESI 504.
+- All **12** loads from 11:30 to 17:00 found that the pages changed while being read, waited for the next copy and took
+  **5 m 46 s to 5 m 55 s**. They started at :00:54 and :30:54, and the copy they began on expired about 17 s later (the
+  next one was due at :06:11 or :36:11). The likely cause is that ESI's expiry times moved around its 11:00 downtime,
+  which has not been confirmed.
+
 ### History
 
 **Built** (2026-11-29): `HistoryLoader`, `HistorySchedule`, `HistoryRules` and `MarketHistoryRepository` in
@@ -166,6 +175,15 @@ unchanged. The remaining error limit was not logged.
 - A day without a row counts as zero, as in the [measurement](../requirements/market-analysis.md#minimum-volume).
 - About 4,000 requests: under **3 minutes** in the first pass. No rate limit is documented for the route, so the
   loader watches the error limit and the checkpoint in [Background fetches](esi.md#background-fetches) applies.
+
+**In production** (v0.4.0), from the logs of 2026-11-30 (UTC):
+
+- The first pass, at 03:31, read **4,065 items in 2 m 32 s**, none failed, lowest error allowance seen 100.
+- The next day's data, from 11:16: **2,317 read in 1 m 59 s and 43 failed**. The first problem logged was an ESI
+  **429** for the history route, which the OpenAPI spec lists no rate limit for. ESI's rate limiting page warns that
+  some routes have a hidden limiter that answers 429. What set it off is not known: the first pass asked faster and got
+  none. The run at 11:31 read the remaining **1,748 in 1 m 06 s**, none failed.
+- **Unchanged from the day before: 0 of 4,065**, over those two runs. This is one day.
 
 ### Own price history
 
@@ -271,7 +289,12 @@ One use case, synchronous:
 
   The page before a run was 352 KB, almost all of it the market tree (0.05 to 0.25 s to load), and building the tree took
   6 to 13 ms. The stored results of both analyses (3,149 rows) took **14 MB**, about 4.5 KB an item. Of the 2,868, 200
-  had no margin. **Not measured:** the production computer and database, or several users at once.
+  had no margin. **Not measured here:** the production computer and database, or several users at once.
+- **In production** (v0.4.0), one run by one user on 2026-11-30: **2,903 items in 2.23 s** by the run's log line, whose
+  timer starts after the prices are loaded. The web server timed the whole request at **3.95 s**, and the result page
+  loaded after it at **0.34 s**. Page loads before the run took 0.09 to 0.19 s, and saving settings 0.03 to 0.06 s. Where
+  the rest of the request's time goes is not known. The development figures above had `fsync` off, so they do not
+  compare directly. **Not measured:** several users at once.
 - **The ranking is not yet usable for decisions:** 275 of the 2,868 showed a margin over 90%, headed by items such as
   the Praxis and the Gnosis whose blueprints cannot be bought. Step 4's filters are what remove them.
 
@@ -375,4 +398,5 @@ Each step is merged on its own, with its tests, and is useful or observable by i
 
 ## Open questions
 
-None at present. Left to measure: how many items a later day's history pass finds unchanged.
+None at present. Left to measure: summing up a full day of 48 order book loads in production, an analysis run with
+several users at once, and whether later days' history passes also find nothing unchanged.
