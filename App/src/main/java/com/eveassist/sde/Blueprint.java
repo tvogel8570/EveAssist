@@ -3,8 +3,8 @@ package com.eveassist.sde;
 /**
  * The manufacturing blueprint of a product.
  *
- * @param soldOnMarket whether it has a place in the market tree, which an original sold by NPCs has. That is only a sign
- *                     of whether it can be bought
+ * @param soldByNpcs whether the SDE lists it among what an NPC corporation trades, so that an original can be bought.
+ *                   Having a place in the market tree does not say so: many blueprints have one and are not sold
  */
-public record Blueprint(TypeId type, boolean soldOnMarket) {
+public record Blueprint(TypeId type, boolean soldByNpcs) {
 }

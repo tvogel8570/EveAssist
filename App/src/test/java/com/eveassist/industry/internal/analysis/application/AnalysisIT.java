@@ -385,7 +385,7 @@ class AnalysisIT extends IntegrationTest {
     }
 
     @Test
-    void aBlueprintNeitherTheMarketNorContractsOfferIsMarkedAndHiddenUntilAsked() {
+    void aBlueprintNeitherNpcsNorContractsOfferIsMarkedAndHiddenUntilAsked() {
         var owner = owner();
         var id = editing.create(owner, "Drones", Set.of(4));
         price(DRONE, "1000", "900");

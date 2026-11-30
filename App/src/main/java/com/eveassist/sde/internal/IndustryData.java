@@ -90,7 +90,8 @@ public class IndustryData {
                 .list());
         var byProduct = new HashMap<TypeId, Blueprint>();
         jdbc.sql("""
-                SELECT p."productTypeID", p."typeID", b."marketGroupID" IS NOT NULL AS sold
+                SELECT p."productTypeID", p."typeID",
+                    EXISTS (SELECT 1 FROM sde."crpNPCCorporationTrades" npc WHERE npc."typeID" = p."typeID") AS sold
                 FROM sde."industryActivityProducts" p
                 JOIN sde."invTypes" b ON b."typeID" = p."typeID" AND b.published
                 WHERE p."activityID" = :activity
@@ -133,6 +134,10 @@ public class IndustryData {
     private static boolean canBeCosted(Recipe recipe) {
         return recipe != null
                 && recipe.materials().stream().noneMatch(material -> material.material().equals(recipe.product()));
+    }
+
+    public Map<TypeId, Blueprint> blueprints() {
+        return blueprintsByProduct;
     }
 
     public Optional<Blueprint> blueprintOf(TypeId product) {

@@ -3,7 +3,9 @@ package com.eveassist.industry.internal.analysis.web;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.eveassist.IntegrationTest;
+import com.eveassist.esi.MarketHistoryDay;
 import com.eveassist.identity.internal.TestSignIn;
+import com.eveassist.market.internal.MarketHistoryRepository;
 import com.eveassist.market.internal.MarketPriceRepository;
 import com.eveassist.market.internal.SnapshotPrice;
 import com.eveassist.market.internal.TradeHub;
@@ -13,8 +15,10 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
@@ -25,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** An analysis in a real browser: choose a group, set it up, run it, and what the page does by script. */
 @Import(TestSignIn.class)
@@ -55,8 +60,17 @@ class AnalysisBrowserIT extends IntegrationTest {
         playwright.close();
     }
 
+    @Autowired
+    MarketHistoryRepository history;
+
+    @Autowired
+    JdbcClient jdbc;
+
     @BeforeEach
     void openANewAnalysis() {
+        for (var table : new String[] {"market_history", "market_history_fetch"}) {
+            jdbc.sql("DELETE FROM " + table + " WHERE region_id = :region").param("region", TradeHub.JITA.regionId()).update();
+        }
         snapshot.replace(TradeHub.JITA.regionId(), Stream.of(TRITANIUM, PILOTS_MINERAL, COMPONENT, HAULER).collect(
                 Collectors.toMap(type -> type, type -> new SnapshotPrice(new BigDecimal(type.equals(HAULER) ? "5000" : "10"),
                         BigDecimal.ONE))), Instant.parse("2026-11-29T12:00:00Z"));
@@ -157,27 +171,41 @@ class AnalysisBrowserIT extends IntegrationTest {
 
     @Test
     void aFilterAppliesAtOnceWithoutLoadingThePageAndIsStillThereAfterwards() {
-        page.click("#inside-2 > summary");
-        page.check("#branch-1");
+        // the hauler traded on one day, which the default of 10 days hides; the component has no history yet
+        history.store(TradeHub.JITA.regionId(), HAULER, List.of(new MarketHistoryDay(LocalDate.parse("2026-11-28"),
+                BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, 1, 1)), List.of(), Instant.parse("2026-11-29T12:00:00Z"));
+        page.check("#branch-2");
         page.click("#save-settings");
         page.locator("#analysis-done").waitFor();
         page.click("#run-analysis");
         page.locator("#result-table").waitFor();
+        assertThat(page.locator("#result-table tbody tr").count()).isEqualTo(1);
         page.evaluate("() => window.notReloaded = true");
 
-        // no history has been read for these, so the volume filters leave them; none lacks a margin
+        // none lacks a margin, so this box hides nothing
         page.uncheck("input[name=includeNoMargin]");
-        page.fill("input[name=minDaysTraded]", "3");
-        page.locator("input[name=minIskPerDay]").focus();
-        page.waitForFunction("() => document.querySelector('#filter-form') && !document.querySelector('.htmx-request')");
-        page.waitForTimeout(500);
+        page.fill("input[name=minDaysTraded]", "1");
+        // past the days box's own delay, so that what follows can only be sent by the ISK box; its ISK still hides
+        page.waitForTimeout(3000);
+        assertThat(page.locator("#result-table tbody tr").count()).isEqualTo(1);
+        // the box still has the focus: it was the pause that sent it
+        assertThat(jdbc.sql("SELECT min_days_traded FROM analysis WHERE public_id = :id")
+                .param("id", UUID.fromString(page.url().substring(page.url().lastIndexOf('/') + 1).split("[?#]")[0]))
+                .query(Integer.class).single()).isEqualTo(1);
+        page.fill("input[name=minIskPerDay]", "0");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr').length === 2");
 
         assertThat(page.evaluate("() => window.notReloaded")).isEqualTo(true);
         assertThat(page.locator("#result-list").count()).isEqualTo(1);
-        assertThat(page.locator("#result-table tbody tr").count()).isEqualTo(2);
+        assertThat(page.inputValue("input[name=minIskPerDay]")).isEqualTo("0");
+        // the list can be drawn before the last change is stored
+        page.waitForFunction("() => !document.querySelector('.htmx-request')");
+        page.waitForTimeout(500);
         page.reload();
         page.locator("#filter-form").waitFor();
-        assertThat(page.inputValue("input[name=minDaysTraded]")).isEqualTo("3");
+        assertThat(page.inputValue("input[name=minDaysTraded]")).isEqualTo("1");
+        assertThat(page.inputValue("input[name=minIskPerDay]")).isEqualTo("0");
         assertThat(page.isChecked("input[name=includeNoMargin]")).isFalse();
+        assertThat(page.locator("#result-table tbody tr").count()).isEqualTo(2);
     }
 }

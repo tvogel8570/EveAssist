@@ -119,12 +119,12 @@
         <!--/* the filters stand outside what a change draws again, so the box being typed in is never replaced */-->
         <form id="filter-form" class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-box bg-base-200 px-4 py-3 mb-2 text-sm"
               th:with="f=${analysis.filters}" th:attr="hx-post=@{/analyses/{id}/filters(id=${analysis.id.value})}"
-              hx-trigger="change, input changed delay:2s from:find input[type=number], submit" hx-target="#result-list" hx-swap="outerHTML" hx-sync="this:replace">
+              hx-trigger="change, input changed delay:2s from:#filter-days, input changed delay:2s from:#filter-isk, submit" hx-target="#result-list" hx-swap="outerHTML" hx-sync="this:replace">
             <span class="opacity-70" th:text="#{analysis.filter.show}">Show items with</span>
             <label class="flex items-center gap-2"><span th:text="#{analysis.filter.days}">days traded, of 15, at least</span>
-                <input class="input input-sm w-20" type="number" name="minDaysTraded" min="0" max="15" step="1" required th:value="${f.minDaysTraded}"></label>
+                <input id="filter-days" class="input input-sm w-20" type="number" name="minDaysTraded" min="0" max="15" step="1" required th:value="${f.minDaysTraded}"></label>
             <label class="flex items-center gap-2"><span th:text="#{analysis.filter.isk}">ISK a day at least</span>
-                <input class="input input-sm w-36" type="number" name="minIskPerDay" min="0" step="any" required th:value="${f.minIskPerDay.stripTrailingZeros().toPlainString()}"></label>
+                <input id="filter-isk" class="input input-sm w-36" type="number" name="minIskPerDay" min="0" step="any" required th:value="${f.minIskPerDay.stripTrailingZeros().toPlainString()}"></label>
             <label class="flex items-center gap-2 cursor-pointer"><input class="checkbox checkbox-sm checkbox-primary" type="checkbox" name="showUnobtainable" value="true" th:checked="${f.showUnobtainable}">
                 <span th:text="#{analysis.filter.unobtainable}">Unobtainable blueprints</span></label>
             <label class="flex items-center gap-2 cursor-pointer"><input class="checkbox checkbox-sm checkbox-primary" type="checkbox" name="includeNoMargin" value="true" th:checked="${f.includeNoMargin}">

@@ -59,9 +59,11 @@ class SdeIndustryDataIT extends IntegrationTest {
     }
 
     @Test
-    void aProductsBlueprintSaysWhetherTheMarketSellsIt() {
+    void aProductsBlueprintSaysWhetherNpcsSellIt() {
         assertThat(sde.blueprintOf(HAULER)).contains(new Blueprint(new TypeId(2001), true));
         assertThat(sde.blueprintOf(ZETA_DRONE)).contains(new Blueprint(new TypeId(2022), false));
+        assertThat(sde.blueprints()).containsEntry(HAULER, new Blueprint(new TypeId(2001), true))
+                .containsEntry(ZETA_DRONE, new Blueprint(new TypeId(2022), false)).doesNotContainKey(TRITANIUM);
         // Tritanium is mined
         assertThat(sde.blueprintOf(TRITANIUM)).isEmpty();
     }

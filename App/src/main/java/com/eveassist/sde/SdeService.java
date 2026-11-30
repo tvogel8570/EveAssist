@@ -3,6 +3,7 @@ package com.eveassist.sde;
 import com.eveassist.sde.internal.IndustryData;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Service;
@@ -88,6 +89,11 @@ public class SdeService {
     /** The manufacturing blueprint of a product, or empty for an item none makes. */
     public Optional<Blueprint> blueprintOf(TypeId product) {
         return data.blueprintOf(product);
+    }
+
+    /** The manufacturing blueprint of every product that has one. */
+    public Map<TypeId, Blueprint> blueprints() {
+        return data.blueprints();
     }
 
     /** Every branch of the game's market tree. */

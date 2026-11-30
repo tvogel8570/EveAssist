@@ -63,8 +63,8 @@ analysis](#running-an-analysis)).
 | Module | Adds | Notes |
 |---|---|---|
 | `esi` | Reading a region's whole order book and an item's market history | Public routes |
-| `market` | The two loaders, their tables and a public read service: prices, history figures and blueprint copy prices for many items at once | Public data, so no viewer. `bpcPrice` takes one blueprint today |
-| `sde` | The market tree, the items under a branch, each item's kind (tech level, capital ship, capital part), and each recipe's blueprint with whether it has a market group | In memory, as the other industry data ([agreed](data.md#costing-in-memory)). `Recipe` does not name its blueprint today |
+| `market` | The two loaders, their tables and a public read service: prices, history figures and blueprint copy prices for many items at once | Public data, so no viewer. |
+| `sde` | The market tree, the items under a branch, each item's kind (tech level, capital ship, capital part), and each recipe's blueprint with whether NPCs sell it | In memory, as the other industry data ([agreed](data.md#costing-in-memory)). `Recipe` does not name its blueprint today |
 | `industry` | A feature folder `internal.analysis` (`domain`, `application`, `persistence`, `web`) | Uses `costing`, `facility`, `project` (for its defaults and to start a project) and `shared`. One line in the feature table of `ArchitectureRules` |
 
 No new module dependency is needed: `industry` may already use `identity`, `sde` and `market`.
@@ -241,11 +241,13 @@ One use case, synchronous:
 - An item with an unpriced material has **no cost, profit or margin**. One that cannot be sold at the selling basis has a
   cost and no margin.
 - Jobs are cut at **least cost**, the built-in split of a project.
-- **Blueprints** (`BlueprintOffers`), for level one items and parts: one the market sells has no cost counted. One it
-  does not sell is charged at its contract price per run, at ME 0 / TE 0, with a "rough" warning. One that neither
-  offers marks its item **unobtainable**, and as a part it is **bought** (the developer, 2026-11-30). "Sold on the
-  market" is that the blueprint has a market group. Contracts are asked for the copies at ME 0 / TE 0; where only
-  better ones are offered their price is used and the item still costed at 0 / 0.
+- **Blueprints** (`BlueprintOffers`), for level one items and parts: one **NPCs sell** has no cost counted. One they
+  do not sell is charged at its contract price per run, at ME 0 / TE 0, with a "rough" warning. One that neither
+  offers marks its item **unobtainable**, and as a part it is **bought** (the developer, 2026-11-30). "NPCs sell" is
+  that the SDE table `crpNPCCorporationTrades` lists the blueprint
+  ([checked](../requirements/market-analysis.md#having-a-market-group-was-not-enough)). Contracts are asked for the
+  copies at ME 0 / TE 0; where only better ones are offered their price is used and the item still costed at 0 / 0. A
+  run asks for all those prices in **one read** before it costs anything (`MarketService.bpcPrices`).
 - **Parts.** Tech II and III parts are **bought**, because their blueprint cost is not worked out, except capital parts,
   which are built at ME 10 / TE 10.
 - **Cheapest** (`PartChoice` in `costing`, agreed as an estimate): a part's unit cost is its materials, at their
@@ -323,6 +325,18 @@ The analysis tables are account-owned, with `ON DELETE CASCADE` from the account
   latest day stored for any item) and whether it is unobtainable. **The price warning** compares the price the selling
   basis uses with 1.3 times the 15-day average, worked out when the run is made (the developer, 2026-11-30).
 - The migration marks every result stored before it as out of date.
+
+Measured 2026-11-30 on a copy of the development data (disk syncing off), with a facility chosen:
+
+| Run | Items | Time |
+|---|---|---|
+| All groups | 2,868 | 0.5 to 0.9 s |
+| Ammunition | 281 | 0.2 s |
+| Ships | 255 | 0.2 s |
+
+Reading the contract prices of the 2,418 blueprints no NPC sells took **50 to 60 ms**. Asked one at a time, as the
+filters were first built, 1,236 of them took 2.2 to 2.5 s and a run of all groups 2.9 to 4.0 s. The first run right
+after loading a database, before its statistics were refreshed, once took 55 s.
 
 The rest of this section is **not built**: sorting, the breakdown panel and its circle, the widening and CSV (step 5).
 

@@ -12,9 +12,9 @@ import org.jmolecules.ddd.annotation.ValueObject;
 public record BlueprintOffer(Source source, BigDecimal costPerRun) {
 
     public enum Source {
-        /** Sold on the market, or a kind the rule does not look at. Its cost is not counted. */
+        /** Sold by NPCs, or a kind the rule does not look at. Its cost is not counted. */
         MARKET,
-        /** Not sold on the market, and offered on public contracts as copies. */
+        /** No NPC sells it, and public contracts offer copies. */
         CONTRACT,
         /** Neither, so it is taken that it cannot be bought. */
         UNOBTAINABLE

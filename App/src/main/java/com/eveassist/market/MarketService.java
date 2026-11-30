@@ -104,6 +104,11 @@ public class MarketService {
         return contractPrices.bpcPrice(THE_FORGE, blueprint, me, te);
     }
 
+    /** As {@link #bpcPrice} for many blueprints at once. A blueprint no contract offers has no entry. */
+    public java.util.Map<TypeId, BpcQuote> bpcPrices(java.util.Collection<TypeId> blueprints, int me, int te) {
+        return contractPrices.bpcPrices(THE_FORGE, blueprints, me, te);
+    }
+
     /** How current the stored contracts are, for saying so next to a price. */
     public ContractStatus contractStatus() {
         return contractPrices.status(THE_FORGE);

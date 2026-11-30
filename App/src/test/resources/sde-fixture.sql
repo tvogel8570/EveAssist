@@ -63,11 +63,14 @@ INSERT INTO sde."invGroups" VALUES (902, 6, 'Jump Freighter');
 INSERT INTO sde."invTypes" VALUES (1020, 902, 'Zeta Freighter', true), (1021, 1, 'Zeta Silo', true),
     (2020, 4, 'Zeta Freighter Blueprint', true), (2021, 4, 'Zeta Silo Blueprint', true);
 UPDATE sde."invTypes" SET "marketGroupID" = 4 WHERE "typeID" IN (1020, 1021);
--- A level one drone there too, whose blueprint the market does not sell
+-- A level one drone there too, whose blueprint no NPC sells although it has a place in the market tree
 INSERT INTO sde."invTypes" VALUES (1022, 1, 'Zeta Drone', true), (2022, 4, 'Zeta Drone Blueprint', true);
 UPDATE sde."invTypes" SET "marketGroupID" = 4 WHERE "typeID" = 1022;
--- the originals the market sells; the other blueprints have no market group
-UPDATE sde."invTypes" SET "marketGroupID" = 1 WHERE "typeID" IN (2001, 2002);
+UPDATE sde."invTypes" SET "marketGroupID" = 4 WHERE "typeID" = 2022;
+-- What NPC corporations trade: two blueprint originals. No NPC sells the other blueprints
+CREATE TABLE sde."crpNPCCorporationTrades" ("corporationID" integer NOT NULL, "typeID" integer NOT NULL,
+    value double precision, PRIMARY KEY ("corporationID", "typeID"));
+INSERT INTO sde."crpNPCCorporationTrades" VALUES (1000001, 2001, 1), (1000002, 2001, 1), (1000001, 2002, 1);
 
 CREATE TABLE sde."industryActivityProducts" ("typeID" integer, "activityID" integer, "productTypeID" integer, quantity integer);
 INSERT INTO sde."industryActivityProducts" VALUES
