@@ -124,7 +124,9 @@ class AnalysisController {
             @RequestParam(defaultValue = "false") boolean showUnobtainable,
             @RequestParam(defaultValue = "false") boolean includeNoMargin, Model model) {
         var analysisId = new AnalysisId(id);
-        editing.filter(viewer, analysisId, new ResultFilters(minDaysTraded, minIskPerDay, showUnobtainable, includeNoMargin));
+        var filters = new ResultFilters(minDaysTraded, minIskPerDay, showUnobtainable, includeNoMargin);
+        filters.requireEnterable();
+        editing.filter(viewer, analysisId, filters);
         model.addAttribute("overview", queries.get(viewer, analysisId));
         result(viewer, analysisId, ROWS_AT_A_TIME, model);
         return "analyses/page :: resultList";

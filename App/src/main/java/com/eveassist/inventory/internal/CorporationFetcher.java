@@ -220,8 +220,18 @@ public class CorporationFetcher {
             }
             try {
                 switch (result.outcome()) {
-                    case UPDATED -> corporations.replace(corporation.id(), result.data(),
-                            namesOf(corporation, director, result.data()), now);
+                    case UPDATED -> {
+                        var names = namesOf(corporation, director, result.data());
+                        try {
+                            corporations.replace(corporation.id(), result.data(), names, now);
+                        } catch (RuntimeException e) {
+                            log.warn("Storing the assets of a corporation failed: {}", e.getClass().getSimpleName());
+                            // the answer is remembered and not stored: forget it, so that the next read is the whole list
+                            esi.forgetCorporation(corporation.eveCorporationId());
+                            recordFailure(corporation.id(), now, "The fetch failed unexpectedly");
+                            return;
+                        }
+                    }
                     case UNCHANGED -> {
                         corporations.recordUnchanged(corporation.id(), now);
                         if (rereadNames) {

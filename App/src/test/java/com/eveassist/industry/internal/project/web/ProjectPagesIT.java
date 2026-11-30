@@ -642,7 +642,7 @@ class ProjectPagesIT extends IntegrationTest {
         // 1 Hauler at the typed 1,250,000, with no premium, rounded up to the quote step
         page(sub, id).andExpect(content().string(not(containsString("has no Jita price"))))
                 .andExpect(content().string(containsString("id=\"quote-price\"")))
-                .andExpect(content().string(containsString("1,250,000 ISK")))
+                .andExpect(content().string(containsString("1,250,000.00 ISK")))
                 .andExpect(content().string(not(containsString("id=\"cannot-issue\""))));
         assertThat(jdbc.sql("""
                 SELECT p.source FROM project_price p JOIN project j ON j.id = p.project_id WHERE j.public_id = :id AND p.type_id = :type
@@ -751,5 +751,116 @@ class ProjectPagesIT extends IntegrationTest {
         page(sub, id).andExpect(content().string(containsString("name=\"maxJobDays\" value=\"1.5\"")))
                 .andExpect(content().string(containsString("id=\"banner-stale\"")));
     }
-}
 
+    @Test
+    void savingSettingsWithAFacilityDeletedElsewhereIsAMessageOnThePage() throws Exception {
+        var sub = newSub();
+        var id = started(sub);
+        var gone = azbel(sub);
+        jdbc.sql("DELETE FROM facility WHERE public_id = :id").param("id", gone).update();
+        var before = versionOf(id);
+
+        mvc.perform(post("/projects/" + id + "/config").param("expectedVersion", String.valueOf(before))
+                        .param("defaultFacility", gone.toString()).with(signedIn(sub)).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("error", "facilityGone"));
+
+        assertThat(versionOf(id)).isEqualTo(before);
+    }
+
+    @Test
+    void aHugeFeeIsRefusedWithAMessage() throws Exception {
+        var sub = newSub();
+        var id = started(sub);
+        var before = versionOf(id);
+
+        for (var field : new String[] {"contractFee", "iskPerHour", "iskPerCubicMeter", "quoteStep", "premiumPercent"}) {
+            mvc.perform(post("/projects/" + id + "/config").param("expectedVersion", String.valueOf(before))
+                            .param(field, "1e19").with(signedIn(sub)).with(csrf()))
+                    .andExpect(status().is3xxRedirection()).andExpect(flash().attributeExists("error"));
+        }
+        mvc.perform(post("/projects/" + id + "/items/" + HAULER.value()).param("expectedVersion", String.valueOf(before))
+                        .param("me", "1").param("te", "2").param("facility", "").param("blueprintCostPerRun", "1e19")
+                        .with(signedIn(sub)).with(csrf()))
+                .andExpect(status().is3xxRedirection()).andExpect(flash().attributeExists("error"));
+
+        assertThat(versionOf(id)).isEqualTo(before);
+    }
+
+    @Test
+    void theLatestQuoteOfSeveralOffersTheTwoWaysToDeleteItAndOthersOffer0ne() throws Exception {
+        var sub = newSub();
+        var id = quotable(sub);
+        for (int number = 1; number <= 2; number++) {
+            if (number > 1) {
+                mvc.perform(post("/projects/" + id + "/quotes/1/new-version").param("expectedVersion", String.valueOf(versionOf(id)))
+                        .with(signedIn(sub)).with(csrf()));
+                mvc.perform(post("/projects/" + id + "/cost").with(signedIn(sub)).with(csrf()));
+            }
+            mvc.perform(post("/projects/" + id + "/quotes").param("expectedVersion", String.valueOf(versionOf(id)))
+                    .with(signedIn(sub)).with(csrf()));
+        }
+
+        var html = rendered(page(sub, id)).andReturn().getResponse().getContentAsString();
+
+        assertThat(html).contains("id=\"delete-quote-draft-2\"", "id=\"delete-quote-previous-2\"", "Delete and go back to quote 1",
+                "id=\"delete-quote-confirm-1\"").doesNotContain("id=\"delete-quote-confirm-2\"", "id=\"delete-quote-draft-1\"");
+
+        mvc.perform(post("/projects/" + id + "/quotes/2/delete").with(signedIn(sub)).with(csrf()))
+                .andExpect(flash().attribute("error", "quoteChoice"));
+        mvc.perform(post("/projects/" + id + "/quotes/2/delete").param("then", "DRAFT").with(signedIn(sub)).with(csrf()))
+                .andExpect(status().is3xxRedirection());
+        assertThat(jdbc.sql("SELECT status FROM project WHERE public_id = :id").param("id", id).query(String.class).single())
+                .isEqualTo("draft");
+    }
+
+    @Test
+    void aProjectStoredAboveWhatMayBeEnteredStillOpensAndAPercentIsJudgedAsStored() throws Exception {
+        var sub = newSub();
+        var id = started(sub);
+        jdbc.sql("UPDATE project SET contract_fee = 5e16, premium_percent = 999.5 WHERE public_id = :id").param("id", id).update();
+
+        rendered(page(sub, id)).andExpect(status().isOk());
+
+        jdbc.sql("UPDATE project SET contract_fee = 0, premium_percent = 0 WHERE public_id = :id").param("id", id).update();
+        for (var field : new String[][] {{"premiumPercent", "-99.999999"}, {"marginPercent", "99.999999"}}) {
+            mvc.perform(post("/projects/" + id + "/config").param("expectedVersion", String.valueOf(versionOf(id)))
+                            .param(field[0], field[1]).with(signedIn(sub)).with(csrf()))
+                    .andExpect(status().is3xxRedirection()).andExpect(flash().attributeExists("error"));
+        }
+    }
+
+    @Test
+    void theCardShowsWhatTheBuyerIsGivenBeforeAndAfterTheQuoteIsIssued() throws Exception {
+        var sub = newSub();
+        var id = quotable(sub);
+        // many units, so that rounding each price up moves the total visibly
+        mvc.perform(post("/projects/" + id + "/products/" + HAULER.value() + "/quantity").param("expectedVersion", String.valueOf(versionOf(id)))
+                .param("quantity", "700001").with(signedIn(sub)).with(csrf())).andExpect(status().is3xxRedirection());
+        mvc.perform(post("/projects/" + id + "/cost").with(signedIn(sub)).with(csrf()));
+        var calculated = jdbc.sql("""
+                SELECT (c.document -> 'quote' ->> 'price')::numeric FROM project_costing c JOIN project p ON p.id = c.project_id
+                WHERE p.public_id = :id
+                """).param("id", id).query(java.math.BigDecimal.class).single();
+
+        var draft = rendered(page(sub, id)).andReturn().getResponse().getContentAsString();
+        mvc.perform(post("/projects/" + id + "/quotes").param("expectedVersion", String.valueOf(versionOf(id)))
+                .with(signedIn(sub)).with(csrf()));
+        var quoted = rendered(page(sub, id)).andReturn().getResponse().getContentAsString();
+
+        var issued = jdbc.sql("SELECT q.price FROM project_quote q JOIN project p ON p.id = q.project_id WHERE p.public_id = :id")
+                .param("id", id).query(java.math.BigDecimal.class).single();
+        assertThat(issued).isGreaterThan(calculated);
+        var shown = new java.text.DecimalFormat("#,##0.00", java.text.DecimalFormatSymbols.getInstance(java.util.Locale.ROOT))
+                .format(issued) + " ISK";
+        for (var html : new String[] {draft, quoted}) {
+            assertThat(between(html, "id=\"quote-price\"", "</p>")).contains(shown);
+            assertThat(between(html, "id=\"header-quote\"", "</div>")).contains(shown);
+        }
+    }
+
+    private static String between(String html, String from, String to) {
+        var start = html.indexOf(from);
+        return html.substring(start, html.indexOf(to, start));
+    }
+}

@@ -15,6 +15,9 @@ public record Fees(BigDecimal salesTaxPercent, BigDecimal brokerFeePercent, BigD
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
+    /** Far above any real amount, and well within what the database column holds. */
+    private static final BigDecimal MOST = new BigDecimal("1000000000000000");
+
     public Fees {
         if (salesTaxPercent == null || brokerFeePercent == null || salesTaxPercent.signum() < 0
                 || brokerFeePercent.signum() < 0 || salesTaxPercent.add(brokerFeePercent).compareTo(HUNDRED) > 0) {
@@ -22,6 +25,13 @@ public record Fees(BigDecimal salesTaxPercent, BigDecimal brokerFeePercent, BigD
         }
         if (flatFee == null || flatFee.signum() < 0) {
             throw new IllegalArgumentException("The flat fee is 0 or more");
+        }
+    }
+
+    /** Refuses a fee too large to store, for a value as it is entered. */
+    public void requireEnterable() {
+        if (flatFee.compareTo(MOST) > 0) {
+            throw new IllegalArgumentException("The flat fee is at most " + MOST);
         }
     }
 

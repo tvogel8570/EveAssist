@@ -12,8 +12,8 @@ import java.util.List;
 public record QuoteFacts(
         int number, String buyer, String note, Instant expiresAt, BigDecimal price, List<Line> lines, boolean evenly) {
 
-    /** A product of the quote: how many, the price of one in whole ISK, and the extension (usually quantity times that price, see {@link LinePrices}). */
-    public record Line(String name, long quantity, long unitPrice, long extension) {
+    /** A product of the quote: how many, the price of one, and the extension, the quantity times that price (see {@link LinePrices}). */
+    public record Line(String name, long quantity, BigDecimal unitPrice, BigDecimal extension) {
     }
 
     public QuoteFacts {

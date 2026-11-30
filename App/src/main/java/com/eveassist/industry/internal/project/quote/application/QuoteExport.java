@@ -32,7 +32,7 @@ public class QuoteExport {
         var summary = quotes.find(viewer, project, number).orElseThrow(QuoteNotFoundException::new);
         var inputs = quotes.findInputs(viewer, project, number).orElseThrow(QuoteNotFoundException::new);
         var priced = quoteLines.of(summary.price(), inputs);
-        var facts = new QuoteFacts(summary.number(), summary.buyerName(), summary.note(), summary.expiresAt(), summary.price(), priced.lines(),
+        var facts = new QuoteFacts(summary.number(), summary.buyerName(), summary.note(), summary.expiresAt(), priced.total(), priced.lines(),
                 priced.evenly());
         return new ShareableQuote(QuoteText.text(facts), QuoteText.csv(facts), QuoteText.fileName(found.name(), number), facts.evenly());
     }

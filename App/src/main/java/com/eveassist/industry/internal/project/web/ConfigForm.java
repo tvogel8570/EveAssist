@@ -58,6 +58,7 @@ public record ConfigForm(
                 mode == null || mode.isBlank() ? settings.mode() : QuoteMode.valueOf(mode.strip().toUpperCase(Locale.ROOT)),
                 or(marginPercent, settings.marginPercent()), or(premiumPercent, settings.premiumPercent()),
                 or(quoteStep, settings.quoteStep()));
+        changed.requireEnterable();
         var builder = current.builder();
         var skills = new HashMap<>(builder.skillLevels());
         skills.putAll(sentSkills);

@@ -161,12 +161,12 @@ class ProjectAccountDataIT extends IntegrationTest {
                 .containsEntry("mode", "margin").containsKey("issuedAt");
         assertThat(number(quote.get("price"))).isEqualByComparingTo("15000");
         assertThat(number(quote.get("deliveredCost"))).isEqualByComparingTo("11344.98");
-        assertThat(list(quote, "lines")).containsExactly(Map.of("name", "Test Hauler", "quantity", 2L, "unitPrice", 7500L,
-                "extension", 15000L));
+        assertThat(list(quote, "lines")).containsExactly(Map.of("name", "Test Hauler", "quantity", 2L,
+                "unitPrice", new BigDecimal("7500.00"), "extension", new BigDecimal("15000.00")));
         // the scenario prices the materials and not the Hauler, so its lines share the total evenly
         assertThat(quote).containsEntry("pricedEvenly", true);
         // the same lines as the text the buyer gets
-        assertThat(shared.of(owner, id, 1).text()).contains("Test Hauler: 2 \u00d7 7,500 = 15,000");
+        assertThat(shared.of(owner, id, 1).text()).contains("Test Hauler: 2 \u00d7 7,500.00 = 15,000.00");
         @SuppressWarnings("unchecked")
         var inputs = (Map<String, Object>) quote.get("inputs");
         assertThat(list(inputs, "products")).singleElement().satisfies(row -> assertThat(row)
@@ -189,11 +189,14 @@ class ProjectAccountDataIT extends IntegrationTest {
         var stored = new String(getClass().getResourceAsStream("/documents/quote-inputs-v1.json").readAllBytes());
         var example = stored.replaceFirst("\"boughtParts\"\\s*:\\s*\\[\\s*]", "\"boughtParts\":[" + COMPONENT.value() + "]");
         assertThat(example).isNotEqualTo(stored);
+        // and the price a buyer was given, which every issued quote has
+        var priced = example.replaceFirst("\"quantity\"\\s*:\\s*2", "\"quantity\":2,\"unitPrice\":7500.00");
+        assertThat(priced).isNotEqualTo(example);
         // with no costing, which a quote always has, so the delivered cost is empty here
         jdbc.sql("""
                 INSERT INTO project_quote (project_id, number, mode, price, inputs_format_version, inputs)
                 SELECT p.id, 1, 'margin', 15000, 1, CAST(:inputs AS jsonb) FROM project p WHERE p.public_id = :id
-                """).param("id", id.value()).param("inputs", example).update();
+                """).param("id", id.value()).param("inputs", priced).update();
 
         var quote = section(sub, "quotes").getFirst();
 

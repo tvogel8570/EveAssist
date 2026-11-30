@@ -6,12 +6,14 @@ import com.eveassist.industry.ProjectId;
 import com.eveassist.industry.internal.costing.domain.FacilityTerms;
 import com.eveassist.industry.internal.facility.application.FacilityTermsLookup;
 import com.eveassist.industry.internal.project.application.ProjectChanged;
+import com.eveassist.industry.internal.project.application.CostingFreshness;
 import com.eveassist.industry.internal.project.application.ProjectChangedException;
 import com.eveassist.industry.internal.project.application.ProjectNotFoundException;
 import com.eveassist.industry.internal.project.application.ProjectRepository;
 import com.eveassist.industry.internal.project.costing.application.CostingOutOfDateException;
 import com.eveassist.industry.internal.project.costing.application.ProjectCostingRepository;
 import com.eveassist.industry.internal.project.domain.ProjectLockedException;
+import com.eveassist.industry.internal.project.domain.Project;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
@@ -33,14 +35,18 @@ public class ProjectQuoting {
     private final ProjectCostingRepository costings;
     private final ProjectQuoteRepository quotes;
     private final FacilityTermsLookup facilities;
+    private final CostingFreshness freshness;
+    private final QuoteLines quoteLines;
     private final Clock clock;
 
     ProjectQuoting(ProjectRepository projects, ProjectCostingRepository costings, ProjectQuoteRepository quotes,
-            FacilityTermsLookup facilities, Clock clock) {
+            FacilityTermsLookup facilities, CostingFreshness freshness, QuoteLines quoteLines, Clock clock) {
         this.projects = projects;
         this.costings = costings;
         this.quotes = quotes;
         this.facilities = facilities;
+        this.freshness = freshness;
+        this.quoteLines = quoteLines;
         this.clock = clock;
     }
 
@@ -61,7 +67,7 @@ public class ProjectQuoting {
             throw new InvalidQuoteException("The quote must expire in the future");
         }
         var costing = costings.findDraft(viewer, command.project()).orElseThrow(CostingOutOfDateException::new);
-        if (costing.costedProjectVersion() != project.version()) {
+        if (!freshness.reasons(viewer, project, costing).isEmpty()) {
             throw new CostingOutOfDateException();
         }
         var price = costing.document().quote();
@@ -72,9 +78,12 @@ public class ProjectQuoting {
         var note = command.note() != null ? command.note() : project.config().note();
         // what is quoted is what the Draft held, with the buyer and note the quote is issued with
         project.buyer(buyer, note);
-        var inputs = QuoteInputs.snapshot(project, termsOf(viewer, QuoteInputs.facilitiesOf(project)));
+        var snapshot = QuoteInputs.snapshot(project, termsOf(viewer, QuoteInputs.facilitiesOf(project)));
+        // the price of each product is fixed now, and the quote's total is what those lines add up to
+        var shared = quoteLines.share(price.price(), snapshot);
+        var inputs = snapshot.withUnitPrices(shared.lines().stream().map(QuoteFacts.Line::unitPrice).toList());
         var issued = quotes.issue(viewer, command.project(), command.expectedVersion(),
-                new ProjectQuoteRepository.NewQuote(buyer, note, command.expiresAt(), price.mode(), price.price(), inputs))
+                new ProjectQuoteRepository.NewQuote(buyer, note, command.expiresAt(), price.mode(), shared.total(), inputs))
                 .orElseThrow(ProjectChangedException::new);
         return new QuoteIssued(command.project(), issued.number(), issued.projectVersion(), issued.issuedAt());
     }
@@ -92,12 +101,8 @@ public class ProjectQuoting {
             throw new ProjectNotQuotedException();
         }
         var inputs = quotes.findInputs(viewer, command.project(), command.number()).orElseThrow(QuoteNotFoundException::new);
-        Set<FacilityId> quoted = new java.util.HashSet<>();
-        inputs.facilities().forEach(values -> quoted.add(new FacilityId(java.util.UUID.fromString(values.id()))));
-        var restored = QuoteInputs.restore(inputs, termsOf(viewer, quoted));
         project.reopen();
-        project.replaceInputs(restored.products(), restored.boughtParts(), restored.items(), restored.prices(), restored.typedPrices(),
-                restored.config());
+        var restored = restore(viewer, project, inputs);
         var version = projects.save(viewer, project).orElseThrow(ProjectChangedException::new);
         return new NewVersion(new ProjectChanged(command.project(), version), restored.changedFacilities(), restored.goneFacilities());
     }
@@ -105,10 +110,42 @@ public class ProjectQuoting {
     /**
      * Deletes one quote with its costing and trace. If it was the only quote of a Quoted project, the project is a Draft again. The number
      * is not used again, so a number a buyer was given never means another quote.
+     *
+     * <p>Deleting the latest quote of a Quoted project that has an older one needs {@code then}: the project would otherwise be left with
+     * the deleted quote's products beside the older quote's price. In every other case {@code then} is not looked at.
      */
-    public QuoteDeleted deleteQuote(Viewer viewer, ProjectId project, int number) {
-        return quotes.delete(viewer, project, number).map(deleted -> new QuoteDeleted(deleted.projectReopened()))
-                .orElseThrow(QuoteNotFoundException::new);
+    public QuoteDeleted deleteQuote(Viewer viewer, ProjectId id, int number, AfterDelete then) {
+        // only the viewer's quotes are listed, so another account's is as missing as one that never was
+        var numbers = quotes.list(viewer, id).stream().map(ProjectQuoteRepository.QuoteSummary::number).toList();
+        if (!numbers.contains(number)) {
+            throw new QuoteNotFoundException();
+        }
+        var project = projects.find(viewer, id).orElseThrow(ProjectNotFoundException::new);
+        var latestOfSeveral = !project.draft() && numbers.size() > 1 && numbers.getLast() == number;
+        if (latestOfSeveral && then == null) {
+            throw new QuoteChoiceNeededException();
+        }
+        var deleted = quotes.delete(viewer, id, number).orElseThrow(QuoteNotFoundException::new);
+        if (!latestOfSeveral) {
+            return new QuoteDeleted(deleted.projectReopened());
+        }
+        project.reopen();
+        if (then == AfterDelete.PREVIOUS) {
+            restore(viewer, project, quotes.findInputs(viewer, id, numbers.get(numbers.size() - 2)).orElseThrow(QuoteNotFoundException::new));
+            project.lock();
+        }
+        projects.save(viewer, project).orElseThrow(ProjectChangedException::new);
+        return new QuoteDeleted(then == AfterDelete.DRAFT);
+    }
+
+    /** Puts a quote's inputs in place of a Draft's, and says what of them could not be restored as it was. */
+    private QuoteInputs.Restored restore(Viewer viewer, Project project, QuoteInputsV1 inputs) {
+        Set<FacilityId> quoted = new java.util.HashSet<>();
+        inputs.facilities().forEach(values -> quoted.add(new FacilityId(java.util.UUID.fromString(values.id()))));
+        var restored = QuoteInputs.restore(inputs, termsOf(viewer, quoted));
+        project.replaceInputs(restored.products(), restored.boughtParts(), restored.items(), restored.prices(), restored.typedPrices(),
+                restored.config());
+        return restored;
     }
 
     /** What each facility of the viewer's that is asked for does now. A facility that is not the viewer's, or is gone, is not in it. */

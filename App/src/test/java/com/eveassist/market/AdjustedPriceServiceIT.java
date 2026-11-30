@@ -1,5 +1,6 @@
 package com.eveassist.market;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.eveassist.IntegrationTest;
@@ -195,5 +196,18 @@ class AdjustedPriceServiceIT extends IntegrationTest {
 
         assertThat(service().of(List.of())).isEmpty();
         assertThat(service().of(List.of(PYERITE))).isEmpty();
+    }
+
+    @Test
+    void afterAFailedSaveTheClientIsToldToForgetSoThatOldPricesAreNotConfirmedAsCurrent() {
+        answers.add(updated(price(34, "5", "5")));
+        service(NOW).refresh();
+        // saving ESI's new list fails: here the same item twice breaks the primary key
+        answers.add(updated(price(34, "9", "9"), price(34, "9", "9")));
+        assertThatThrownBy(() -> service(NOW.plusSeconds(3600)).refresh()).isInstanceOf(RuntimeException.class);
+
+        // the real client saved the new answer's ETag before handing it over, so only this gets the whole list again
+        assertThat(forgotten.get()).isEqualTo(1);
+        assertThat(prices.pricesOf(List.of(TRIT)).get(TRIT)).isEqualByComparingTo("5");
     }
 }

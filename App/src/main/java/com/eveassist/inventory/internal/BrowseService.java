@@ -82,7 +82,7 @@ public class BrowseService {
         var ids = characters.keySet().toArray(UUID[]::new);
         if (ids.length == 0) {
             return new BrowseView(List.of(), 0, 0, 0, false, false, filter.showCharacters(), List.of(), none(filter), "",
-                    "", filter.unfiltered(), false, false);
+                    "", filter.unfiltered(), false, false, filter.limit());
         }
         var rows = queries.items(ids, filter);
         var summary = queries.summary(ids, filter);
@@ -91,7 +91,7 @@ public class BrowseService {
                 moreAvailable(summary.itemTypes(), items.size(), filter.limit()),
                 capped(summary.itemTypes(), items.size(), filter.limit()), filter.showCharacters(), chips(ids, characters, filter), none(filter), filter.toQuery(),
                 filter.withLimit(filter.limit() + BrowseFilter.FIRST_PAGE).toQuery(), filter.unfiltered(), true,
-                characters.values().stream().anyMatch(BrowseView.CharacterRef::corporation));
+                characters.values().stream().anyMatch(BrowseView.CharacterRef::corporation), filter.limit());
     }
 
     /** More item types than shown, and a bigger page would show them. */

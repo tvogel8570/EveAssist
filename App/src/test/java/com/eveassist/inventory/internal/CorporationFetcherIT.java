@@ -582,4 +582,21 @@ class CorporationFetcherIT extends IntegrationTest {
         // asked on the first fetch and again on the forced one, each time without the office
         assertThat(esi.namesAsked()).containsExactly(corporation + ":[20]", corporation + ":[20]");
     }
+
+    @Test
+    void afterAFailedSaveTheCorporationsCachedAnswerIsForgottenAndTheFailureShown() {
+        var viewer = viewerFor(newSub());
+        turnOn(viewer);
+        var corporation = corporationId();
+        var boss = linkWithCorporationScopes(viewer, "The Director");
+        esi.inCorporation(boss.eveId(), corporation, "Director");
+        esi.corporationNamed(corporation, "Failing Industries");
+        // saving the list fails: the same item id twice breaks the primary key
+        esi.corporationAssetsOf(corporation, List.of(office(), inOffice(1, 34, 900, "CorpSAG2"), inOffice(1, 34, 900, "CorpSAG2")));
+
+        fetcher.run(viewer);
+
+        assertThat(esi.forgottenCorporations()).contains(corporation);
+        assertThat(only(viewer).phase()).isEqualTo(Phase.FAILED);
+    }
 }

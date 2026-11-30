@@ -61,7 +61,7 @@
     </form>
     </div>
 
-    <div id="browse" th:attr="hx-get=@{/inventory}" hx-include="#browse-form" hx-trigger="browse-refresh from:document"
+    <div id="browse" th:attr="hx-get=@{/inventory}" hx-include="#browse-form, #browse-view [name='limit']" hx-trigger="browse-refresh from:document"
          hx-swap="innerHTML">
         <th:block th:replace="~{inventory/browse :: results}"></th:block>
     </div>

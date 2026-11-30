@@ -10,8 +10,8 @@ import java.util.List;
  * buyer gets has a unit price and an extension for each product. The shares follow the products' market value (the Jita price at the project's price basis times
  * the quantity), since the app has no cost for a single product: parts are shared between them. If any product has no price, every unit gets the same price instead.
  *
- * <p>A unit price is whole ISK. The leftover, which is only a few ISK, goes into the extension of the biggest line, so that the lines add up to the
- * total exactly. That row may then not equal its quantity times its price to the ISK, which is the developer's choice over an extra "Rounding" line.
+ * <p>A unit price is ISK with cents, rounded <em>up</em>, and an extension is the quantity times it, so every row adds up. The quote's total is the sum of the
+ * extensions, which can be a little above the total that was shared, by less than a cent for each unit (the developer, 2026-11-29).
  */
 final class LinePrices {
 
@@ -19,46 +19,39 @@ final class LinePrices {
     record Product(String name, long quantity, BigDecimal marketPrice) {
     }
 
-    /** The lines, and whether they had to be priced alike because a product had no market price. */
-    record Result(List<QuoteFacts.Line> lines, boolean evenly) {
+    /** The lines, whether they had to be priced alike because a product had no market price, and the quote's total. */
+    record Result(List<QuoteFacts.Line> lines, boolean evenly, BigDecimal total) {
     }
 
     private LinePrices() {
     }
 
     static Result of(BigDecimal total, List<Product> products) {
-        if (products.isEmpty()) {
-            return new Result(List.of(), false);
-        }
-        var whole = total.setScale(0, RoundingMode.HALF_UP);
-        var priced = products.stream().allMatch(product -> product.marketPrice() != null && product.marketPrice().signum() > 0);
-        var weights = products.stream()
-                .map(product -> BigDecimal.valueOf(product.quantity()).multiply(priced ? product.marketPrice() : BigDecimal.ONE)).toList();
+        var lines = new ArrayList<QuoteFacts.Line>();
+        var sum = BigDecimal.ZERO.setScale(2);
+        var weights = weights(products);
         var weightSum = weights.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        var unitPrices = new ArrayList<Long>();
-        var extensions = new ArrayList<Long>();
-        long sum = 0;
         for (int i = 0; i < products.size(); i++) {
             var quantity = BigDecimal.valueOf(products.get(i).quantity());
-            // this line's share of the total, per unit, to the whole ISK
-            var unit = whole.multiply(weights.get(i)).divide(weightSum.multiply(quantity), 0, RoundingMode.HALF_UP).longValueExact();
-            unitPrices.add(unit);
-            extensions.add(unit * products.get(i).quantity());
-            sum += unit * products.get(i).quantity();
+            var unit = total.multiply(weights.get(i)).divide(weightSum.multiply(quantity), 2, RoundingMode.CEILING);
+            var line = line(products.get(i).name(), products.get(i).quantity(), unit);
+            lines.add(line);
+            sum = sum.add(line.extension());
         }
-        var biggest = 0;
-        for (int i = 1; i < extensions.size(); i++) {
-            if (extensions.get(i) > extensions.get(biggest)) {
-                biggest = i;
-            }
-        }
-        extensions.set(biggest, extensions.get(biggest) + (whole.longValueExact() - sum));
+        return new Result(lines, !priced(products), sum);
+    }
 
-        var lines = new ArrayList<QuoteFacts.Line>();
-        for (int i = 0; i < products.size(); i++) {
-            lines.add(new QuoteFacts.Line(products.get(i).name(), products.get(i).quantity(), unitPrices.get(i), extensions.get(i)));
-        }
-        return new Result(lines, !priced);
+    static QuoteFacts.Line line(String name, long quantity, BigDecimal unitPrice) {
+        return new QuoteFacts.Line(name, quantity, unitPrice, unitPrice.multiply(BigDecimal.valueOf(quantity)));
+    }
+
+    private static boolean priced(List<Product> products) {
+        return products.stream().allMatch(product -> product.marketPrice() != null && product.marketPrice().signum() > 0);
+    }
+
+    private static List<BigDecimal> weights(List<Product> products) {
+        var priced = priced(products);
+        return products.stream()
+                .map(product -> BigDecimal.valueOf(product.quantity()).multiply(priced ? product.marketPrice() : BigDecimal.ONE)).toList();
     }
 }

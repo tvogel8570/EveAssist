@@ -32,8 +32,10 @@ record AnalysisForm(
         var chosen = facility == null || facility.isBlank() ? null : new FacilityId(UUID.fromString(facility));
         var builder = new ProjectBuilder(required(industry), required(advancedIndustry), required(implantTimePercent),
                 current.builder().skillLevels());
-        return new AnalysisSettings(chosen, builder, haulingPerCubicMeter, materialPrice, parts, selling,
+        var entered = new AnalysisSettings(chosen, builder, haulingPerCubicMeter, materialPrice, parts, selling,
                 new Fees(salesTaxPercent, brokerFeePercent, flatFee));
+        entered.requireEnterable();
+        return entered;
     }
 
     private static <T> T required(T value) {

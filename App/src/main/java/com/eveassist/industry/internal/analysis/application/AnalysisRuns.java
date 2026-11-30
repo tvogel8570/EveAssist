@@ -81,6 +81,8 @@ public class AnalysisRuns {
         }
         try {
             var settings = analysis.settings();
+            // the result is of this time: a facility changed from here on may not be in it
+            var asAt = clock.instant();
             var facility = facilityTerms(viewer, settings);
             var products = sde.marketProductsUnder(analysis.branches()).stream()
                     .filter(product -> sde.productKind(product.type()).filter(ItemRules::ranked).isPresent())
@@ -98,7 +100,7 @@ public class AnalysisRuns {
             var traded = history.figures(products);
             var items = products.stream().map(evaluation::evaluate)
                     .map(result -> stored(result, settings, traded.get(result.type()), offers)).toList();
-            var run = new RunInfo(clock.instant(), analysis.version(), sde.version(), facility.isPresent(), snapshot.asOf());
+            var run = new RunInfo(asAt, analysis.version(), sde.version(), facility.isPresent(), snapshot.asOf());
             if (!analyses.saveResult(viewer, id, run, items)) {
                 throw new AnalysisChangedException();
             }

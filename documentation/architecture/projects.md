@@ -103,6 +103,9 @@ the case), so the JSON shapes live in `persistence`.
 - **What changes the format version.** A change that alters what a stored field *means* or removes one a reader needs: a rename, a unit (percent or
   fraction), a rounding rule, a split of one field into two. A new **optional** field does not, because an old document simply lacks it. Tolerant
   fields therefore cover additions only, and the version covers everything else.
+  **One exception, accepted by the developer on 2026-11-29:** the price per unit was added to the products of a quote's inputs, with a new rounding rule,
+  **within format 1**, and a reader requires it. Projects had not been released, so no quote without it exists outside a development database, where it has to
+  be deleted.
 - **A document class per format version.** Each version is its own record (`QuoteCostingV1`, `QuoteCostingV2`, and for the inputs `QuoteInputsV1`), written by
   its mapper and read straight back by Jackson with no further annotation. A new version adds a class and keeps the old one, and the page renders
   through one reader per version. Direct Jackson serialization of the domain records was considered and **not taken**: it saves only the writing mapper,
@@ -177,8 +180,10 @@ only one in this module. A quote is deleted by `deleteQuote` or with its project
   and for a quote's costing. A migration that converts stored documents to a newer format version switches the trigger off for its own transaction.
 - **Deleting a quote** deletes its row, its costing and its trace, and nothing else. Quote numbers are **never reused** (the project keeps a
   `last_quote_number`), so a number a buyer was given never means a different quote. If the project is **Quoted** and the deleted quote was the
-  only one, the project becomes a **Draft** again, since no quote stands any more. In every other case the state is unchanged. *(Proposed:
-  these follow from the decisions, and are the developer's to confirm.)*
+  only one, the project becomes a **Draft** again, since no quote stands any more. If it was the **latest** and an older one stands, the user says what the project
+  becomes (`AfterDelete`, agreed 2026-11-29): a Draft with the inputs it has, or still Quoted with the older quote's inputs in their place, since its own would no longer
+  agree with the quote it shows. Deleting without saying so is refused. In every other case the state is unchanged. *(The rest is proposed:
+  it follows from the decisions, and is the developer's to confirm.)*
 
 ## Migrations and tests
 
@@ -233,7 +238,10 @@ only one in this module. A quote is deleted by `deleteQuote` or with its project
   3. **Issuing does not change the Draft's own buyer and note.** The quote is issued with the buyer and note given (or the Draft's when none are), and the quote's inputs hold those. The
      project's tables hold the Draft's, so they can differ from the latest quote on these two fields only.
   4. **A new version applies to a Quoted project only** (`ProjectNotQuotedException` otherwise), so it can never overwrite a Draft's unsaved work.
-  5. **Deleting a quote** deletes it with its costing and trace; if it was the only quote of a Quoted project, the project is a Draft again (its version rises); numbers are never reused.
+  5. **Deleting a quote** deletes it with its costing and trace; if it was the only quote of a Quoted project, the project is a Draft again (its version rises); numbers are never
+     reused. Deleting the latest of several is described under Concurrency.
+  6. **A quote is issued only from a current costing** (`CostingFreshness`): the project's version, the SDE version and the facilities it uses are those it was costed with, the
+     same test the page uses to say "out of date".
 - **Built** (2026-11-18): the project page queries, `ProjectQueries`, read-only and never recalculating a costing. `overviews` is the list: each project with its stored cost to the
   cent and whether that is out of date. A Draft shows **its own** costing, a Quoted project shows its **latest quote's** (frozen, never out of date), and a Draft made from a quote shows
   none until it is costed, not the quote's as if it were its own. `details` is the whole page in one read: the project with names, its source plan and start date, its items (the built ones,

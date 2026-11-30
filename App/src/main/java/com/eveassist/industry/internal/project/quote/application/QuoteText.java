@@ -11,9 +11,8 @@ import java.util.Locale;
 import java.util.stream.Collectors;
 
 /**
- * Writes a quote as the text and the CSV a buyer gets (decided with the developer on 2026-11-25). Money is whole ISK with thousands separators
- * ("266,053,000 ISK"), because a quote is rounded up to the quote step. A price per unit is given only for a quote of one product, since a price
- * per unit means nothing across several. The cost, the margin and the profit are never shown.
+ * Writes a quote as the text and the CSV a buyer gets (decided with the developer on 2026-11-25). Money has two decimals: a price per unit,
+ * its extension and the total, which is the sum of the extensions (2026-11-29, see {@link LinePrices}). Neither shows anything of the cost.
  */
 final class QuoteText {
 
@@ -47,8 +46,8 @@ final class QuoteText {
 
     /**
      * The same as a CSV (RFC 4180, with CRLF line ends), laid out as a sheet: the quote, the buyer, the expiry and the note in a row under their headers, an empty
-     * row, then the products under Item, Quantity, Price (ISK) and Extension (ISK), and a Total row with the total under Extension. Prices are plain whole
-     * numbers, for a spreadsheet to add up, and the expiry is an ISO date, which a spreadsheet reads as a date of its own locale.
+     * row, then the products under Item, Quantity, Price (ISK) and Extension (ISK), and a Total row with the total under Extension. Prices are plain numbers,
+     * for a spreadsheet to add up, and the expiry is an ISO date, which a spreadsheet reads as a date of its own locale.
      */
     static String csv(QuoteFacts quote) {
         var rows = new ArrayList<List<String>>();
@@ -58,9 +57,9 @@ final class QuoteText {
         rows.add(List.of());
         rows.add(List.of("Item", "Quantity", "Price (ISK)", "Extension (ISK)"));
         for (var line : quote.lines()) {
-            rows.add(List.of(line.name(), String.valueOf(line.quantity()), String.valueOf(line.unitPrice()), String.valueOf(line.extension())));
+            rows.add(List.of(line.name(), String.valueOf(line.quantity()), line.unitPrice().toPlainString(), line.extension().toPlainString()));
         }
-        rows.add(List.of("Total", "", "", plain(quote.price())));
+        rows.add(List.of("Total", "", "", quote.price().toPlainString()));
         return rows.stream().map(QuoteText::csvLine).collect(Collectors.joining(CSV_LINE_END, "", CSV_LINE_END));
     }
 
@@ -71,20 +70,11 @@ final class QuoteText {
         return quote.expiresAt().minusSeconds(1).atZone(ZoneOffset.UTC).toLocalDate().toString();
     }
 
-    /** Whole ISK of a number, with its commas. */
-    static String money(long amount) {
-        return money(BigDecimal.valueOf(amount));
-    }
-
-    /** Whole ISK with a comma between thousands, whatever the language of the server. */
+    /** An amount with its cents and a comma between thousands, whatever the language of the server. */
     static String money(BigDecimal amount) {
-        var format = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.ROOT));
+        var format = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(Locale.ROOT));
         format.setRoundingMode(RoundingMode.HALF_UP);
         return format.format(amount);
-    }
-
-    private static String plain(BigDecimal amount) {
-        return amount.setScale(0, RoundingMode.HALF_UP).toPlainString();
     }
 
     private static String nullToEmpty(String text) {

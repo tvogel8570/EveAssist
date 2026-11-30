@@ -734,4 +734,39 @@ class BlueprintsPageIT extends IntegrationTest {
         await().atMost(10, TimeUnit.SECONDS).until(() -> esi.blueprintsAsked().contains(character.eveId()));
         mvc.perform(post("/blueprints/refresh").with(signedInAs(sub))).andExpect(status().isForbidden());
     }
+
+    @Test
+    void afterAFailedSaveTheCharactersCachedAnswerIsForgotten() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        turnOn(viewer, Feature.INVENTORY, Feature.BLUEPRINTS);
+        var character = link(viewer, "Test Character", ASSETS_SCOPE, BLUEPRINT_SCOPE);
+        var blueprint = new CharacterBlueprint(81002, 2002, 60003760L, "Hangar", -1, 10, 20, -1);
+        // saving the list fails: the same item id twice breaks the primary key
+        esi.blueprintsOf(character.eveId(), List.of(blueprint, blueprint));
+
+        startAndWait(sub, viewer);
+
+        assertThat(esi.forgottenCharacters()).contains(character.eveId());
+    }
+
+    @Test
+    void afterAFailedSaveTheCorporationsCachedAnswerIsForgotten() throws Exception {
+        var corporation = 98_900_000L + ThreadLocalRandom.current().nextInt(50_000);
+        esi.corporationNamed(corporation, "Failing Corporation");
+        esi.hangars(corporation, java.util.Map.of(2, "Blueprint Hangar"));
+        esi.corporationAssetsOf(corporation, List.of(asset(88000, 27, 60003760L, "station", "OfficeFolder", null)));
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        turnOn(viewer, Feature.INVENTORY, Feature.CORPORATION_ASSETS, Feature.CORPORATION_BLUEPRINTS);
+        var director = link(viewer, "Director", ASSETS_SCOPE, CORP_ASSETS_SCOPE, CORP_DIVISIONS_SCOPE, CORP_ROLES_SCOPE,
+                CORP_BLUEPRINT_SCOPE);
+        esi.inCorporation(director.eveId(), corporation, "Director");
+        var blueprint = new CharacterBlueprint(88001, 2001, 88000L, "CorpSAG2", -1, 10, 20, -1);
+        esi.corporationBlueprintsOf(corporation, List.of(blueprint, blueprint));
+
+        startAndWait(sub, viewer);
+
+        assertThat(esi.forgottenCorporations()).contains(corporation);
+    }
 }

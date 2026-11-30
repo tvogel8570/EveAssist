@@ -366,7 +366,7 @@ class ProjectQuotingIT extends IntegrationTest {
         quoting.newVersionFrom(owner, new NewVersionCommand(id, 1, versionOf(owner, id)));
         assertThat(issueQuote(owner, id).number()).isEqualTo(2);
 
-        var deleted = quoting.deleteQuote(owner, id, 2);
+        var deleted = quoting.deleteQuote(owner, id, 2, AfterDelete.PREVIOUS);
 
         // quote 1 still stands, so the project stays Quoted
         assertThat(deleted.projectReopened()).isFalse();
@@ -382,7 +382,7 @@ class ProjectQuotingIT extends IntegrationTest {
         issueQuote(owner, id);
         var version = versionOf(owner, id);
 
-        var deleted = quoting.deleteQuote(owner, id, 1);
+        var deleted = quoting.deleteQuote(owner, id, 1, null);
 
         assertThat(deleted.projectReopened()).isTrue();
         var project = projects.find(owner, id).orElseThrow();
@@ -404,8 +404,106 @@ class ProjectQuotingIT extends IntegrationTest {
         var id = haulers.project(owner, haulers.azbel(owner, "2"));
         issueQuote(owner, id);
 
-        assertThatThrownBy(() -> quoting.deleteQuote(owner, id, 7)).isInstanceOf(QuoteNotFoundException.class);
-        assertThatThrownBy(() -> quoting.deleteQuote(other, id, 1)).isInstanceOf(QuoteNotFoundException.class);
+        assertThatThrownBy(() -> quoting.deleteQuote(owner, id, 7, null)).isInstanceOf(QuoteNotFoundException.class);
+        assertThatThrownBy(() -> quoting.deleteQuote(other, id, 1, null)).isInstanceOf(QuoteNotFoundException.class);
         assertThat(queries.list(owner, id)).hasSize(1);
+    }
+
+    @Test
+    void aCostingMadeBeforeAFacilityChangeCannotBeQuoted() {
+        var owner = viewerFor(newSub());
+        var facility = haulers.azbel(owner, "2");
+        var id = haulers.project(owner, facility);
+        entry.cost(owner, id);
+        var version = versionOf(owner, id);
+        // what changing a facility writes: the new value and when it changed
+        jdbc.sql("UPDATE facility SET system_cost_index_percent = 8, updated_at = clock_timestamp() + interval '1 second' WHERE public_id = :id")
+                .param("id", facility.value()).update();
+
+        assertThatThrownBy(() -> quoting.issue(owner, new IssueQuoteCommand(id, version, "B", null, null)))
+                .isInstanceOf(CostingOutOfDateException.class);
+        assertThat(queries.list(owner, id)).isEmpty();
+    }
+
+    @Test
+    void aQuotesTotalIsWhatItsPricesPerUnitAddUpTo() {
+        var owner = viewerFor(newSub());
+        var id = haulers.project(owner, haulers.azbel(owner, "2"));
+        editing.changeQuantity(owner, new ChangeProjectQuantityCommand(id, HAULER, 7, versionOf(owner, id)));
+        entry.cost(owner, id);
+        var calculated = costings.latest(owner, id).orElseThrow().document().quote().price();
+
+        quoting.issue(owner, new IssueQuoteCommand(id, versionOf(owner, id), "B", null, null));
+
+        var price = queries.list(owner, id).getFirst().price();
+        var unit = jdbc.sql("""
+                SELECT (q.inputs -> 'products' -> 0 ->> 'unitPrice')::numeric FROM project_quote q JOIN project p ON p.id = q.project_id
+                WHERE p.public_id = :id
+                """).param("id", id.value()).query(java.math.BigDecimal.class).single();
+        assertThat(price).isEqualByComparingTo(unit.multiply(java.math.BigDecimal.valueOf(7))).isGreaterThanOrEqualTo(calculated);
+    }
+
+    /** Quote 1 for 2 Haulers, then quote 2 for 9. */
+    private ProjectId twoQuotes(Viewer owner) {
+        var id = haulers.project(owner, haulers.azbel(owner, "2"));
+        issueQuote(owner, id);
+        quoting.newVersionFrom(owner, new NewVersionCommand(id, 1, versionOf(owner, id)));
+        editing.changeQuantity(owner, new ChangeProjectQuantityCommand(id, HAULER, 9, versionOf(owner, id)));
+        issueQuote(owner, id);
+        return id;
+    }
+
+    @Test
+    void deletingTheLatestQuoteWithoutSayingWhatTheProjectBecomesDeletesNothing() {
+        var owner = viewerFor(newSub());
+        var id = twoQuotes(owner);
+        var version = versionOf(owner, id);
+
+        assertThatThrownBy(() -> quoting.deleteQuote(owner, id, 2, null)).isInstanceOf(QuoteChoiceNeededException.class);
+
+        assertThat(queries.list(owner, id)).hasSize(2);
+        assertThat(versionOf(owner, id)).isEqualTo(version);
+    }
+
+    @Test
+    void deletingTheLatestQuoteAsADraftKeepsTheProductsItHas() {
+        var owner = viewerFor(newSub());
+        var id = twoQuotes(owner);
+        var version = versionOf(owner, id);
+
+        var deleted = quoting.deleteQuote(owner, id, 2, AfterDelete.DRAFT);
+
+        assertThat(deleted.projectReopened()).isTrue();
+        var project = projects.find(owner, id).orElseThrow();
+        assertThat(project.draft()).isTrue();
+        assertThat(project.version()).isEqualTo(version + 1);
+        assertThat(project.products()).extracting(p -> p.quantity()).containsExactly(9L);
+        assertThat(queries.list(owner, id)).hasSize(1);
+    }
+
+    @Test
+    void deletingTheLatestQuoteAndGoingBackPutsThePreviousQuotesProductsInAndStaysQuoted() {
+        var owner = viewerFor(newSub());
+        var id = twoQuotes(owner);
+
+        var deleted = quoting.deleteQuote(owner, id, 2, AfterDelete.PREVIOUS);
+
+        assertThat(deleted.projectReopened()).isFalse();
+        var project = projects.find(owner, id).orElseThrow();
+        assertThat(project.status()).isEqualTo(ProjectStatus.QUOTED);
+        assertThat(project.products()).extracting(p -> p.quantity()).containsExactly(2L);
+        assertThat(queries.list(owner, id)).extracting(ProjectQuoteRepository.QuoteSummary::number).containsExactly(1);
+    }
+
+    @Test
+    void deletingAnOlderQuoteAsksNothingAndLeavesTheProjectAsItIs() {
+        var owner = viewerFor(newSub());
+        var id = twoQuotes(owner);
+        var version = versionOf(owner, id);
+
+        quoting.deleteQuote(owner, id, 1, AfterDelete.DRAFT);
+
+        assertThat(projects.find(owner, id).orElseThrow().status()).isEqualTo(ProjectStatus.QUOTED);
+        assertThat(versionOf(owner, id)).isEqualTo(version);
     }
 }

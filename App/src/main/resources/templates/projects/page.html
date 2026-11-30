@@ -32,7 +32,7 @@
                 </div>
                 <div id="header-quote" th:if="${doc.quote != null}">
                     <p class="text-xs opacity-70" th:text="#{project.quote}">Quote</p>
-                    <p class="num text-lg font-bold" th:text="${#numbers.formatDecimal(doc.quote.price, 1, 'COMMA', 0, 'POINT')} + ' ISK'">1 ISK</p>
+                    <p class="num text-lg font-bold" th:text="${#numbers.formatDecimal(project.buyer.price, 1, 'COMMA', 2, 'POINT')} + ' ISK'">1 ISK</p>
                 </div>
             </div>
             <span id="state-badge" class="badge" th:classappend="${state == 'draft'} ? 'badge-warning' : (${state == 'costed'} ? 'badge-info' : (${state == 'quoted'} ? 'badge-success' : 'badge-error'))"
@@ -332,13 +332,13 @@
                 <div th:if="${doc == null}" id="no-price" class="text-sm opacity-70" th:text="#{project.noPrice}">No price yet: cost the project first.</div>
                 <div th:if="${doc != null and doc.quote != null}" th:classappend="${!#lists.isEmpty(reasons)} ? 'opacity-60'">
                     <p class="text-xs opacity-70" th:text="#{project.quoteToBuyer}">Quote to the buyer</p>
-                    <p id="quote-price" class="text-3xl font-bold num" th:text="${#numbers.formatDecimal(doc.quote.price, 1, 'COMMA', 0, 'POINT')} + ' ISK'">1 ISK</p>
-                    <p class="text-sm opacity-70" th:text="#{project.perUnit(${#numbers.formatDecimal(doc.quote.pricePerUnit, 1, 'COMMA', 0, 'POINT')}, ${units})}">per unit</p>
+                    <p id="quote-price" class="text-3xl font-bold num" th:text="${#numbers.formatDecimal(project.buyer.price, 1, 'COMMA', 2, 'POINT')} + ' ISK'">1 ISK</p>
+                    <p class="text-sm opacity-70" th:text="#{project.perUnit(${#numbers.formatDecimal(project.buyer.pricePerUnit, 1, 'COMMA', 2, 'POINT')}, ${units})}">per unit</p>
                     <table class="table table-sm mt-2">
                         <tbody>
                         <tr><td th:text="#{project.profit}">Profit</td>
-                            <td id="quote-profit" class="num" th:classappend="${doc.quote.profit.signum() >= 0} ? 'text-success' : 'text-error'"
-                                th:text="${#numbers.formatDecimal(doc.quote.profit, 1, 'COMMA', 0, 'POINT')} + ' ISK · ' + ${#numbers.formatDecimal(doc.quote.realizedMarginPercent, 1, 1)} + '%'">1</td></tr>
+                            <td id="quote-profit" class="num" th:classappend="${project.buyer.profit.signum() >= 0} ? 'text-success' : 'text-error'"
+                                th:text="${#numbers.formatDecimal(project.buyer.profit, 1, 'COMMA', 0, 'POINT')} + ' ISK · ' + ${#numbers.formatDecimal(project.buyer.marginPercent, 1, 1)} + '%'">1</td></tr>
                         <tr th:if="${doc.comparison != null}" class="opacity-70">
                             <td th:text="#{'project.compare.' + ${doc.comparison.mode}}">Other</td>
                             <td class="num" th:text="${#numbers.formatDecimal(doc.comparison.price, 1, 'COMMA', 0, 'POINT')} + ' ISK'">1</td></tr>
@@ -369,7 +369,7 @@
                     <li th:each="quote : ${project.quotes}" th:id="'quote-' + ${quote.number}" class="text-sm">
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="font-semibold" th:text="'#' + ${quote.number}">#1</span>
-                            <span class="num" th:text="${#numbers.formatDecimal(quote.price, 1, 'COMMA', 0, 'POINT')} + ' ISK'">1 ISK</span>
+                            <span class="num" th:text="${#numbers.formatDecimal(quote.price, 1, 'COMMA', 2, 'POINT')} + ' ISK'">1 ISK</span>
                             <span class="opacity-70" th:if="${quote.buyerName != null}" th:text="${quote.buyerName}">Buyer</span>
                             <span class="grow"></span>
                             <form class="inline" method="post" th:if="${locked}"
@@ -379,10 +379,19 @@
                             </form>
                             <details class="dropdown dropdown-end inline-block" data-autoclose>
                                 <summary class="btn btn-ghost btn-xs text-error" th:id="'delete-quote-' + ${quote.number}" th:text="#{project.deleteQuote}">Delete</summary>
-                                <form class="dropdown-content card bg-base-300 shadow z-30 w-64 p-3 gap-2 whitespace-normal" method="post"
+                                <!--/* the latest quote of a locked project with an older one: the project cannot stay as it is, so the user says what it becomes */-->
+                                <form class="dropdown-content card bg-base-300 shadow z-30 w-72 p-3 gap-2 whitespace-normal" method="post"
+                                      th:with="choose=${locked and #lists.size(project.quotes) > 1 and quote.number == latestQuote.number}"
                                       th:action="@{/projects/{id}/quotes/{n}/delete(id=${project.id.value}, n=${quote.number})}">
-                                    <p class="text-sm" th:text="#{project.deleteQuoteConfirm(${quote.number})}">Delete this quote?</p>
-                                    <div th:replace="~{fragments/confirm :: buttons(#{project.deleteQuoteYes}, 'delete-quote-confirm-' + ${quote.number}, 'btn-error', null)}"></div>
+                                    <th:block th:unless="${choose}">
+                                        <p class="text-sm" th:text="#{project.deleteQuoteConfirm(${quote.number})}">Delete this quote?</p>
+                                        <div th:replace="~{fragments/confirm :: buttons(#{project.deleteQuoteYes}, 'delete-quote-confirm-' + ${quote.number}, 'btn-error', null)}"></div>
+                                    </th:block>
+                                    <th:block th:if="${choose}" th:with="previous=${project.quotes[#lists.size(project.quotes) - 2].number}">
+                                        <p class="text-sm" th:text="#{project.deleteLatestConfirm(${quote.number}, ${previous})}">Delete this quote?</p>
+                                        <p class="text-xs opacity-70" th:text="#{project.deleteLatestHint(${previous})}">What each choice does.</p>
+                                        <div th:replace="~{fragments/confirm :: choice('then', 'btn-error', 'DRAFT', #{project.deleteThenDraft}, 'delete-quote-draft-' + ${quote.number}, 'PREVIOUS', #{project.deleteThenPrevious(${previous})}, 'delete-quote-previous-' + ${quote.number})}"></div>
+                                    </th:block>
                                 </form>
                             </details>
                         </div>
