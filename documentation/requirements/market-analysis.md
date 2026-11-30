@@ -115,6 +115,11 @@ typed is shown without a margin**.
 - **A blueprint sold on the market has no cost counted**, and **the page says so**.
 - **No further protection against odd prices** for now. The breakdown shows the prices used.
 - **No cap by share of volume.** The earlier 10% share is dropped for now.
+- **A part whose blueprint is not on the market** follows the same rule as an item (2026-11-30): charged at the contract
+  price per run when contracts offer it, and otherwise bought.
+- **The price warning compares the price the selling basis uses** (sell, buy or split) with the traded average
+  (2026-11-30).
+- **The filters apply at once** and are saved with the analysis (2026-11-30).
 
 ### Columns
 

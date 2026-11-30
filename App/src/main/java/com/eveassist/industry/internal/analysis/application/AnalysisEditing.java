@@ -3,6 +3,7 @@ package com.eveassist.industry.internal.analysis.application;
 import com.eveassist.identity.Viewer;
 import com.eveassist.industry.AnalysisId;
 import com.eveassist.industry.internal.analysis.domain.AnalysisSettings;
+import com.eveassist.industry.internal.analysis.domain.ResultFilters;
 import com.eveassist.industry.internal.facility.application.FacilityNotFoundException;
 import com.eveassist.industry.internal.facility.application.FacilityTermsLookup;
 import com.eveassist.industry.internal.project.defaults.application.ProjectDefaults;
@@ -45,6 +46,13 @@ public class AnalysisEditing {
         }
         if (!analyses.configure(viewer, id, expectedVersion, settings, branches)) {
             throw analyses.find(viewer, id).isPresent() ? new AnalysisChangedException() : new AnalysisNotFoundException();
+        }
+    }
+
+    /** Changes which of the stored result is listed. It is not an edit of what is run. */
+    public void filter(Viewer viewer, AnalysisId id, ResultFilters filters) {
+        if (!analyses.filter(viewer, id, filters)) {
+            throw new AnalysisNotFoundException();
         }
     }
 

@@ -3,6 +3,7 @@ package com.eveassist.industry.internal.analysis.application;
 import com.eveassist.identity.Viewer;
 import com.eveassist.industry.AnalysisId;
 import com.eveassist.industry.internal.analysis.domain.AnalysisSettings;
+import com.eveassist.industry.internal.analysis.domain.ResultFilters;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -31,7 +32,10 @@ public interface AnalysisRepository {
     /** Replaces the stored result, if the analysis still has the version that was run. */
     boolean saveResult(Viewer viewer, AnalysisId id, RunInfo run, List<AnalysisResultItem> items);
 
-    /** The stored result, highest margin first, and the items without a margin last, each by name. */
+    /** Stores how the result is listed. The version and the stored result stay. False when the viewer has no such analysis. */
+    boolean filter(Viewer viewer, AnalysisId id, ResultFilters filters);
+
+    /** The whole stored result, highest margin first, and the items without a margin last, each by name. */
     List<AnalysisRow> rows(Viewer viewer, AnalysisId id);
 
     Optional<AnalysisBreakdownV1> breakdown(Viewer viewer, AnalysisId id, int typeId);

@@ -154,4 +154,30 @@ class AnalysisBrowserIT extends IntegrationTest {
         assertThat(page.locator("#result-table .badge").all()).isNotEmpty().allSatisfy(badge ->
                 assertThat(badge.evaluate("badge => badge.scrollHeight <= badge.clientHeight + 1")).isEqualTo(true));
     }
+
+    @Test
+    void aFilterAppliesAtOnceWithoutLoadingThePageAndIsStillThereAfterwards() {
+        page.click("#inside-2 > summary");
+        page.check("#branch-1");
+        page.click("#save-settings");
+        page.locator("#analysis-done").waitFor();
+        page.click("#run-analysis");
+        page.locator("#result-table").waitFor();
+        page.evaluate("() => window.notReloaded = true");
+
+        // no history has been read for these, so the volume filters leave them; none lacks a margin
+        page.uncheck("input[name=includeNoMargin]");
+        page.fill("input[name=minDaysTraded]", "3");
+        page.locator("input[name=minIskPerDay]").focus();
+        page.waitForFunction("() => document.querySelector('#filter-form') && !document.querySelector('.htmx-request')");
+        page.waitForTimeout(500);
+
+        assertThat(page.evaluate("() => window.notReloaded")).isEqualTo(true);
+        assertThat(page.locator("#result-list").count()).isEqualTo(1);
+        assertThat(page.locator("#result-table tbody tr").count()).isEqualTo(2);
+        page.reload();
+        page.locator("#filter-form").waitFor();
+        assertThat(page.inputValue("input[name=minDaysTraded]")).isEqualTo("3");
+        assertThat(page.isChecked("input[name=includeNoMargin]")).isFalse();
+    }
 }

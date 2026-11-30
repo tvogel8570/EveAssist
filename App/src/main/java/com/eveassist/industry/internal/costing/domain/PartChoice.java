@@ -17,8 +17,8 @@ import java.util.function.Function;
  * {@code terms} gives how: with no terms it is always bought.
  *
  * <p><b>Cheapest</b> is an estimate (agreed with the developer on 2026-11-27): a part's unit cost is its materials, each
- * at its cheapest, and its job's install cost, worked out for a job of {@value #BATCH_RUNS} runs, and compared with its
- * price. Hauling and the builder's time are not compared. Rounding at the real number of runs can differ. A part with no
+ * at its cheapest, its job's install cost and what its blueprint costs a run, worked out for a job of
+ * {@value #BATCH_RUNS} runs, and compared with its price. Hauling and the builder's time are not compared. Rounding at the real number of runs can differ. A part with no
  * price is built. A part with a price is bought when what it is built from cannot be priced. A recipe that leads back to
  * itself buys that part. Each part's choice is worked out once, so one instance serves all the products of an analysis.
  */
@@ -26,6 +26,14 @@ public final class PartChoice {
 
     static final int BATCH_RUNS = 100;
     private static final MathContext PRECISION = MathContext.DECIMAL64;
+
+    /** How a part is built: its job's terms and what its blueprint costs for each run, 0 where that is not counted. */
+    public record Build(JobTerms terms, BigDecimal blueprintCostPerRun) {
+
+        public static Build of(JobTerms terms) {
+            return new Build(terms, BigDecimal.ZERO);
+        }
+    }
 
     /** What was chosen for the parts below one product. */
     public record Parts(Set<TypeId> bought, Set<TypeId> built) {
@@ -43,13 +51,13 @@ public final class PartChoice {
     private final Function<TypeId, Optional<Recipe>> recipes;
     private final Function<TypeId, Optional<BigDecimal>> prices;
     private final Function<TypeId, Optional<BigDecimal>> adjustedPrices;
-    private final Function<TypeId, Optional<JobTerms>> terms;
+    private final Function<TypeId, Optional<Build>> terms;
     private final Map<TypeId, Choice> choices = new HashMap<>();
     private final Set<TypeId> open = new HashSet<>();
 
     public PartChoice(
             Function<TypeId, Optional<Recipe>> recipes, Function<TypeId, Optional<BigDecimal>> prices,
-            Function<TypeId, Optional<BigDecimal>> adjustedPrices, Function<TypeId, Optional<JobTerms>> terms) {
+            Function<TypeId, Optional<BigDecimal>> adjustedPrices, Function<TypeId, Optional<Build>> terms) {
         this.recipes = recipes;
         this.prices = prices;
         this.adjustedPrices = adjustedPrices;
@@ -92,7 +100,7 @@ public final class PartChoice {
         }
         var price = prices.apply(type).orElse(null);
         var recipe = recipes.apply(type);
-        var how = recipe.isPresent() ? terms.apply(type) : Optional.<JobTerms>empty();
+        var how = recipe.isPresent() ? terms.apply(type) : Optional.<Build>empty();
         // a recipe that comes back to a part still being worked out buys it, and that answer is not kept
         if (how.isEmpty() || !open.add(type)) {
             var buy = new Choice(price, false);
@@ -110,9 +118,9 @@ public final class PartChoice {
     }
 
     /** Null when a material has no unit cost. */
-    private BigDecimal unitCostOfBuilding(Recipe recipe, JobTerms how) {
-        var job = JobCosting.cost(recipe, BATCH_RUNS, how, adjustedPrices);
-        var total = job.installCost();
+    private BigDecimal unitCostOfBuilding(Recipe recipe, Build how) {
+        var job = JobCosting.cost(recipe, BATCH_RUNS, how.terms(), adjustedPrices);
+        var total = job.installCost().add(how.blueprintCostPerRun().multiply(BigDecimal.valueOf(BATCH_RUNS)));
         for (var material : job.materials()) {
             var unit = choice(material.material()).unitCost();
             if (unit == null) {

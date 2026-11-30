@@ -116,37 +116,65 @@
 
     <section id="result" class="mt-4" th:if="${run != null}">
         <p id="no-facility" class="alert alert-warning mb-2" th:if="${!run.withFacility}" th:text="#{analysis.ranWithoutFacility}">No install cost.</p>
-        <p class="text-sm mb-1"><span id="result-count" th:text="#{analysis.shown(${#lists.size(rows)}, ${total})}">0 of 0</span></p>
-        <div class="overflow-x-auto" th:if="${total > 0}">
-            <table id="result-table" class="table table-sm">
-                <thead><tr>
-                    <th th:text="#{analysis.item}">Item</th>
-                    <th class="num" th:text="#{analysis.margin}">Margin</th>
-                    <th class="num" th:text="#{analysis.profit}">Profit / unit</th>
-                    <th class="num" th:text="#{analysis.cost}">Cost / unit</th>
-                    <th class="num" th:text="#{analysis.price}">Price / unit</th>
-                    <th class="num" th:text="#{analysis.time}" th:title="#{analysis.timeHint}">Build time</th>
-                    <th th:text="#{analysis.warnings}">Warnings</th>
-                </tr></thead>
-                <tbody>
-                <tr th:each="entry : ${rows}" th:id="'item-' + ${entry.row.typeId}" th:with="row=${entry.row}">
-                    <td><span th:text="${row.name}">Item</span> <span class="text-xs opacity-60" th:text="#{analysis.runs(${row.runs})}">10 runs</span></td>
-                    <td class="num">
-                        <b th:if="${row.marginPercent != null}" th:classappend="${row.marginPercent.signum() < 0} ? 'text-error' : 'text-success'"
-                           th:text="${#numbers.formatDecimal(row.marginPercent, 1, 'COMMA', 1, 'POINT')} + '%'">1%</b>
-                        <span class="opacity-60" th:if="${row.marginPercent == null}" th:text="#{analysis.noMargin}">no margin</span>
-                    </td>
-                    <td class="num" th:text="${row.profitPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.profitPerUnit, 1, 'COMMA', 2, 'POINT')}">1</td>
-                    <td class="num" th:text="${row.costPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.costPerUnit, 1, 'COMMA', 2, 'POINT')}">1</td>
-                    <td class="num" th:text="${row.salePrice == null} ? '—' : ${#numbers.formatDecimal(row.salePrice, 1, 'COMMA', 2, 'POINT')}">1</td>
-                    <td class="num whitespace-nowrap" th:text="${@durations.format(row.seconds)}">1h</td>
-                    <td><span class="badge badge-warning badge-outline badge-sm mr-1 h-auto whitespace-nowrap" th:each="notice : ${entry.notices}"
-                              th:title="${notice.names}" th:text="#{'analysis.warning.' + ${notice.kind}(${notice.names})}">Warning</span></td>
-                </tr>
-                </tbody>
-            </table>
+        <!--/* the filters stand outside what a change draws again, so the box being typed in is never replaced */-->
+        <form id="filter-form" class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-box bg-base-200 px-4 py-3 mb-2 text-sm"
+              th:with="f=${analysis.filters}" th:attr="hx-post=@{/analyses/{id}/filters(id=${analysis.id.value})}"
+              hx-trigger="change, input changed delay:2s from:find input[type=number], submit" hx-target="#result-list" hx-swap="outerHTML" hx-sync="this:replace">
+            <span class="opacity-70" th:text="#{analysis.filter.show}">Show items with</span>
+            <label class="flex items-center gap-2"><span th:text="#{analysis.filter.days}">days traded, of 15, at least</span>
+                <input class="input input-sm w-20" type="number" name="minDaysTraded" min="0" max="15" step="1" required th:value="${f.minDaysTraded}"></label>
+            <label class="flex items-center gap-2"><span th:text="#{analysis.filter.isk}">ISK a day at least</span>
+                <input class="input input-sm w-36" type="number" name="minIskPerDay" min="0" step="any" required th:value="${f.minIskPerDay.stripTrailingZeros().toPlainString()}"></label>
+            <label class="flex items-center gap-2 cursor-pointer"><input class="checkbox checkbox-sm checkbox-primary" type="checkbox" name="showUnobtainable" value="true" th:checked="${f.showUnobtainable}">
+                <span th:text="#{analysis.filter.unobtainable}">Unobtainable blueprints</span></label>
+            <label class="flex items-center gap-2 cursor-pointer"><input class="checkbox checkbox-sm checkbox-primary" type="checkbox" name="includeNoMargin" value="true" th:checked="${f.includeNoMargin}">
+                <span th:text="#{analysis.filter.noMargin}">Items without a margin</span></label>
+        </form>
+        <div id="result-list" th:fragment="resultList" th:with="analysis=${overview.analysis}">
+            <p class="text-sm mb-1">
+                <span id="result-count" th:text="#{analysis.shown(${#lists.size(rows)}, ${#lists.size(list.rows)}, ${list.total})}">0 of 0</span>
+                <span id="result-hidden" class="opacity-70" th:text="#{analysis.hidden(${list.belowVolume}, ${list.unobtainable}, ${list.noMarginHidden}, ${list.withoutMargin})}">hidden</span>
+            </p>
+            <div class="overflow-x-auto" th:if="${!#lists.isEmpty(list.rows)}">
+                <table id="result-table" class="table table-sm">
+                    <thead><tr>
+                        <th th:text="#{analysis.item}">Item</th>
+                        <th class="num" th:text="#{analysis.margin}">Margin</th>
+                        <th class="num" th:text="#{analysis.profit}">Profit / unit</th>
+                        <th class="num" th:text="#{analysis.cost}">Cost / unit</th>
+                        <th class="num" th:text="#{analysis.price}">Price / unit</th>
+                        <th class="num" th:text="#{analysis.unitsPerDay}" th:title="#{analysis.windowHint}">Units / day</th>
+                        <th class="num" th:text="#{analysis.iskPerDay}" th:title="#{analysis.windowHint}">ISK / day</th>
+                        <th class="num" th:text="#{analysis.days}" th:title="#{analysis.windowHint}">Days</th>
+                        <th class="num" th:text="#{analysis.time}" th:title="#{analysis.timeHint}">Build time</th>
+                        <th th:text="#{analysis.warnings}">Warnings</th>
+                    </tr></thead>
+                    <tbody>
+                    <tr th:each="entry : ${rows}" th:id="'item-' + ${entry.row.typeId}" th:with="row=${entry.row}">
+                        <td><span th:text="${row.name}">Item</span> <span class="text-xs opacity-60" th:text="#{analysis.runs(${row.runs})}">10 runs</span></td>
+                        <td class="num">
+                            <b th:if="${row.marginPercent != null}" th:classappend="${row.marginPercent.signum() < 0} ? 'text-error' : 'text-success'"
+                               th:text="${#numbers.formatDecimal(row.marginPercent, 1, 'COMMA', 1, 'POINT')} + '%'">1%</b>
+                            <span class="opacity-60" th:if="${row.marginPercent == null}" th:text="#{analysis.noMargin}">no margin</span>
+                        </td>
+                        <td class="num" th:text="${row.profitPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.profitPerUnit, 1, 'COMMA', 2, 'POINT')}">1</td>
+                        <td class="num" th:text="${row.costPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.costPerUnit, 1, 'COMMA', 2, 'POINT')}">1</td>
+                        <td class="num" th:text="${row.salePrice == null} ? '—' : ${#numbers.formatDecimal(row.salePrice, 1, 'COMMA', 2, 'POINT')}">1</td>
+                        <th:block th:if="${row.traded != null}">
+                            <td class="num" th:text="${#numbers.formatDecimal(row.traded.unitsPerDay, 1, 'COMMA', 1, 'POINT')}">1</td>
+                            <td class="num" th:text="${#numbers.formatDecimal(row.traded.iskPerDay, 1, 'COMMA', 0, 'POINT')}">1</td>
+                            <td class="num" th:text="${row.traded.days}">15</td>
+                        </th:block>
+                        <td class="text-center opacity-60" colspan="3" th:if="${row.traded == null}" th:text="#{analysis.noHistory}">no history</td>
+                        <td class="num whitespace-nowrap" th:text="${@durations.format(row.seconds)}">1h</td>
+                        <td><span class="badge badge-warning badge-outline badge-sm mr-1 h-auto whitespace-nowrap" th:each="notice : ${entry.notices}"
+                                  th:title="${notice.names}" th:text="#{'analysis.warning.' + ${notice.kind}(${notice.names})}">Warning</span></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <a id="show-more" class="btn btn-sm btn-outline mt-2" th:if="${more != null}" th:href="@{/analyses/{id}(id=${analysis.id.value}, show=${more})}" th:text="#{analysis.showMore}">Show more</a>
         </div>
-        <a id="show-more" class="btn btn-sm btn-outline mt-2" th:if="${more != null}" th:href="@{/analyses/{id}(id=${analysis.id.value}, show=${more})}" th:text="#{analysis.showMore}">Show more</a>
     </section>
 </main>
 </body>

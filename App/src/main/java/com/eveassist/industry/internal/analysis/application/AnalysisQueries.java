@@ -21,10 +21,12 @@ public class AnalysisQueries {
 
     private final AnalysisRepository analyses;
     private final SdeService sde;
+    private final ResultFiltering filtering;
 
-    AnalysisQueries(AnalysisRepository analyses, SdeService sde) {
+    AnalysisQueries(AnalysisRepository analyses, SdeService sde, ResultFiltering filtering) {
         this.analyses = analyses;
         this.sde = sde;
+        this.filtering = filtering;
     }
 
     /** The branches to choose from, by name: those holding at least one product that an analysis ranks. */
@@ -62,10 +64,16 @@ public class AnalysisQueries {
         return analyses.find(viewer, id).orElseThrow(AnalysisNotFoundException::new);
     }
 
-    /** The stored result of an analysis, highest margin first. Empty when it has never been run. */
+    /** The whole stored result of an analysis, highest margin first. Empty when it has never been run. */
     public List<AnalysisRow> rows(Viewer viewer, AnalysisId id) {
         get(viewer, id);
         return analyses.rows(viewer, id);
+    }
+
+    /** The stored result as the analysis's filters list it. */
+    public ResultList result(Viewer viewer, AnalysisId id) {
+        var filters = get(viewer, id).analysis().filters();
+        return filtering.apply(analyses.rows(viewer, id), filters);
     }
 
     public AnalysisBreakdownV1 breakdown(Viewer viewer, AnalysisId id, int typeId) {

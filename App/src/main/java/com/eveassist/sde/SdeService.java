@@ -85,6 +85,11 @@ public class SdeService {
         return data.productKind(product);
     }
 
+    /** The manufacturing blueprint of a product, or empty for an item none makes. */
+    public Optional<Blueprint> blueprintOf(TypeId product) {
+        return data.blueprintOf(product);
+    }
+
     /** Every branch of the game's market tree. */
     public List<MarketGroup> marketGroups() {
         return data.marketGroups();

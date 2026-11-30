@@ -1,7 +1,7 @@
 # Market analysis: design and build order
 
 Status: drafted 2026-11-27. **The [order book](#order-book) and [history](#history) loaders (build steps 1 and 2) are
-built**, and step 3: the items, the run, its storage and plain pages. The
+built**, step 3: the items, the run, its storage and plain pages, and step 4: the filters. The
 [decisions below](#decisions-the-developer-2026-11-27) are **agreed**; the rest is **proposed**.
 The requirements are in [Market analysis](../requirements/market-analysis.md), and the chosen page is
 [mocked up](../mockups/market-analysis-page.html).
@@ -193,6 +193,9 @@ reads it yet.
   its samples 0.06 s; 60 days (556,800 rows) took 77 MB; summarising two months from them took **1.7 s**, which runs once
   a day. Not measured against the real database or the production one.
 
+**In the application**, on 2026-11-30, run by the developer: the first summing of a day wrote **8,920 rows in 0.1 s**,
+for a day of only 3 loads. A full day of 48 has not been timed there.
+
 ### While data is missing
 
 - With no price snapshot, **Run** is refused and says the market data is still being collected.
@@ -237,7 +240,12 @@ One use case, synchronous:
 - Its delivered cost **credits surplus parts** at the material price. The breakdown shows that line.
 - An item with an unpriced material has **no cost, profit or margin**. One that cannot be sold at the selling basis has a
   cost and no margin.
-- Jobs are cut at **least cost**, the built-in split of a project. Blueprint cost is zero until contract prices (step 4).
+- Jobs are cut at **least cost**, the built-in split of a project.
+- **Blueprints** (`BlueprintOffers`), for level one items and parts: one the market sells has no cost counted. One it
+  does not sell is charged at its contract price per run, at ME 0 / TE 0, with a "rough" warning. One that neither
+  offers marks its item **unobtainable**, and as a part it is **bought** (the developer, 2026-11-30). "Sold on the
+  market" is that the blueprint has a market group. Contracts are asked for the copies at ME 0 / TE 0; where only
+  better ones are offered their price is used and the item still costed at 0 / 0.
 - **Parts.** Tech II and III parts are **bought**, because their blueprint cost is not worked out, except capital parts,
   which are built at ME 10 / TE 10.
 - **Cheapest** (`PartChoice` in `costing`, agreed as an estimate): a part's unit cost is its materials, at their
@@ -276,7 +284,7 @@ The analysis tables are account-owned, with `ON DELETE CASCADE` from the account
 
 | Table | Holds |
 |---|---|
-| `analysis` | `public_id`, `owner_account_id`, name, `version`, the settings (facility, builder, hauling, material price side, parts, selling basis, sales tax, broker fee and flat fee), and the last run: when, which version and SDE, whether with a facility, how old its prices were. The volume filters and checkboxes come with steps 4 and 5 |
+| `analysis` | `public_id`, `owner_account_id`, name, `version`, the settings (facility, builder, hauling, material price side, parts, selling basis, sales tax, broker fee and flat fee), the four filters, and the last run: when, which version and SDE, whether with a facility, how old its prices were |
 | `analysis_branch` | The chosen market groups. The Tech II cost per run comes with step 6 |
 | `analysis_skill` | The builder's skill levels, copied from the project defaults when the analysis is created |
 | `analysis_result` | One row per item of the last run: the sortable columns as columns, warnings and flags, and the breakdown as a `jsonb` display document with a format version |
@@ -302,8 +310,21 @@ The analysis tables are account-owned, with `ON DELETE CASCADE` from the account
 - The builder's skills in single blueprints are copied from the project defaults and **cannot be changed on the page
   yet**.
 
-The rest of this section is **not built**: sorting, the volume filters and checkboxes, the breakdown panel and its
-circle, the widening and CSV (steps 4 and 5).
+**Filters** (step 4, 2026-11-30):
+
+- A bar above the result: the fewest days traded of 15, the least ISK a day, **Also unobtainable blueprints** and
+  **Items without a margin**. A change is stored with the analysis and **draws the list alone again** (htmx), at once,
+  or 2 seconds after typing. It does not change the version.
+- The list says how many each filter hides, each item counted under the first that hides it: volume, then
+  unobtainable, then no margin. An item with no history yet passes the volume filters.
+- `AnalysisQueries.result` reads the whole stored result and filters it in memory (`ResultFiltering`); reading 2,868
+  rows took 12 ms. Step 5's sorting may move both into the query.
+- A run stores each item's days traded, units and ISK a day (`MarketHistoryService`, over the 15 days that end with the
+  latest day stored for any item) and whether it is unobtainable. **The price warning** compares the price the selling
+  basis uses with 1.3 times the 15-day average, worked out when the run is made (the developer, 2026-11-30).
+- The migration marks every result stored before it as out of date.
+
+The rest of this section is **not built**: sorting, the breakdown panel and its circle, the widening and CSV (step 5).
 
 - Sorting and filtering are **queries on `analysis_result`**: thousands of rows are quick to cost and heavy to send. Long
   lists use "show more", as inventory does. A checkbox, **Items without a margin**, includes or excludes them

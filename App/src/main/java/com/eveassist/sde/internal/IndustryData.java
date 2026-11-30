@@ -3,6 +3,7 @@ package com.eveassist.sde.internal;
 import java.util.HashSet;
 import java.util.Collection;
 import java.util.ArrayDeque;
+import com.eveassist.sde.Blueprint;
 import com.eveassist.sde.MarketProduct;
 import com.eveassist.sde.ProductKind;
 import com.eveassist.sde.MarketGroup;
@@ -40,6 +41,7 @@ public class IndustryData {
     private final Set<TypeId> marketProducts;
     private final List<MarketGroup> marketGroups;
     private final Map<TypeId, ProductKind> kinds;
+    private final Map<TypeId, Blueprint> blueprintsByProduct;
     /** The market products that can be costed, by the branch they are listed in. */
     private final Map<Integer, List<MarketProduct>> productsByMarketGroup;
     private final Set<TypeId> abyssalTypes;
@@ -86,6 +88,18 @@ public class IndustryData {
                 .query((rs, row) -> new MarketGroup(rs.getInt("marketGroupID"),
                         rs.getObject("parentGroupID", Integer.class), rs.getString("marketGroupName")))
                 .list());
+        var byProduct = new HashMap<TypeId, Blueprint>();
+        jdbc.sql("""
+                SELECT p."productTypeID", p."typeID", b."marketGroupID" IS NOT NULL AS sold
+                FROM sde."industryActivityProducts" p
+                JOIN sde."invTypes" b ON b."typeID" = p."typeID" AND b.published
+                WHERE p."activityID" = :activity
+                """).param("activity", MANUFACTURING)
+                .query(rs -> {
+                    byProduct.put(new TypeId(rs.getInt("productTypeID")),
+                            new Blueprint(new TypeId(rs.getInt("typeID")), rs.getBoolean("sold")));
+                });
+        blueprintsByProduct = Map.copyOf(byProduct);
         var allKinds = new HashMap<TypeId, ProductKind>();
         jdbc.sql("""
                 SELECT t."typeID", g."groupID", g."categoryID", m."metaGroupID"
@@ -119,6 +133,10 @@ public class IndustryData {
     private static boolean canBeCosted(Recipe recipe) {
         return recipe != null
                 && recipe.materials().stream().noneMatch(material -> material.material().equals(recipe.product()));
+    }
+
+    public Optional<Blueprint> blueprintOf(TypeId product) {
+        return Optional.ofNullable(blueprintsByProduct.get(product));
     }
 
     public Optional<ProductKind> productKind(TypeId product) {

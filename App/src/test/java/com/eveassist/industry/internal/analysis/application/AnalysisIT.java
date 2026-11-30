@@ -12,6 +12,12 @@ import com.eveassist.industry.FacilityId;
 import com.eveassist.industry.internal.analysis.domain.AnalysisSettings;
 import com.eveassist.industry.internal.analysis.domain.Fees;
 import com.eveassist.industry.internal.analysis.domain.ItemWarning;
+import com.eveassist.industry.internal.analysis.domain.ResultFilters;
+import com.eveassist.esi.MarketHistoryDay;
+import com.eveassist.esi.PublicContract;
+import com.eveassist.esi.PublicContractItem;
+import com.eveassist.market.MarketService;
+import com.eveassist.market.internal.MarketHistoryRepository;
 import com.eveassist.industry.internal.analysis.domain.SellingBasis;
 import com.eveassist.industry.internal.costing.domain.PartsMode;
 import com.eveassist.industry.internal.costing.domain.SplitPolicy;
@@ -28,6 +34,7 @@ import com.eveassist.market.internal.TradeHub;
 import com.eveassist.sde.TypeId;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +51,8 @@ class AnalysisIT extends IntegrationTest {
 
     private static final TypeId NANITE = new TypeId(11442);
     private static final TypeId MINERAL = PILOTS_MINERAL;
+    private static final TypeId DRONE = new TypeId(1022);
+    private static final TypeId DRONE_BLUEPRINT = new TypeId(2022);
     private static final Instant PRICED_AT = Instant.parse("2026-11-29T12:00:00Z");
 
     @Autowired
@@ -62,6 +71,12 @@ class AnalysisIT extends IntegrationTest {
     MarketPriceRepository snapshot;
 
     @Autowired
+    MarketHistoryRepository history;
+
+    @Autowired
+    MarketService market;
+
+    @Autowired
     List<AccountDataSource> accountData;
 
     @Autowired
@@ -72,9 +87,12 @@ class AnalysisIT extends IntegrationTest {
 
     private final Map<TypeId, SnapshotPrice> prices = new HashMap<>();
 
-    /** The Jita snapshot is shared, and only these tests write it. */
+    /** The Jita snapshot and The Forge's history are shared, and these tests set what they need of them. */
     @BeforeEach
     void jitaPrices() {
+        for (var table : new String[] {"market_history", "market_history_fetch"}) {
+            jdbc.sql("DELETE FROM " + table + " WHERE region_id = :region").param("region", TradeHub.JITA.regionId()).update();
+        }
         prices.clear();
         price(TRITANIUM, "5", "4");
         price(MINERAL, "10", "8");
@@ -220,6 +238,8 @@ class AnalysisIT extends IntegrationTest {
         assertThatThrownBy(() -> editing.configure(other, id, 0, chosen(theirs), Set.of()))
                 .isInstanceOf(AnalysisNotFoundException.class);
         assertThatThrownBy(() -> editing.delete(other, id)).isInstanceOf(AnalysisNotFoundException.class);
+        assertThatThrownBy(() -> editing.filter(other, id, ResultFilters.DEFAULTS)).isInstanceOf(AnalysisNotFoundException.class);
+        assertThatThrownBy(() -> queries.result(other, id)).isInstanceOf(AnalysisNotFoundException.class);
         assertThatThrownBy(() -> runs.run(other, id)).isInstanceOf(AnalysisNotFoundException.class);
         assertThatThrownBy(() -> editing.configure(owner, id, 0, chosen(theirs), Set.of()))
                 .isInstanceOf(FacilityNotFoundException.class);
@@ -326,13 +346,128 @@ class AnalysisIT extends IntegrationTest {
     @Test
     void onlyLevelOneProductsAreRanked() {
         var owner = owner();
-        // branch 4 holds a tech II freighter and a silo that needs itself
+        // branch 4 holds a tech II freighter, a silo that needs itself and a level one drone
         var id = editing.create(owner, "Others", Set.of(4));
 
-        assertThat(runs.run(owner, id)).isZero();
+        assertThat(runs.run(owner, id)).isEqualTo(1);
 
-        assertThat(queries.rows(owner, id)).isEmpty();
+        assertThat(queries.rows(owner, id)).extracting(AnalysisRow::typeId).containsExactly(DRONE.value());
         assertThat(queries.get(owner, id).lastRun()).isNotNull();
+    }
+
+    private void contracts(PublicContract... offered) {
+        for (var contract : offered) {
+            // a copy of the drone's blueprint: 5 runs at ME 0 and TE 0
+            esi.contract(contract, List.of(new PublicContractItem(1, DRONE_BLUEPRINT.value(), 1, true, true, 0, 0, 5)));
+        }
+        market.refreshContracts(100);
+    }
+
+    @Test
+    void aBlueprintOnlyContractsOfferIsChargedFromThemAtNoEfficiency() {
+        var owner = owner();
+        var id = editing.create(owner, "Drones", Set.of(4));
+        price(DRONE, "1000", "900");
+        store();
+        contracts(new PublicContract(9_700_001, "item_exchange", new BigDecimal("1000"), 5, Instant.now().minusSeconds(60),
+                Instant.now().plusSeconds(86400), 60003760L, 0.01));
+
+        runs.run(owner, id);
+
+        // 200 a run. 10 runs at ME 0 use 100 tritanium at 5, and the copy costs 2,000: 250 a drone
+        var drone = row(owner, id, DRONE);
+        is(drone.costPerUnit(), "250");
+        assertThat(drone.unobtainable()).isFalse();
+        assertThat(drone.warnings()).extracting(AnalysisRow.Warning::kind).contains(ItemWarning.Kind.CONTRACT_BLUEPRINT);
+        assertThat(queries.breakdown(owner, id, DRONE.value()).built())
+                .extracting(AnalysisBreakdownV1.Built::me, AnalysisBreakdownV1.Built::te)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(0, 0));
+    }
+
+    @Test
+    void aBlueprintNeitherTheMarketNorContractsOfferIsMarkedAndHiddenUntilAsked() {
+        var owner = owner();
+        var id = editing.create(owner, "Drones", Set.of(4));
+        price(DRONE, "1000", "900");
+        store();
+        contracts();
+
+        runs.run(owner, id);
+
+        assertThat(row(owner, id, DRONE).unobtainable()).isTrue();
+        assertThat(queries.result(owner, id).rows()).isEmpty();
+        assertThat(queries.result(owner, id).unobtainable()).isEqualTo(1);
+
+        editing.filter(owner, id, new ResultFilters(10, new BigDecimal("10000000"), true, true));
+
+        assertThat(queries.result(owner, id).rows()).extracting(AnalysisRow::typeId).containsExactly(DRONE.value());
+    }
+
+    private void traded(TypeId type, String average, long volume, int days) {
+        var latest = LocalDate.parse("2026-11-28");
+        history.store(TradeHub.JITA.regionId(), type, java.util.stream.IntStream.range(0, days)
+                .mapToObj(back -> new MarketHistoryDay(latest.minusDays(back), new BigDecimal(average), new BigDecimal(average),
+                        new BigDecimal(average), volume, 1)).toList(), List.of(), PRICED_AT);
+    }
+
+    @Test
+    void aRunKeepsWhatEachItemTradedAndTheFiltersGoByIt() {
+        var owner = owner();
+        var id = editing.create(owner, "Goods", Set.of(2));
+        // 12 days of 3,000,000 units at 5: 12,000,000 ISK a day over the 15. The component has not been read
+        traded(HAULER, "5.00", 3_000_000, 12);
+
+        runs.run(owner, id);
+
+        var hauler = row(owner, id, HAULER).traded();
+        assertThat(hauler.days()).isEqualTo(12);
+        is(hauler.unitsPerDay(), "2400000");
+        is(hauler.iskPerDay(), "12000000");
+        assertThat(row(owner, id, COMPONENT).traded()).isNull();
+        assertThat(queries.result(owner, id).rows()).hasSize(2);
+
+        editing.filter(owner, id, new ResultFilters(13, BigDecimal.ZERO, false, true));
+
+        var listed = queries.result(owner, id);
+        assertThat(listed.rows()).extracting(AnalysisRow::typeId).containsExactly(COMPONENT.value());
+        assertThat(listed.belowVolume()).isEqualTo(1);
+        var analysis = queries.get(owner, id);
+        assertThat(analysis.analysis().version()).isZero();
+        assertThat(analysis.resultOutOfDate()).isFalse();
+        assertThat(analysis.analysis().filters().minDaysTraded()).isEqualTo(13);
+        assertThat(queries.rows(owner, id)).hasSize(2);
+    }
+
+    @Test
+    void aPriceThirtyPercentAboveWhatTradedIsWarnedAbout() {
+        var owner = owner();
+        var id = editing.create(owner, "Goods", Set.of(2));
+        // sold at 5,000 and 200: 1.3 times 3,846.15 is just under 5,000; 1.3 times 153.85 is just over 200
+        traded(HAULER, "3846.15", 1, 15);
+        traded(COMPONENT, "153.85", 1, 15);
+
+        runs.run(owner, id);
+
+        assertThat(row(owner, id, HAULER).warnings()).extracting(AnalysisRow.Warning::kind)
+                .contains(ItemWarning.Kind.PRICE_ABOVE_TRADED);
+        assertThat(row(owner, id, COMPONENT).warnings()).extracting(AnalysisRow.Warning::kind)
+                .doesNotContain(ItemWarning.Kind.PRICE_ABOVE_TRADED);
+    }
+
+    @Test
+    void thePriceComparedIsTheOneTheBasisSellsAt() {
+        var owner = owner();
+        var id = editing.create(owner, "Goods", Set.of(2));
+        // the sell price of 5,000 is above 1.3 times 3,500; the buy price of 4,000 is not
+        traded(HAULER, "3500", 1, 15);
+        var was = settingsOf(owner, id);
+        editing.configure(owner, id, 0, new AnalysisSettings(null, was.builder(), was.haulingPerCubicMeter(),
+                was.materialPrice(), was.parts(), SellingBasis.BUY_ORDER, SellingBasis.BUY_ORDER.startingFees()), Set.of(2));
+
+        runs.run(owner, id);
+
+        assertThat(row(owner, id, HAULER).warnings()).extracting(AnalysisRow.Warning::kind)
+                .doesNotContain(ItemWarning.Kind.PRICE_ABOVE_TRADED);
     }
 
     @Test
@@ -413,6 +548,7 @@ class AnalysisIT extends IntegrationTest {
         var id = editing.create(owner, "Goods", Set.of(2));
         editing.configure(owner, id, 0, chosen(facilityOf(owner)), Set.of(2));
         runs.run(owner, id);
+        editing.filter(owner, id, new ResultFilters(7, new BigDecimal("500"), true, false));
 
         var exported = accountData.stream().map(source -> source.sections(owner.accountId()))
                 .filter(sections -> sections.containsKey("analyses")).findFirst().orElseThrow().get("analyses");
@@ -421,6 +557,8 @@ class AnalysisIT extends IntegrationTest {
             assertThat(analysis).containsEntry("name", "Goods").containsEntry("facility", "Azbel")
                     .containsEntry("sellingBasis", "buy_order");
             assertThat((BigDecimal) analysis.get("flatFee")).isEqualByComparingTo("2500");
+            assertThat(analysis).containsEntry("minDaysTraded", 7).containsEntry("showUnobtainableBlueprints", true)
+                    .containsEntry("includeItemsWithoutMargin", false);
             assertThat(analysis.get("marketGroups")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
                     .containsExactly(Map.of("id", 2, "name", "Test Goods"));
             assertThat(analysis.get("skills")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST).hasSize(1);
