@@ -17,6 +17,7 @@ class SdeIndustryDataIT extends IntegrationTest {
 
     private static final TypeId ZETA_FREIGHTER = new TypeId(1020);
     private static final TypeId ZETA_SILO = new TypeId(1021);
+    private static final TypeId ZETA_DRONE = new TypeId(1022);
 
     @Autowired
     SdeService sde;
@@ -31,7 +32,7 @@ class SdeIndustryDataIT extends IntegrationTest {
     @Test
     void marketProductsAreWhatABlueprintMakesAndTheMarketSells() {
         // Tritanium is sold but nothing makes it, and the Second Ship is made but has no market group
-        assertThat(sde.marketProducts()).containsExactlyInAnyOrder(HAULER, COMPONENT, ZETA_FREIGHTER, ZETA_SILO);
+        assertThat(sde.marketProducts()).containsExactlyInAnyOrder(HAULER, COMPONENT, ZETA_FREIGHTER, ZETA_SILO, ZETA_DRONE);
     }
 
     @Test
@@ -53,7 +54,18 @@ class SdeIndustryDataIT extends IntegrationTest {
     void aProductCarriesItsTechLevelAndClassAndARecipeThatNeedsItsOwnProductIsLeftOut() {
         // the silo is listed in the same branch
         assertThat(sde.marketProductsUnder(List.of(4)))
-                .containsExactly(new MarketProduct(ZETA_FREIGHTER, 4, TechLevel.TWO, ProductClass.CAPITAL_SHIP));
+                .containsExactly(new MarketProduct(ZETA_FREIGHTER, 4, TechLevel.TWO, ProductClass.CAPITAL_SHIP),
+                        new MarketProduct(ZETA_DRONE, 4, TechLevel.ONE, ProductClass.OTHER));
+    }
+
+    @Test
+    void aProductsBlueprintSaysWhetherNpcsSellIt() {
+        assertThat(sde.blueprintOf(HAULER)).contains(new Blueprint(new TypeId(2001), true));
+        assertThat(sde.blueprintOf(ZETA_DRONE)).contains(new Blueprint(new TypeId(2022), false));
+        assertThat(sde.blueprints()).containsEntry(HAULER, new Blueprint(new TypeId(2001), true))
+                .containsEntry(ZETA_DRONE, new Blueprint(new TypeId(2022), false)).doesNotContainKey(TRITANIUM);
+        // Tritanium is mined
+        assertThat(sde.blueprintOf(TRITANIUM)).isEmpty();
     }
 
     @Test

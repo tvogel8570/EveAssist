@@ -12,6 +12,7 @@ import com.eveassist.industry.internal.analysis.application.RunInfo;
 import com.eveassist.industry.internal.analysis.domain.Analysis;
 import com.eveassist.industry.internal.analysis.domain.AnalysisSettings;
 import com.eveassist.industry.internal.analysis.domain.Fees;
+import com.eveassist.industry.internal.analysis.domain.ResultFilters;
 import com.eveassist.industry.internal.analysis.domain.SellingBasis;
 import com.eveassist.industry.internal.costing.domain.PartsMode;
 import com.eveassist.industry.internal.project.domain.PriceSide;
@@ -44,7 +45,7 @@ class JdbcAnalysisRepository implements AnalysisRepository {
             SELECT a.id, a.public_id, a.name, a.version, f.public_id AS facility, a.industry_level, a.advanced_industry_level,
                 a.implant_time_percent, a.isk_per_cubic_meter, a.material_price_side, a.parts_mode, a.selling_basis,
                 a.broker_fee_percent, a.sales_tax_percent, a.flat_fee, a.ran_at, a.ran_version, a.ran_sde_version, a.ran_with_facility,
-                a.prices_as_of
+                a.prices_as_of, a.min_days_traded, a.min_isk_per_day, a.show_unobtainable, a.include_no_margin
             FROM analysis a LEFT JOIN facility f ON f.id = a.facility_id
             WHERE a.owner_account_id = :owner
             """;
@@ -97,7 +98,9 @@ class JdbcAnalysisRepository implements AnalysisRepository {
         var run = ranAt == null ? null : new RunInfo(ranAt.toInstant(), rs.getLong("ran_version"),
                 rs.getString("ran_sde_version"), rs.getBoolean("ran_with_facility"), rs.getTimestamp("prices_as_of").toInstant());
         return new AnalysisOverview(new Analysis(new AnalysisId(rs.getObject("public_id", UUID.class)), rs.getString("name"),
-                rs.getLong("version"), settings, branches), run);
+                rs.getLong("version"), settings, branches,
+                new ResultFilters(rs.getInt("min_days_traded"), rs.getBigDecimal("min_isk_per_day"),
+                        rs.getBoolean("show_unobtainable"), rs.getBoolean("include_no_margin"))), run);
     }
 
     @Override
@@ -165,6 +168,18 @@ class JdbcAnalysisRepository implements AnalysisRepository {
     }
 
     @Override
+    public boolean filter(Viewer viewer, AnalysisId id, ResultFilters filters) {
+        return jdbc.sql("""
+                UPDATE analysis SET min_days_traded = :days, min_isk_per_day = :isk, show_unobtainable = :unobtainable,
+                    include_no_margin = :noMargin
+                WHERE public_id = :id AND owner_account_id = :owner
+                """)
+                .param("days", filters.minDaysTraded()).param("isk", filters.minIskPerDay())
+                .param("unobtainable", filters.showUnobtainable()).param("noMargin", filters.includeNoMargin())
+                .param("id", id.value()).param("owner", viewer.accountId().value()).update() > 0;
+    }
+
+    @Override
     public boolean delete(Viewer viewer, AnalysisId id) {
         return jdbc.sql("DELETE FROM analysis WHERE public_id = :id AND owner_account_id = :owner")
                 .param("id", id.value()).param("owner", viewer.accountId().value()).update() > 0;
@@ -191,8 +206,9 @@ class JdbcAnalysisRepository implements AnalysisRepository {
         jdbc.sql("DELETE FROM analysis_result WHERE analysis_id = :analysis").param("analysis", analysis).update();
         batch.batchUpdate("""
                 INSERT INTO analysis_result (analysis_id, type_id, name, runs, units, sale_price, cost_per_unit, profit_per_unit,
-                    margin_percent, build_seconds, warnings, document_format_version, breakdown)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, CAST(? AS jsonb))
+                    margin_percent, build_seconds, warnings, document_format_version, breakdown, days_traded, units_per_day,
+                    isk_per_day, unobtainable)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, CAST(? AS jsonb), ?, ?, ?, ?)
                 """, items, 500, (statement, item) -> {
             var line = item.row();
             statement.setLong(1, analysis);
@@ -208,6 +224,11 @@ class JdbcAnalysisRepository implements AnalysisRepository {
             statement.setString(11, JSON.writeValueAsString(line.warnings()));
             statement.setInt(12, AnalysisBreakdownV1.VERSION);
             statement.setString(13, JSON.writeValueAsString(item.breakdown()));
+            var traded = line.traded();
+            statement.setObject(14, traded == null ? null : traded.days(), Types.SMALLINT);
+            statement.setBigDecimal(15, traded == null ? null : traded.unitsPerDay());
+            statement.setBigDecimal(16, traded == null ? null : traded.iskPerDay());
+            statement.setBoolean(17, line.unobtainable());
         });
         return true;
     }
@@ -217,7 +238,7 @@ class JdbcAnalysisRepository implements AnalysisRepository {
     public List<AnalysisRow> rows(Viewer viewer, AnalysisId id) {
         return jdbc.sql("""
                 SELECT type_id, name, runs, units, sale_price, cost_per_unit, profit_per_unit, margin_percent, build_seconds,
-                    warnings
+                    warnings, days_traded, units_per_day, isk_per_day, unobtainable
                 FROM analysis_result WHERE analysis_id = %s
                 ORDER BY margin_percent DESC NULLS LAST, name, type_id
                 """.formatted(OWN))
@@ -225,6 +246,9 @@ class JdbcAnalysisRepository implements AnalysisRepository {
                 .query((rs, n) -> new AnalysisRow(rs.getInt("type_id"), rs.getString("name"), rs.getInt("runs"),
                         rs.getLong("units"), rs.getBigDecimal("sale_price"), rs.getBigDecimal("cost_per_unit"),
                         rs.getBigDecimal("profit_per_unit"), rs.getBigDecimal("margin_percent"), rs.getLong("build_seconds"),
+                        rs.getObject("days_traded") == null ? null : new AnalysisRow.Traded(rs.getInt("days_traded"),
+                                rs.getBigDecimal("units_per_day"), rs.getBigDecimal("isk_per_day")),
+                        rs.getBoolean("unobtainable"),
                         JSON.readValue(rs.getString("warnings"), new TypeReference<List<AnalysisRow.Warning>>() { })))
                 .list();
     }

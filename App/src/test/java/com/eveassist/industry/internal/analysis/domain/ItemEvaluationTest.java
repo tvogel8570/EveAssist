@@ -41,6 +41,7 @@ class ItemEvaluationTest {
     private BigDecimal hauling = BigDecimal.ZERO;
     private PartsMode parts = PartsMode.CHEAPEST;
     private Fees fees = fees("3.5", "1.5", "0");
+    private final Map<TypeId, BlueprintOffer> offers = new HashMap<>();
 
     private static ProductKind kind(TechLevel level, ProductClass productClass) {
         return new ProductKind(level, productClass);
@@ -56,7 +57,8 @@ class ItemEvaluationTest {
                 type -> Optional.ofNullable(recipes.get(type)), type -> Optional.ofNullable(kinds.get(type)),
                 type -> type.equals(PRODUCT) ? List.of(new TimeSkill(SKILL, new BigDecimal("2"))) : List.of(),
                 type -> Optional.ofNullable(materialPrices.get(type)), type -> Optional.ofNullable(salePrices.get(type)),
-                type -> Optional.ofNullable(adjusted.get(type)), type -> Optional.ofNullable(volumes.get(type))))
+                type -> Optional.ofNullable(adjusted.get(type)), type -> Optional.ofNullable(volumes.get(type)),
+                type -> offers.getOrDefault(type, BlueprintOffer.MARKET)))
                 .evaluate(PRODUCT);
     }
 
@@ -191,6 +193,69 @@ class ItemEvaluationTest {
         // 90 parts at ME 10 use 810 ore at 5, over 10 products
         assertThat(built.parts().built()).containsExactly(PART);
         is(built.costPerUnit(), "405");
+    }
+
+    @Test
+    void aBlueprintFromAContractIsChargedByTheRunAndCostedAsACopyOfNoEfficiency() {
+        offers.put(PRODUCT, BlueprintOffer.contract(new BigDecimal("30")));
+
+        var result = evaluate();
+
+        // ME 0: 1,000 ore at 5 is 5,000, and 10 runs of the copy at 30 is 300. TE 0: 6,000 seconds
+        is(result.costPerUnit(), "530");
+        assertThat(result.seconds()).isEqualTo(6000);
+        assertThat(result.warnings()).containsExactly(new ItemWarning(Kind.CONTRACT_BLUEPRINT, PRODUCT));
+    }
+
+    @Test
+    void anItemWhoseBlueprintCannotBeBoughtIsCostedWithoutOneAndSaysSo() {
+        offers.put(PRODUCT, BlueprintOffer.UNOBTAINABLE);
+
+        var result = evaluate();
+
+        is(result.costPerUnit(), "450");
+        assertThat(result.warnings()).containsExactly(new ItemWarning(Kind.UNOBTAINABLE_BLUEPRINT, PRODUCT));
+    }
+
+    @Test
+    void aPartWhoseBlueprintCannotBeBoughtIsBoughtAndAContractsPartIsBuiltAtItsPrice() {
+        recipes.put(PRODUCT, new Recipe(PRODUCT, 1, 600, List.of(new RecipeMaterial(PART, 10))));
+        // an adjusted price of nothing, so that its lack is not what the item says
+        adjusted.put(PART, BigDecimal.ZERO);
+        recipes.put(PART, new Recipe(PART, 1, 100, List.of(new RecipeMaterial(ORE, 10))));
+        kinds.put(PART, kind(TechLevel.ONE, ProductClass.OTHER));
+        materialPrices.put(PART, new BigDecimal("1000"));
+        parts = PartsMode.BUILD;
+        offers.put(PART, BlueprintOffer.UNOBTAINABLE);
+
+        var bought = evaluate();
+        assertThat(bought.parts().bought()).containsExactly(PART);
+        // nothing is said of a blueprint that is not used
+        assertThat(bought.warnings()).isEmpty();
+
+        offers.put(PART, BlueprintOffer.contract(new BigDecimal("2")));
+        var built = evaluate();
+
+        // 90 parts at ME 0 use 900 ore at 5 and 90 runs of the copy at 2, over 10 products
+        assertThat(built.parts().built()).containsExactly(PART);
+        is(built.costPerUnit(), "468");
+        assertThat(built.warnings()).containsExactly(new ItemWarning(Kind.CONTRACT_BLUEPRINT, PART));
+    }
+
+    @Test
+    void theRuleAboutBlueprintsDoesNotLookAtInventedItems() {
+        recipes.put(PRODUCT, new Recipe(PRODUCT, 1, 600, List.of(new RecipeMaterial(PART, 10))));
+        // an adjusted price of nothing, so that its lack is not what the item says
+        adjusted.put(PART, BigDecimal.ZERO);
+        recipes.put(PART, new Recipe(PART, 1, 100, List.of(new RecipeMaterial(ORE, 10))));
+        kinds.put(PART, kind(TechLevel.TWO, ProductClass.CAPITAL_PART));
+        offers.put(PART, BlueprintOffer.UNOBTAINABLE);
+        parts = PartsMode.BUILD;
+
+        var result = evaluate();
+
+        assertThat(result.parts().built()).containsExactly(PART);
+        assertThat(result.warnings()).isEmpty();
     }
 
     @Test

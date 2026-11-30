@@ -25,6 +25,7 @@ class PartChoiceTest {
     private final Map<TypeId, BigDecimal> prices = new HashMap<>();
     private final Map<TypeId, BigDecimal> adjusted = new HashMap<>();
     private final Map<TypeId, JobTerms> terms = new HashMap<>();
+    private final Map<TypeId, BigDecimal> blueprintCosts = new HashMap<>();
     private int me;
     private FacilityTerms facility = FacilityTerms.NONE;
 
@@ -43,8 +44,9 @@ class PartChoiceTest {
     private PartChoice choice() {
         return new PartChoice(type -> Optional.ofNullable(recipes.get(type)), type -> Optional.ofNullable(prices.get(type)),
                 type -> Optional.ofNullable(adjusted.get(type)),
-                type -> terms.containsKey(type) ? Optional.ofNullable(terms.get(type))
-                        : Optional.of(new JobTerms(me, 0, facility, BuilderTerms.NONE)));
+                type -> terms.containsKey(type) ? Optional.ofNullable(terms.get(type)).map(PartChoice.Build::of)
+                        : Optional.of(new PartChoice.Build(new JobTerms(me, 0, facility, BuilderTerms.NONE),
+                                blueprintCosts.getOrDefault(type, BigDecimal.ZERO))));
     }
 
     private PartChoice.Parts cheapest() {
@@ -104,6 +106,21 @@ class PartChoiceTest {
         adjusted.put(ORE, new BigDecimal("10"));
         var zero = BigDecimal.ZERO;
         facility = new FacilityTerms(zero, zero, zero, zero, zero, BigDecimal.TEN, zero, zero);
+
+        assertThat(cheapest().bought()).containsExactly(PLATE);
+    }
+
+    @Test
+    void whatItsBlueprintCostsARunCountsAgainstBuilding() {
+        recipe(PRODUCT, PLATE, 1);
+        recipe(PLATE, ORE, 10);
+        price(ORE, "1");
+        price(PLATE, "20");
+        blueprintCosts.put(PLATE, new BigDecimal("9"));
+        // 10 of ore and 9 of blueprint a plate
+        assertThat(cheapest().built()).containsExactly(PLATE);
+
+        blueprintCosts.put(PLATE, new BigDecimal("11"));
 
         assertThat(cheapest().bought()).containsExactly(PLATE);
     }

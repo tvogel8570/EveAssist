@@ -11,12 +11,14 @@ import com.eveassist.industry.internal.analysis.application.AnalysisRuns;
 import com.eveassist.industry.internal.analysis.application.BranchNode;
 import com.eveassist.industry.internal.analysis.application.InvalidAnalysisNameException;
 import com.eveassist.industry.internal.analysis.application.MarketDataNotReadyException;
+import com.eveassist.industry.internal.analysis.domain.ResultFilters;
 import com.eveassist.industry.internal.analysis.domain.SellingBasis;
 import com.eveassist.industry.internal.facility.application.FacilityListing;
 import com.eveassist.industry.internal.facility.application.FacilityNotFoundException;
 import com.eveassist.industry.internal.facility.application.FacilityQueries;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -91,8 +93,7 @@ class AnalysisController {
         var tree = queries.marketTree(viewer);
         var names = names(tree);
         var chosen = overview.analysis().branches();
-        var rows = queries.rows(viewer, analysisId);
-        var shown = Math.max(0, Math.min(show, rows.size()));
+
         model.addAttribute("overview", overview);
         model.addAttribute("settings", overview.analysis().settings());
         model.addAttribute("tree", tree);
@@ -104,10 +105,29 @@ class AnalysisController {
         // chosen, and no longer offered: the market tree has changed with a new SDE
         model.addAttribute("missing", chosen.stream().filter(branch -> !names.containsKey(branch)).sorted().toList());
         model.addAttribute("facilities", facilities.list(viewer).stream().map(FacilityListing::facility).toList());
-        model.addAttribute("rows", rows.subList(0, shown).stream().map(ResultRow::of).toList());
-        model.addAttribute("total", rows.size());
-        model.addAttribute("more", shown < rows.size() ? shown + ROWS_AT_A_TIME : null);
+        result(viewer, analysisId, show, model);
         return "analyses/page";
+    }
+
+    /** What the result list needs: the part of it that is shown, and what the filters hide. */
+    private void result(Viewer viewer, AnalysisId id, int show, Model model) {
+        var list = queries.result(viewer, id);
+        var shown = Math.max(0, Math.min(show, list.rows().size()));
+        model.addAttribute("list", list);
+        model.addAttribute("rows", list.rows().subList(0, shown).stream().map(ResultRow::of).toList());
+        model.addAttribute("more", shown < list.rows().size() ? shown + ROWS_AT_A_TIME : null);
+    }
+
+    /** A change of a filter: it is stored, and the list alone is drawn again. */
+    @PostMapping("/{id}/filters")
+    String filter(Viewer viewer, @PathVariable UUID id, @RequestParam int minDaysTraded, @RequestParam BigDecimal minIskPerDay,
+            @RequestParam(defaultValue = "false") boolean showUnobtainable,
+            @RequestParam(defaultValue = "false") boolean includeNoMargin, Model model) {
+        var analysisId = new AnalysisId(id);
+        editing.filter(viewer, analysisId, new ResultFilters(minDaysTraded, minIskPerDay, showUnobtainable, includeNoMargin));
+        model.addAttribute("overview", queries.get(viewer, analysisId));
+        result(viewer, analysisId, ROWS_AT_A_TIME, model);
+        return "analyses/page :: resultList";
     }
 
     /** What choosing a selling basis fills into the fee boxes. */
@@ -155,7 +175,8 @@ class AnalysisController {
     /** What was asked cannot be done: nothing is written, and the analysis's page says why. */
     @ExceptionHandler({IllegalArgumentException.class, MethodArgumentTypeMismatchException.class, BindException.class,
             FacilityNotFoundException.class, AnalysisChangedException.class, InvalidAnalysisNameException.class,
-            MarketDataNotReadyException.class, AnalysisAlreadyRunningException.class})
+            MarketDataNotReadyException.class, AnalysisAlreadyRunningException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class})
     String refused(Exception problem, HttpServletRequest request, HttpServletResponse response) {
         var error = switch (problem) {
             case FacilityNotFoundException e -> "facility";

@@ -26,7 +26,8 @@ class AnalysisAccountData implements AccountDataSource {
         var rows = jdbc.sql("""
                 SELECT a.id, a.name, f.name AS facility, a.industry_level, a.advanced_industry_level, a.implant_time_percent,
                     a.isk_per_cubic_meter, a.material_price_side, a.parts_mode, a.selling_basis, a.broker_fee_percent,
-                    a.sales_tax_percent, a.flat_fee, a.ran_at
+                    a.sales_tax_percent, a.flat_fee, a.ran_at, a.min_days_traded, a.min_isk_per_day, a.show_unobtainable,
+                    a.include_no_margin
                 FROM analysis a LEFT JOIN facility f ON f.id = a.facility_id
                 WHERE a.owner_account_id = :owner ORDER BY a.name, a.id
                 """)
@@ -46,6 +47,10 @@ class AnalysisAccountData implements AccountDataSource {
                     line.put("brokerFeePercent", rs.getBigDecimal("broker_fee_percent"));
                     line.put("salesTaxPercent", rs.getBigDecimal("sales_tax_percent"));
                     line.put("flatFee", rs.getBigDecimal("flat_fee"));
+                    line.put("minDaysTraded", rs.getInt("min_days_traded"));
+                    line.put("minIskPerDay", rs.getBigDecimal("min_isk_per_day"));
+                    line.put("showUnobtainableBlueprints", rs.getBoolean("show_unobtainable"));
+                    line.put("includeItemsWithoutMargin", rs.getBoolean("include_no_margin"));
                     var ran = rs.getTimestamp("ran_at");
                     line.put("lastRun", ran == null ? null : ran.toInstant().toString());
                     line.put("marketGroups", marketGroups(analysis));

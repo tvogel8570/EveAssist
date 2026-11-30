@@ -14,6 +14,7 @@ import com.eveassist.industry.internal.project.costing.domain.ProjectWarning;
 import com.eveassist.industry.internal.project.domain.ProjectSettings;
 import com.eveassist.sde.ProductKind;
 import com.eveassist.sde.Recipe;
+import com.eveassist.sde.TechLevel;
 import com.eveassist.sde.TimeSkill;
 import com.eveassist.sde.TypeId;
 import java.math.BigDecimal;
@@ -39,12 +40,13 @@ public final class ItemEvaluation {
     /**
      * @param materialPrices a unit's price at the settings' material side, for what is bought and for surplus parts
      * @param salePrices a unit's price at the selling basis, before fees
+     * @param blueprints how the blueprint of an item with a recipe can be had
      */
     public record Inputs(
             Function<TypeId, Optional<Recipe>> recipes, Function<TypeId, Optional<ProductKind>> kinds,
             Function<TypeId, List<TimeSkill>> timeSkills, Function<TypeId, Optional<BigDecimal>> materialPrices,
             Function<TypeId, Optional<BigDecimal>> salePrices, Function<TypeId, Optional<BigDecimal>> adjustedPrices,
-            Function<TypeId, Optional<BigDecimal>> volumes) {
+            Function<TypeId, Optional<BigDecimal>> volumes, Function<TypeId, BlueprintOffer> blueprints) {
     }
 
     private final AnalysisSettings settings;
@@ -59,7 +61,10 @@ public final class ItemEvaluation {
         this.facility = facility.orElse(null);
         this.inputs = inputs;
         this.parts = new PartChoice(inputs.recipes(), inputs.materialPrices(), inputs.adjustedPrices(),
-                part -> inputs.kinds().apply(part).filter(ItemRules::buildableAsPart).map(kind -> terms(part, kind)));
+                part -> inputs.kinds().apply(part).filter(ItemRules::buildableAsPart)
+                        // a part whose blueprint cannot be bought is itself bought
+                        .filter(kind -> offer(part, kind).source() != BlueprintOffer.Source.UNOBTAINABLE)
+                        .map(kind -> new PartChoice.Build(terms(part, kind), offer(part, kind).costPerRun())));
         this.costing = new ProjectCosting(inputs.recipes(), inputs.materialPrices(), inputs.adjustedPrices(), inputs.volumes());
     }
 
@@ -71,9 +76,8 @@ public final class ItemEvaluation {
         long units = Math.multiplyExact((long) runs, recipe.unitsPerRun());
         var chosen = parts.partsOf(product, settings.parts());
         Map<TypeId, ProjectBuild> builds = new HashMap<>();
-        builds.put(product, new ProjectBuild.Typed(terms(product, kind), BigDecimal.ZERO));
-        chosen.built().forEach(part -> builds.put(part,
-                new ProjectBuild.Typed(terms(part, inputs.kinds().apply(part).orElseThrow()), BigDecimal.ZERO)));
+        builds.put(product, build(product, kind));
+        chosen.built().forEach(part -> builds.put(part, build(part, inputs.kinds().apply(part).orElseThrow())));
         var cost = costing.cost(new ProjectDefinition(List.of(new PlanProduct(product, units)), chosen.bought(), builds,
                 new ProjectSettings(BigDecimal.ZERO, settings.haulingPerCubicMeter(), BigDecimal.ZERO,
                         ProjectSettings.QuoteMode.MARGIN, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO)));
@@ -87,6 +91,16 @@ public final class ItemEvaluation {
         }
         if (facility == null) {
             warnings.add(new ItemWarning(ItemWarning.Kind.NO_FACILITY, product));
+        }
+        // the product's own blueprint, and those of the parts that are built
+        for (var demand : cost.demands()) {
+            var type = demand.type();
+            var offer = offer(type, inputs.kinds().apply(type).orElseThrow());
+            if (offer.source() == BlueprintOffer.Source.CONTRACT) {
+                warnings.add(new ItemWarning(ItemWarning.Kind.CONTRACT_BLUEPRINT, type));
+            } else if (offer.source() == BlueprintOffer.Source.UNOBTAINABLE) {
+                warnings.add(new ItemWarning(ItemWarning.Kind.UNOBTAINABLE_BLUEPRINT, type));
+            }
         }
         var sale = inputs.salePrices().apply(product).filter(price -> price.signum() > 0).orElse(null);
         if (sale == null) {
@@ -122,8 +136,17 @@ public final class ItemEvaluation {
         };
     }
 
+    private ProjectBuild build(TypeId type, ProductKind kind) {
+        return new ProjectBuild.Typed(terms(type, kind), offer(type, kind).costPerRun());
+    }
+
+    /** The rule about blueprints that cannot be bought looks at level one only: invented ones are copies by nature. */
+    private BlueprintOffer offer(TypeId type, ProductKind kind) {
+        return kind.techLevel() == TechLevel.ONE ? inputs.blueprints().apply(type) : BlueprintOffer.MARKET;
+    }
+
     private JobTerms terms(TypeId type, ProductKind kind) {
-        var efficiency = ItemRules.efficiency(kind);
+        var efficiency = ItemRules.efficiency(kind, offer(type, kind).source());
         var builder = settings.builder();
         var skills = inputs.timeSkills().apply(type).stream()
                 .map(skill -> new ProductSkill(builder.level(skill.skill()), skill.percentPerLevel())).toList();

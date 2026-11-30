@@ -85,7 +85,7 @@ class ContractRepositoryIT extends IntegrationTest {
         insertLine(id, 1, 1000, false, 10, 20, null); // an original: ME and TE, no runs
         insertLine(id, 2, 1001, true, 5, null, 7);    // a copy with no TE but runs
 
-        var stored = contracts.contractsWithCopyOf(REGION + 3, 1001, Instant.now());
+        var stored = contracts.contractsWithCopyOf(REGION + 3, List.of(1001), Instant.now());
 
         var lines = stored.getFirst().lines();
         var original = lines.stream().filter(l -> l.typeId() == 1000).findFirst().orElseThrow();

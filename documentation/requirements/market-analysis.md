@@ -106,15 +106,21 @@ typed is shown without a margin**.
   trade**.
 - **A warning** on an item whose sell price is **1.3 times its traded average or more**.
 - **Tech I items whose blueprint cannot be bought are hidden**, and **a switch shows them, marked**. A blueprint counts
-  as one that cannot be bought only if it **has no market group and no public contract offers it**
-  ([checked](#checking-the-blueprint-rule)). The rule does not apply to Tech II.
-- **A Tech I blueprint with no market group that contracts do offer** is charged at its
+  as one that cannot be bought only if **no NPC corporation sells it and no public contract offers it**
+  (changed 2026-11-30, [checked](#checking-the-blueprint-rule); it was "has no market group"). The rule does not apply
+  to Tech II.
+- **A Tech I blueprint that no NPC sells and contracts do offer** is charged at its
   [contract price per run](market-logistics.md#contract-prices), and the result is **marked as rough**. The item is
   **costed at the ME and TE of the copies that were priced**, not at the default for its kind, because the copies offered
   are [nearly all ME 0](#checking-the-blueprint-rule). Faction and storyline items follow the same rule.
-- **A blueprint sold on the market has no cost counted**, and **the page says so**.
+- **A blueprint NPCs sell has no cost counted**, and **the page says so**.
 - **No further protection against odd prices** for now. The breakdown shows the prices used.
 - **No cap by share of volume.** The earlier 10% share is dropped for now.
+- **A part whose blueprint no NPC sells** follows the same rule as an item (2026-11-30): charged at the contract
+  price per run when contracts offer it, and otherwise bought.
+- **The price warning compares the price the selling basis uses** (sell, buy or split) with the traded average
+  (2026-11-30).
+- **The filters apply at once** and are saved with the analysis (2026-11-30).
 
 ### Columns
 
@@ -268,6 +274,23 @@ counted**.
 **The copies on offer are poor ones.** Of the 113 blueprints, **109** were offered only at **ME 0**, 112 had a copy at
 ME 0 / TE 0, and **1** had a copy at ME 10 / TE 20 or better. A contract price uses copies at least as good as the ME and
 TE asked for, so asking at the [Tech I default](#how-an-item-is-costed) would find almost no price.
+
+### Having a market group was not enough
+
+Measured 2026-11-30 with the filters built, on the development database. The highest margins were still items whose
+blueprint **has a market group and cannot be bought**, such as faction Bastion Modules and 'Dunk' Salvage Drone: 12
+listed items showed a margin over 90%.
+
+The SDE table `crpNPCCorporationTrades` lists what NPC corporations trade. Against live public sell orders in **ten
+regions** (an NPC order lasts 365 days):
+
+| Blueprints with a market group, of published level one products | With an NPC sell order |
+|---|---|
+| Listed in the table (a sample of 60) | 60 |
+| Not listed (all 37) | 0 |
+
+With "no NPC sells it" as the rule, **1** listed item showed a margin over 90%, and it used a contract price. The
+developer decided on the new rule that day. The figures above this heading are from the **earlier rule**.
 
 ## How long a run takes
 

@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -136,8 +137,8 @@ public class ContractRepository {
                 .query((rs, row) -> new int[] {rs.getInt("bpo"), rs.getInt("abyssal")}).single();
     }
 
-    /** Contracts in the region that hold at least one copy of the blueprint, with all their lines. */
-    public List<StoredContract> contractsWithCopyOf(int regionId, int blueprintTypeId, Instant now) {
+    /** Contracts in the region that hold a copy of at least one of the blueprints, each once, with all their lines. */
+    public List<StoredContract> contractsWithCopyOf(int regionId, Collection<Integer> blueprintTypeIds, Instant now) {
         var contracts = new HashMap<Long, BigDecimal>();
         var lines = new HashMap<Long, List<ContractLine>>();
         jdbc.sql("""
@@ -147,8 +148,8 @@ public class ContractRepository {
                 WHERE c.region_id = :region AND c.items_fetched AND c.expires_at > :now
                   AND NOT c.has_bpo AND NOT c.has_abyssal
                   AND c.contract_id IN (SELECT contract_id FROM contract_public_item
-                                        WHERE type_id = :type AND is_copy)
-                """).param("region", regionId).param("type", blueprintTypeId).param("now", Timestamp.from(now))
+                                        WHERE type_id IN (:types) AND is_copy)
+                """).param("region", regionId).param("types", blueprintTypeIds).param("now", Timestamp.from(now))
                 .query((rs, row) -> {
                     var id = rs.getLong("contract_id");
                     contracts.put(id, rs.getBigDecimal("price"));

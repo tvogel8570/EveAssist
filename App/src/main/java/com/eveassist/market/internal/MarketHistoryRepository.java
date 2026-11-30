@@ -2,10 +2,12 @@ package com.eveassist.market.internal;
 
 import com.eveassist.esi.MarketHistoryDay;
 import com.eveassist.sde.TypeId;
+import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,6 +82,37 @@ public class MarketHistoryRepository {
                 .param("region", regionId).param("oldest", Date.valueOf(oldestDay)).update();
         jdbc.sql("DELETE FROM market_history_month WHERE region_id = :region AND month < :oldest")
                 .param("region", regionId).param("oldest", Date.valueOf(oldestMonth)).update();
+    }
+
+    /** What an item traded over some days: the days with a trade, the units, and their value at each day's average. */
+    public record Total(int daysTraded, BigDecimal units, BigDecimal value) {
+    }
+
+    /**
+     * The totals of each item that has been read, over the {@code window} days that end with the latest day stored for
+     * the region. An item read and not traded in them has zeros. An item never read is left out.
+     */
+    public Map<TypeId, Total> totals(int regionId, Collection<TypeId> types, int window) {
+        var result = new HashMap<TypeId, Total>();
+        if (!types.isEmpty()) {
+            jdbc.sql("""
+                    WITH latest AS (SELECT max(day) AS day FROM market_history WHERE region_id = :region)
+                    SELECT f.type_id, count(h.day) AS days, coalesce(sum(h.volume), 0) AS units,
+                        coalesce(sum(h.volume * h.average), 0) AS value
+                    FROM market_history_fetch f
+                    CROSS JOIN latest
+                    LEFT JOIN market_history h ON h.region_id = f.region_id AND h.type_id = f.type_id
+                        AND h.day > latest.day - :window AND h.day <= latest.day
+                    WHERE f.region_id = :region AND f.type_id IN (:types)
+                    GROUP BY f.type_id
+                    """).param("region", regionId).param("window", window)
+                    .param("types", types.stream().map(TypeId::value).toList())
+                    .query(rs -> {
+                        result.put(new TypeId(rs.getInt("type_id")),
+                                new Total(rs.getInt("days"), rs.getBigDecimal("units"), rs.getBigDecimal("value")));
+                    });
+        }
+        return result;
     }
 
     /** When each item of the region that has been read was last read. */

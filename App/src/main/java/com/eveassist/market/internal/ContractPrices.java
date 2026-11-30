@@ -11,13 +11,16 @@ import com.eveassist.sde.TypeId;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -108,8 +111,19 @@ public class ContractPrices {
 
     /** The price per run of a blueprint copy with this ME and TE. Empty when no stored contract offers one. */
     public Optional<BpcQuote> bpcPrice(int regionId, TypeId blueprint, int me, int te) {
+        return Optional.ofNullable(bpcPrices(regionId, List.of(blueprint), me, te).get(blueprint));
+    }
+
+    /**
+     * As {@link #bpcPrice} for many blueprints, reading the contracts and the Jita prices once for all of them. A
+     * blueprint no stored contract offers has no entry.
+     */
+    public Map<TypeId, BpcQuote> bpcPrices(int regionId, Collection<TypeId> blueprints, int me, int te) {
+        if (blueprints.isEmpty()) {
+            return Map.of();
+        }
         var now = clock.instant();
-        var stored = contracts.contractsWithCopyOf(regionId, blueprint.value(), now);
+        var stored = contracts.contractsWithCopyOf(regionId, blueprints.stream().map(TypeId::value).toList(), now);
         var otherTypes = new HashSet<TypeId>();
         stored.forEach(contract -> contract.lines().stream().filter(line -> !line.copy())
                 .forEach(line -> otherTypes.add(new TypeId(line.typeId()))));
@@ -119,10 +133,14 @@ public class ContractPrices {
                     var quote = jita.get(new TypeId(type));
                     return quote == null ? null : quote.sell();
                 }).stream())
-                .filter(offer -> offer.typeId() == blueprint.value())
-                .toList();
+                .collect(Collectors.groupingBy(BpcOffer::typeId));
         var asOf = contracts.fetchedAt(regionId).orElse(now);
-        return BpcPricing.quote(blueprint, me, te, offers, PriceRule.DEFAULT_SHARE, asOf);
+        var result = new HashMap<TypeId, BpcQuote>();
+        for (var blueprint : blueprints) {
+            BpcPricing.quote(blueprint, me, te, offers.getOrDefault(blueprint.value(), List.of()), PriceRule.DEFAULT_SHARE, asOf)
+                    .ifPresent(quote -> result.put(blueprint, quote));
+        }
+        return result;
     }
 
     public ContractStatus status(int regionId) {

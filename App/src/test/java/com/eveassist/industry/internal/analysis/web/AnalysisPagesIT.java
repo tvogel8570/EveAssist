@@ -63,6 +63,10 @@ class AnalysisPagesIT extends IntegrationTest {
 
     @BeforeEach
     void jitaPrices() {
+        for (var table : new String[] {"market_history", "market_history_fetch"}) {
+            jdbc.sql("DELETE FROM " + table + " WHERE region_id = :region").param("region", TradeHub.JITA.regionId()).update();
+        }
+        jdbc.sql("DELETE FROM contract_public WHERE region_id = :region").param("region", TradeHub.JITA.regionId()).update();
         prices(Map.of(TRITANIUM, price("5"), PILOTS_MINERAL, price("10"), COMPONENT, price("200"), HAULER, price("5000")));
     }
 
@@ -121,10 +125,9 @@ class AnalysisPagesIT extends IntegrationTest {
                 .andReturn().getResponse().getRedirectedUrl();
 
         var html = page(sub, location);
-        // the section of the groups is open while nothing is chosen, and offers only branches with something to rank:
-        // not the empty one, nor the one that holds only a tech II item and a recipe that needs itself
-        assertThat(html).contains("Test Goods", "id=\"branch-2\"", "id=\"branch-1\"", "None chosen", "id=\"never-run\"",
-                "Run analysis").doesNotContain("id=\"branch-3\"", "id=\"branch-4\"", "id=\"result-table\"");
+        // the section of the groups is open while nothing is chosen, and does not offer the empty branch
+        assertThat(html).contains("Test Goods", "id=\"branch-2\"", "id=\"branch-1\"", "id=\"branch-4\"", "None chosen",
+                "id=\"never-run\"", "Run analysis").doesNotContain("id=\"branch-3\"", "id=\"result-table\"");
         assertThat(html).containsPattern("(?s)<details id=\"groups-section\"[^>]*open=\"open\"");
         assertThat(page(sub, "/analyses")).contains("Frigates", "None chosen", "Not run yet");
     }
@@ -204,14 +207,14 @@ class AnalysisPagesIT extends IntegrationTest {
                 .andExpect(flash().attribute("ran", 2));
 
         var html = page(sub, id);
-        assertThat(html).contains("Showing 2 of 2 items", "id=\"no-facility\"", "Run again", "prices of 2026-11-29 12:00 UTC")
+        assertThat(html).contains("Showing 2 of 2 listed, from 2 items", "id=\"no-facility\"", "Run again", "prices of 2026-11-29 12:00 UTC")
                 .doesNotContain("id=\"out-of-date\"", "id=\"show-more\"", "NO_FACILITY");
         assertThat(html.indexOf("id=\"item-1001\"")).isPositive().isLessThan(html.indexOf("id=\"item-1002\""));
         // 5,000 less 4.875% less 612 is 4,144.25, 82.9% of the price
         assertThat(html).contains("82.9%", "4,144.25", "612.00", "5,000.00");
 
         mvc.perform(settings(sub, id, "0", ""));
-        assertThat(page(sub, id)).contains("id=\"out-of-date\"", "Showing 2 of 2 items");
+        assertThat(page(sub, id)).contains("id=\"out-of-date\"", "Showing 2 of 2 listed, from 2 items");
         assertThat(page(sub, "/analyses")).contains("Out of date");
     }
 
@@ -226,6 +229,52 @@ class AnalysisPagesIT extends IntegrationTest {
         assertThat(page(sub, id)).contains("no margin", "No price: Pilot&#39;s Mineral");
     }
 
+    private MockHttpServletRequestBuilder filters(String sub, AnalysisId id, String days, String isk) {
+        return posting(sub, address(id) + "/filters").param("minDaysTraded", days).param("minIskPerDay", isk);
+    }
+
+    @Test
+    void theResultHasItsFiltersAndAChangeDrawsOnlyTheListAndIsKept() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var id = analysisOf(viewer, 2, 4);
+        prices(Map.of(TRITANIUM, price("5"), PILOTS_MINERAL, price("10"), COMPONENT, price("200"), HAULER, price("5000"),
+                new TypeId(1022), price("1000")));
+        mvc.perform(posting(sub, address(id) + "/run"));
+
+        var html = page(sub, id);
+        assertThat(html).contains("id=\"filter-form\"", "name=\"minDaysTraded\"", "value=\"10\"", "value=\"10000000\"",
+                "no history yet", "Showing 2 of 2 listed, from 3 items", "1 with unobtainable blueprints")
+                .doesNotContain("id=\"item-1022\"");
+
+        var list = mvc.perform(filters(sub, id, "0", "0").param("showUnobtainable", "true")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        // the list alone, without the page around it
+        assertThat(list).contains("id=\"result-list\"", "id=\"item-1022\"", "Blueprint not obtainable: Zeta Drone",
+                "Showing 3 of 3 listed").doesNotContain("??", "<html", "id=\"filter-form\"");
+        var kept = queries.get(viewer, id).analysis().filters();
+        assertThat(kept.minDaysTraded()).isZero();
+        assertThat(kept.showUnobtainable()).isTrue();
+        // a box that is not ticked is not sent
+        assertThat(kept.includeNoMargin()).isFalse();
+        assertThat(page(sub, id)).contains("id=\"item-1022\"");
+    }
+
+    @Test
+    void aFilterThatIsRefusedChangesNothingAndNoOneElsesCanBeChanged() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var id = analysisOf(viewer, 2);
+
+        mvc.perform(filters(sub, id, "16", "0")).andExpect(redirectedUrl(address(id)));
+        mvc.perform(filters(sub, id, "1", "-1")).andExpect(redirectedUrl(address(id)));
+        mvc.perform(posting(sub, address(id) + "/filters")).andExpect(redirectedUrl(address(id)));
+        mvc.perform(filters(newSub(), id, "1", "1")).andExpect(status().isNotFound());
+
+        assertThat(queries.get(viewer, id).analysis().filters().minDaysTraded()).isEqualTo(10);
+    }
+
     @Test
     void aLongResultIsShownAPartAtATime() throws Exception {
         var sub = newSub();
@@ -234,9 +283,9 @@ class AnalysisPagesIT extends IntegrationTest {
 
         var first = page(sub, address(id) + "?show=1");
 
-        assertThat(first).contains("Showing 1 of 2 items", "id=\"show-more\"", "show=201", "id=\"item-1001\"")
+        assertThat(first).contains("Showing 1 of 2 listed, from 2 items", "id=\"show-more\"", "show=201", "id=\"item-1001\"")
                 .doesNotContain("id=\"item-1002\"");
-        assertThat(page(sub, address(id) + "?show=-5")).contains("Showing 0 of 2 items");
+        assertThat(page(sub, address(id) + "?show=-5")).contains("Showing 0 of 2 listed, from 2 items");
     }
 
     @Test

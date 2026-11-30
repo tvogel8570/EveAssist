@@ -63,20 +63,28 @@ INSERT INTO sde."invGroups" VALUES (902, 6, 'Jump Freighter');
 INSERT INTO sde."invTypes" VALUES (1020, 902, 'Zeta Freighter', true), (1021, 1, 'Zeta Silo', true),
     (2020, 4, 'Zeta Freighter Blueprint', true), (2021, 4, 'Zeta Silo Blueprint', true);
 UPDATE sde."invTypes" SET "marketGroupID" = 4 WHERE "typeID" IN (1020, 1021);
+-- A level one drone there too, whose blueprint no NPC sells although it has a place in the market tree
+INSERT INTO sde."invTypes" VALUES (1022, 1, 'Zeta Drone', true), (2022, 4, 'Zeta Drone Blueprint', true);
+UPDATE sde."invTypes" SET "marketGroupID" = 4 WHERE "typeID" = 1022;
+UPDATE sde."invTypes" SET "marketGroupID" = 4 WHERE "typeID" = 2022;
+-- What NPC corporations trade: two blueprint originals. No NPC sells the other blueprints
+CREATE TABLE sde."crpNPCCorporationTrades" ("corporationID" integer NOT NULL, "typeID" integer NOT NULL,
+    value double precision, PRIMARY KEY ("corporationID", "typeID"));
+INSERT INTO sde."crpNPCCorporationTrades" VALUES (1000001, 2001, 1), (1000002, 2001, 1), (1000001, 2002, 1);
 
 CREATE TABLE sde."industryActivityProducts" ("typeID" integer, "activityID" integer, "productTypeID" integer, quantity integer);
 INSERT INTO sde."industryActivityProducts" VALUES
     (2001, 1, 1001, 1), (2002, 1, 1002, 1), (2003, 1, 1003, 1), (2004, 1, 1004, 100),
     (2005, 1, 1005, 1), (2006, 1, 1006, 1), (2007, 1, 1007, 1),
     (2011, 1, 1011, 1), (2012, 1, 1012, 1), (2013, 1, 1013, 1), (2014, 1, 1014, 1),
-    (2020, 1, 1020, 1), (2021, 1, 1021, 1);
+    (2020, 1, 1020, 1), (2021, 1, 1021, 1), (2022, 1, 1022, 1);
 
 -- Seconds a manufacturing run takes at TE 0
 CREATE TABLE sde."industryActivity" ("typeID" integer, "activityID" integer, time integer);
 INSERT INTO sde."industryActivity" VALUES
     (2001, 1, 6000), (2002, 1, 3000), (2003, 1, 600), (2004, 1, 1200),
     (2005, 1, 600), (2006, 1, 600), (2007, 1, 600),
-    (2011, 1, 600), (2012, 1, 600), (2013, 1, 600), (2014, 1, 600);
+    (2011, 1, 600), (2012, 1, 600), (2013, 1, 600), (2014, 1, 600), (2022, 1, 600);
 
 CREATE TABLE sde."industryActivityMaterials" ("typeID" integer, "activityID" integer, "materialTypeID" integer, quantity integer);
 INSERT INTO sde."industryActivityMaterials" VALUES
@@ -86,7 +94,7 @@ INSERT INTO sde."industryActivityMaterials" VALUES
     (2004, 1, 34, 1),
     (2005, 1, 1006, 1), (2006, 1, 1007, 1), (2006, 1, 34, 1), (2007, 1, 34, 1),
     (2011, 1, 34, 1), (2012, 1, 34, 1), (2013, 1, 34, 1), (2014, 1, 34, 1),
-    (2020, 1, 34, 5), (2021, 1, 1021, 1);
+    (2020, 1, 34, 5), (2021, 1, 1021, 1), (2022, 1, 34, 10);
 
 -- A mutaplasmid (5001) that turns the Test Hauler's kind of item into type 3001, as in the real SDE
 CREATE TABLE sde."dynamicItemAttributeMappings" ("typeID" integer, "applicableTypeID" integer, "resultingTypeID" integer);

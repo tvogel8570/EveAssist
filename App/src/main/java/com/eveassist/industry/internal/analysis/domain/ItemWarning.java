@@ -19,6 +19,12 @@ public record ItemWarning(Kind kind, TypeId type) {
         /** An item has no volume, so the hauling is too low. */
         MISSING_VOLUME,
         /** No facility is chosen, so no install cost is counted and the cost is too low. */
-        NO_FACILITY
+        NO_FACILITY,
+        /** The blueprint is priced from public contracts, which ask and are not paid, so the figures are rough. */
+        CONTRACT_BLUEPRINT,
+        /** The item's blueprint is neither on the market nor on contracts, so no cost for it is counted. */
+        UNOBTAINABLE_BLUEPRINT,
+        /** The price the item is sold at is far above what it has traded at. */
+        PRICE_ABOVE_TRADED
     }
 }
