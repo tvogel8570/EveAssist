@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongConsumer;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -26,6 +27,7 @@ class EsiLimiter {
     private static final double SLOW_DOWN_BELOW = 0.10;
     private static final Duration SLOW_DOWN_PAUSE = Duration.ofSeconds(1);
     private static final int ERROR_LIMIT_FLOOR = 20;
+    private static final Pattern ID_SEGMENT = Pattern.compile("/\\d+(?=/|$)");
 
     private final Clock clock;
     private final LongConsumer sleeper;
@@ -67,7 +69,13 @@ class EsiLimiter {
         return Optional.empty();
     }
 
-    void record(String group, int status, HttpHeaders headers) {
+    /**
+     * Takes note of an answer. A 420, a 429 or a server error is logged as a warning, which the prod alarms count by the
+     * words "ESI rate limited" and "ESI server error" (see {@code Infrastructure/prod/alarms.sh}).
+     *
+     * @param uri what was asked for; only its path is logged, with every id left out
+     */
+    void record(String group, String uri, int status, HttpHeaders headers) {
         var now = clock.instant();
         var answers = answered.computeIfAbsent(group, name -> new ArrayDeque<>());
         synchronized (answers) {
@@ -84,7 +92,11 @@ class EsiLimiter {
         if (status == 429) {
             var retryAfter = number(headers.getFirst("Retry-After"), 60);
             blockedUntil.put(group, now.plusSeconds(retryAfter));
-            logThrottled(group, headers, answers, now);
+        }
+        if (status == 420 || status == 429) {
+            logRateLimited(status, template(uri), group, headers, answers, now);
+        } else if (status >= 500) {
+            log.warn("ESI server error {} for {}: group {}", status, template(uri), group);
         }
         var errorsLeft = headers.getFirst("X-ESI-Error-Limit-Remain");
         if (errorsLeft != null && number(errorsLeft, Long.MAX_VALUE) < ERROR_LIMIT_FLOOR) {
@@ -92,8 +104,15 @@ class EsiLimiter {
         }
     }
 
-    /** What ESI sent with a 429 and how busy the group was before it. Group names are fixed ones, with no ids. */
-    private static void logThrottled(String group, HttpHeaders headers, ArrayDeque<Instant> answers, Instant now) {
+    /** The path without its query, with {@code {id}} for each number, such as {@code /characters/{id}/assets}. */
+    private static String template(String uri) {
+        var query = uri.indexOf('?');
+        return ID_SEGMENT.matcher(query < 0 ? uri : uri.substring(0, query)).replaceAll("/{id}");
+    }
+
+    /** What ESI sent with a 420 or 429 and how busy the group was before it. Group names are fixed ones, with no ids. */
+    private static void logRateLimited(int status, String path, String group, HttpHeaders headers,
+                                       ArrayDeque<Instant> answers, Instant now) {
         long one;
         long five;
         long fifteen;
@@ -102,9 +121,9 @@ class EsiLimiter {
             five = since(answers, now.minus(Duration.ofMinutes(5)));
             fifteen = answers.size();
         }
-        log.warn("ESI answered 429 in group {}: Retry-After {}, X-Ratelimit-Limit {}, X-Ratelimit-Remaining {}, "
+        log.warn("ESI rate limited {} for {}: group {}, Retry-After {}, X-Ratelimit-Limit {}, X-Ratelimit-Remaining {}, "
                         + "X-ESI-Error-Limit-Remain {}. Answers in this group in the last 1, 5 and 15 minutes: {}, {}, {}",
-                group, headers.getFirst("Retry-After"), headers.getFirst("X-Ratelimit-Limit"),
+                status, path, group, headers.getFirst("Retry-After"), headers.getFirst("X-Ratelimit-Limit"),
                 headers.getFirst("X-Ratelimit-Remaining"), headers.getFirst("X-ESI-Error-Limit-Remain"),
                 one, five, fifteen);
     }

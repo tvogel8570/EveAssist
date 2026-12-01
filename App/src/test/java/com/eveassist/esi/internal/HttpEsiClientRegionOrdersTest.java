@@ -161,6 +161,15 @@ class HttpEsiClientRegionOrdersTest {
     }
 
     @Test
+    void warnsAboutAServerErrorWithThePathAndNoIds(CapturedOutput output) {
+        answers = page -> new Answer(page == 3 ? 504 : 200, FIRST_COPY, "Sun, 29 Nov 2026 12:05:00 GMT");
+
+        read();
+
+        assertThat(output).contains("ESI server error 504 for /markets/{id}/orders: group market-order");
+    }
+
+    @Test
     void failsWithNoExpiryAndStopsAskingWhenAPageFails() {
         pages = 200;
         answers = page -> new Answer(page == 3 ? 500 : 200, FIRST_COPY, "Sun, 29 Nov 2026 12:05:00 GMT");
