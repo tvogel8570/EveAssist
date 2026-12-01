@@ -86,7 +86,7 @@ class OrderBookLoaderIT extends IntegrationTest {
 
     private OrderBookLoader loader(Scripted esi, Instant now) {
         return new OrderBookLoader(esi, prices, new PriceStatistics(statistics, () -> Set.of(MINERAL)),
-                Clock.fixed(now, ZoneOffset.UTC), hub, 4, SHUTDOWN_WAIT, Duration.ZERO);
+                Clock.fixed(now, ZoneOffset.UTC), hub, 4, SHUTDOWN_WAIT);
     }
 
     private static MarketOrder order(long id, TypeId type, boolean buy, String price, long volume) {
@@ -199,16 +199,20 @@ class OrderBookLoaderIT extends IntegrationTest {
         assertThat(twice.calls).containsExactly("read", "read");
     }
 
+    /**
+     * Seen in production on 2026-11-30: the newer copy had 297 s left when the change was found. Scaled down to 4 s here.
+     */
     @Test
-    void waitsForTheNewerCopyToExpireBeforeReadingAgain() {
+    void readsAgainHalfwayToTheExpiryOfTheNewerCopy() {
         var esi = new Scripted()
-                .answer(EsiResult.failedUntil("The pages changed", NOON.plusMillis(400)))
+                .answer(EsiResult.failedUntil("The pages changed", NOON.plusSeconds(4)))
                 .answer(book(order(1, MINERAL, false, "5.00", 10)));
 
         var started = System.nanoTime();
         loader(esi, NOON).load();
 
-        assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(400));
+        assertThat(Duration.ofNanos(System.nanoTime() - started))
+                .isBetween(Duration.ofSeconds(2), Duration.ofMillis(3500));
         assertThat(stored()).containsOnlyKeys(MINERAL);
     }
 

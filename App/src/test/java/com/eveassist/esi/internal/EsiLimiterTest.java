@@ -7,8 +7,12 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 
+@ExtendWith(OutputCaptureExtension.class)
 class EsiLimiterTest {
 
     private final TestClock clock = new TestClock(Instant.parse("2026-11-08T21:00:00Z"));
@@ -46,6 +50,40 @@ class EsiLimiterTest {
         assertThat(limiter.before("market-order")).hasValueSatisfying(
                 problem -> assertThat(problem).contains("throttling market-order"));
         assertThat(limiter.before("char-wallet")).isEmpty();
+    }
+
+    /** The headers are made up: the one 429 seen from the history route (2026-11-30) was not logged with its headers. */
+    @Test
+    void logsWhatCameWithA429AndHowManyCallsLedUpToIt(CapturedOutput output) {
+        limiter.record("market-history", 200, new HttpHeaders());
+        clock.advance(Duration.ofMinutes(11));
+        limiter.record("market-history", 200, new HttpHeaders());
+        clock.advance(Duration.ofMinutes(3));
+        limiter.record("market-history", 200, new HttpHeaders());
+        limiter.record("market-order", 200, new HttpHeaders());
+        clock.advance(Duration.ofMinutes(2));
+
+        limiter.record("market-history", 429, headers("Retry-After", "30", "X-ESI-Error-Limit-Remain", "97"));
+
+        // the first answer is 16 minutes old by now, and the other group's is not counted
+        assertThat(output).contains("ESI answered 429 in group market-history: Retry-After 30, X-Ratelimit-Limit null, "
+                + "X-Ratelimit-Remaining null, X-ESI-Error-Limit-Remain 97. "
+                + "Answers in this group in the last 1, 5 and 15 minutes: 1, 3, 3");
+    }
+
+    @Test
+    void saysHowManyCallsItRefusedOnceItLetsThemThroughAgain(CapturedOutput output) {
+        limiter.record("market-history", 429, headers("Retry-After", "30"));
+        limiter.before("market-history");
+        limiter.before("market-history");
+        assertThat(output).doesNotContain("without being sent");
+
+        clock.advance(Duration.ofSeconds(31));
+        limiter.before("market-history");
+        limiter.before("market-history");
+
+        assertThat(output.getOut().lines().filter(line -> line.contains("without being sent"))).singleElement()
+                .asString().contains("group market-history are let through again: 2 were refused");
     }
 
     @Test

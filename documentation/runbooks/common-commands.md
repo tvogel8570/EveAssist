@@ -151,6 +151,52 @@ prodsql() (
 )
 ```
 
+### Follow the prod logs
+
+`prodlogs` follows the production logs in CloudWatch as lines arrive, until Ctrl+C. It only reads.
+
+```bash
+prodlogs                       # the app, from 10 minutes ago
+prodlogs app 2h '"ERROR"'      # the app's ERROR lines of the last 2 hours, and new ones
+prodlogs app 1d '"Market history loading"'
+prodlogs keycloak              # the sign-in service
+prodlogs proxy 30m             # the web server: its access log and errors
+prodlogs all                   # app and sign-in service together, each line naming its container
+```
+
+The second argument is how far back to start (`30s`, `10m`, `2h`, `1d`), the third a
+[CloudWatch filter pattern](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/FilterAndPatternSyntax.html): put a phrase in double
+quotes inside single quotes. The app's and the sign-in service's lines are kept 30 days, the web server's 14.
+
+The lines can hold account and character ids, and the web server's hold visitors' addresses. Look only to find and fix a problem or to
+stop an attack (the privacy statement says so), and do not paste them into an issue or a pull request.
+
+Define it once in `~/.bashrc` on the *development computer*:
+
+```bash
+prodlogs() (
+  # a subshell, so that nothing it sets stays in your terminal
+  what=${1:-app} since=${2:-10m} filter=${3:-} profile=EveAssist-admin region=us-west-2 group=/eveassist/prod
+  more=(--format short)
+  case "$what" in
+    app)      more+=(--log-stream-names eveassist-app-1) ;;
+    keycloak) more+=(--log-stream-names eveassist-keycloak-1) ;;
+    proxy)    group=/eveassist/prod/proxy ;;
+    all)      more=(--format detailed) ;;
+    *)        echo "usage: prodlogs [app|keycloak|proxy|all] [since, such as 10m or 2h] [filter pattern]" >&2; exit 2 ;;
+  esac
+  [ -z "$filter" ] || more+=(--filter-pattern "$filter")
+  export AWS_MAX_ATTEMPTS=5
+  if ! aws --cli-connect-timeout 5 sts get-caller-identity --profile "$profile" >/dev/null 2>&1; then
+    echo "The AWS session for $profile is missing or expired. Signing in..."
+    aws sso login --profile "$profile" --use-device-code || exit 1
+  fi
+  aws --cli-connect-timeout 5 logs tail "$group" --follow --since "$since" "${more[@]}" --profile "$profile" --region "$region"
+)
+```
+
+If it stops with a connection error, run it again.
+
 ### Container images in ECR
 
 Run these on the *development computer*, signed in with `aws sso login --profile EveAssist-admin --use-device-code`.
@@ -229,7 +275,7 @@ Check that nothing was left silenced (prints the names of alarms whose actions a
 for r in us-west-2 us-east-1; do aws cloudwatch describe-alarms --profile EveAssist-admin --region $r --query 'MetricAlarms[?ActionsEnabled==`false`].AlarmName' --output text; done
 ```
 
-The other alarms (`eveassist-prod-errors`, `-esi-failures`, `-instance-status`, `-cpu-credits`, and the billing alarm in `us-east-1`) are left
+The other alarms (`eveassist-prod-errors`, `-esi-failures`, `-instance-status`, `-cpu-credits`, `-backup-failed`, and the billing alarm in `us-east-1`) are left
 on: a real ERROR during a restart is worth an email.
 
 ## On the *EC2 computer*
@@ -243,6 +289,23 @@ The stack's directory (read from the running Caddy container; it is `/opt/eveass
 ```bash
 D=$(sudo docker inspect eveassist-caddy-1 --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}'); echo "$D"; cd "$D"
 ```
+
+Follow a container's log as lines arrive, from its last 100 lines. Ctrl+C stops following and leaves you in the shell. The containers are
+`eveassist-app-1`, `eveassist-keycloak-1` and `eveassist-caddy-1` (the web server):
+
+```bash
+sudo docker logs -f --tail 100 eveassist-app-1
+```
+
+From a point in time instead, showing only some lines (`2>&1` is needed, because a container writes to both outputs):
+
+```bash
+sudo docker logs -f --since 30m eveassist-app-1 2>&1 | grep --line-buffered -E "ERROR|WARN"
+```
+
+Docker's copy of a log starts when the container was created, so a deploy or a recreated container starts it afresh. For anything older, or
+without opening a session, use `prodlogs` ("Follow the prod logs" above). The lines can hold account and character ids, and the web server's
+hold visitors' addresses: do not paste them into an issue or a pull request.
 
 What is running, with the image each container runs (the digest, so you can compare it with the one you deployed) and how long it has been up.
 Do not use `docker compose ps` for this: in the stack's directory Compose reads `compose.yaml` and stops with "required variable ... is missing a

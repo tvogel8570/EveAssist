@@ -119,6 +119,7 @@ class HttpEsiClient implements EsiClient {
         }
         var type = new ParameterizedTypeReference<List<EsiOrder>>() { };
         var etag = stored.map(EsiCache.Entry::etag).orElse(null);
+        var started = System.nanoTime();
         var first = get(MARKET_ORDER_GROUP, path + "&page=1", etag, type, null);
         if (first.problem() != null) {
             return EsiResult.failed(first.problem());
@@ -132,7 +133,7 @@ class HttpEsiClient implements EsiClient {
         var lastModified = first.headers().getLastModified();
         var pages = (int) number(first.headers().getFirst("X-Pages"), 1);
         var problem = new AtomicReference<String>();
-        var newerExpires = new AtomicReference<Instant>();
+        var changed = new AtomicReference<ChangedPage>();
         var read = new ArrayList<Future<List<MarketOrder>>>();
         var slots = new Semaphore(atOnce);
         read.add(CompletableFuture.completedFuture(kept(first.body(), keep)));
@@ -141,7 +142,7 @@ class HttpEsiClient implements EsiClient {
             for (int page = 2; page <= pages; page++) {
                 // a slot is taken before the page is started, so nothing more is asked once something has gone wrong
                 slots.acquireUninterruptibly();
-                if (problem.get() != null || newerExpires.get() != null || stop.getAsBoolean()) {
+                if (problem.get() != null || changed.get() != null || stop.getAsBoolean()) {
                     break;
                 }
                 var uri = path + "&page=" + page;
@@ -155,7 +156,7 @@ class HttpEsiClient implements EsiClient {
                             problem.compareAndSet(null,
                                     "ESI answered " + next.status() + " for page " + number + " of " + key);
                         } else if (next.headers().getLastModified() != lastModified) {
-                            newerExpires.compareAndSet(null, expiresOf(next.headers()));
+                            changed.compareAndSet(null, new ChangedPage(number, next.headers()));
                         } else {
                             return kept(next.body(), keep);
                         }
@@ -169,8 +170,16 @@ class HttpEsiClient implements EsiClient {
         if (problem.get() != null) {
             return EsiResult.failed(problem.get());
         }
-        if (newerExpires.get() != null) {
-            return EsiResult.failedUntil("The pages of " + key + " changed while they were being read", newerExpires.get());
+        if (changed.get() != null) {
+            var page = changed.get();
+            var newerExpires = expiresOf(page.headers());
+            // what is needed to tell why a read crossed from one copy into the next
+            log.info("Pages of {} changed: page {} of {} differed, {} ms after the read began. Page 1: Last-Modified {}, "
+                            + "Expires {}. Page {}: Last-Modified {}, Expires {}, rate limit tokens left {}",
+                    key, page.number(), pages, (System.nanoTime() - started) / 1_000_000,
+                    lastModifiedOf(first.headers()), expiresOf(first.headers()), page.number(),
+                    lastModifiedOf(page.headers()), newerExpires, page.headers().getFirst("X-Ratelimit-Remaining"));
+            return EsiResult.failedUntil("The pages of " + key + " changed while they were being read", newerExpires);
         }
         if (read.size() < pages) {
             return EsiResult.failed("Reading " + key + " was stopped");
@@ -522,6 +531,10 @@ class HttpEsiClient implements EsiClient {
      * accepted, but ESI answers 403 "Contract accepted by player, requires authorization" for one accepted after the
      * list was cached (seen 2026-11-09).
      */
+    /** A page of the whole order book that came from another copy than the first page, with what ESI sent with it. */
+    private record ChangedPage(int number, HttpHeaders headers) {
+    }
+
     private <E> EsiResult<List<E>> paged(String group, String path, boolean cached, boolean goneOn403,
                                          ParameterizedTypeReference<List<E>> type) {
         return paged(group, path, cached, goneOn403, type, null);

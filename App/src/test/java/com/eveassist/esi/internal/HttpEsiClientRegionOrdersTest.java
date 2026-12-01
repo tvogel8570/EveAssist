@@ -20,9 +20,13 @@ import java.util.function.IntFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.web.client.RestClient;
 
 /** Reading a region's whole order book, against a real HTTP server because the pages are read at the same time. */
+@ExtendWith(OutputCaptureExtension.class)
 class HttpEsiClientRegionOrdersTest {
 
     private static final long JITA_4_4 = 60003760L;
@@ -140,6 +144,20 @@ class HttpEsiClientRegionOrdersTest {
         assertThat(result.problem()).contains("changed while");
         assertThat(result.expires()).isEqualTo(Instant.parse("2026-11-29T12:10:00Z"));
         assertThat(stored).isEmpty();
+    }
+
+    @Test
+    void logsBothCopiesTimesWhenThePagesChanged(CapturedOutput output) {
+        answers = page -> page < 6
+                ? new Answer(200, FIRST_COPY, "Sun, 29 Nov 2026 12:05:00 GMT")
+                : new Answer(200, NEXT_COPY, "Sun, 29 Nov 2026 12:10:00 GMT");
+
+        read();
+
+        assertThat(output.getOut().lines().filter(line -> line.contains("changed: page"))).singleElement().asString()
+                .containsPattern("page ([6-9]) of 12 differed, \\d+ ms after the read began")
+                .contains("Page 1: Last-Modified 2026-11-29T12:00:00Z, Expires 2026-11-29T12:05:00Z")
+                .contains("Last-Modified 2026-11-29T12:05:00Z, Expires 2026-11-29T12:10:00Z, rate limit tokens left");
     }
 
     @Test
