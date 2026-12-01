@@ -2,7 +2,8 @@
 
 Status: **proposed, a separate work stream, not started.** The developer asked for it to be written down on 2026-11-09
 and not built yet. Nothing here changes the code today. The plan below is what to start from, and the open questions
-are what to settle first. What it says about the code was checked on 2026-12-01.
+are what to settle first. What it says about the code was checked on 2026-12-01. One choice is made: the ids are
+[hand-written](#hand-written-ids-not-micrometer-tracing), without Micrometer Tracing (agreed 2026-12-01).
 
 Covers how every log line gets a correlation id and the other attributes needed to follow one request, one background
 run or one ESI call through the logs. The rules about what logs may never contain are in
@@ -57,8 +58,7 @@ confirmed.
   and clears them in a `finally`. The scheduled loaders start in `ContractLoadSchedule`, `HistorySchedule` and
   `OrderBookSchedule`, each with `Thread.ofVirtual()`.
 - **Threads started from a thread that has context**: a helper wraps a task (`LogContext.wrap(...)`, for a `Runnable`
-  and a `Callable`) so that it copies the map in and clears it out. The alternative is the context-propagation library,
-  if the app adopts Micrometer Tracing (see below). The places found on 2026-12-01:
+  and a `Callable`) so that it copies the map in and clears it out. The places found on 2026-12-01:
 
   | Where | Hand-off |
   |---|---|
@@ -118,12 +118,15 @@ analysis, and the identifier the sign-in service has for a person, and rules out
 > site, never to follow what you do". Both would need review, and the statement changes before the log does (see the
 > comment at the top of `Infrastructure/prod/Caddyfile`). The two logs also have different retention, 14 and 30 days.
 
-## Hand-written ids or Micrometer Tracing
+## Hand-written ids, not Micrometer Tracing
 
-Spring Boot can fill `traceId` and `spanId` into the MDC itself when Micrometer Tracing is set up, and it has a
-property for placing them in the log pattern. That would replace the home-made `requestId` with the standard `traceId`.
+Status: **agreed**. The developer decided on 2026-12-01 to write the ids by hand and not to adopt Micrometer Tracing.
 
-Recommended on 2026-12-01, not yet decided: **the hand-written ids.**
+The alternative: Spring Boot can fill `traceId` and `spanId` into the MDC itself when Micrometer Tracing is set up, and
+it has a property for placing them in the log pattern. That would replace the home-made `requestId` with the standard
+`traceId`.
+
+Why not now:
 
 - Most thread hops here are raw threads and executors. These are not expected to carry a trace without wrapping, so
   tracing would save little of that work.
@@ -132,9 +135,46 @@ Recommended on 2026-12-01, not yet decided: **the hand-written ids.**
 - The app's HTTP clients are built from Spring Boot's builder, so trace headers are expected to go out to ESI, EVE SSO
   and Keycloak unless that is turned off.
 
-The two claims about what is "expected" have not been tried in this app. A short spike would settle them before the
-decision, if they would change it. If the app later adds distributed tracing, the choice should not have to be undone,
-so the keys in the table above should be able to stay as they are next to `traceId`.
+The two claims about what is "expected" have not been tried in this app. Try them first if the decision is looked at
+again. Adding tracing later should not undo this work: the keys in the table above stay as they are next to `traceId`,
+and the places that call `LogContext.wrap` show where context has to travel.
+
+### When to look again
+
+The reason to adopt Micrometer Tracing is wanting to **export traces**: to see where the time went across several steps
+or processes, which lines with a shared id show only with much manual work. Without export it gives little beyond ids in
+the logs. No need for that was known on 2026-12-01. These would point to it:
+
+| Trigger | What it would look like in EveAssist |
+|---|---|
+| A request crosses several of the app's own services | The market loaders or fetchers become a separate worker, reached by a queue or HTTP |
+| Slowness that cannot be located | A page takes seconds, and the logs cannot say how that split between the database, ESI, waiting for a permit and the app's own code |
+| Fan-out where the slowest branch matters | An order book load or a corporation fetch is slow now and then, and which calls overlapped or queued has to be seen |
+| Timing lines keep being added | Each investigation needs a new "took N ms" line, a deploy and a wait for it to happen again |
+| Work waits between steps in different processes | A queued fetch starts long after its request, and that gap has to be measured |
+| Another system's tracing meets the app's | A later REST API has callers or a gateway that send `traceparent` and expect it to be continued |
+
+These do not justify it on their own:
+
+- Tying lines to a run or a request, which `runId` and `requestId` do.
+- Running more than one app instance. Each request still runs in one process, so ids in a shared log group are enough,
+  with an instance id added to the lines.
+- Watching rates, queue lengths or typical durations, which are metrics.
+- Counting errors or rate limits, which the log alarms do.
+
+A practical test: when an investigation stalls, ask whether a timeline of nested calls would have answered it, and note
+it here if so. Two or three such cases in a few months are a reasonable reason to look again. If what was missing was an
+id or a field, add it to the logs instead.
+
+Exporting traces also brings these:
+
+- Somewhere to send them, such as AWS X-Ray or a collector, with its cost and its memory use on the instance.
+- Sampling. Spring Boot's documentation gives 10% as the default (read in the 4.2.0 reference), so the slow request
+  that matters may not be kept.
+- Spans for the parts of interest. Waiting for a permit or database work may need instrumentation of its own.
+- Context across the thread hand-offs, or the timeline breaks at each one.
+- A privacy review (see [Privacy](#privacy)). Span data can include full URLs, and ESI URLs contain character ids,
+  which is why the `http.client.requests` metric is switched off.
 
 ## Tests
 
@@ -152,7 +192,6 @@ personal data to the logs.
 
 ## Open questions
 
-- Micrometer Tracing, or a hand-written `requestId` (see the recommendation above).
 - Should `characterId` be set around ESI calls, which puts an id on warnings that leave ids out today? `task` and
   `runId` tie those warnings to their run without it.
 - Should the `requestId` be shown to the person on an error page so that they can quote it? The app has no error page
