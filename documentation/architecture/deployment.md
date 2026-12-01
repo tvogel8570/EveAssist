@@ -82,8 +82,13 @@ flags, which cover one instance, so a second instance first needs each task to c
   [Log context and correlation](logging.md).
 - The app exposes Spring Boot Actuator health. Keycloak exposes its own health endpoint. Both are checked by the
   Compose health checks and by a CloudWatch alarm.
-- CloudWatch metric filters count ERROR log lines and ESI failures (429s, 420s, 5xx). Alarms email the operator when
-  either spikes.
+- CloudWatch metric filters count ERROR log lines and three kinds of ESI trouble, and alarms email the operator:
+  - rate limiting (420 and 429): one in 5 minutes (the developer, 2026-12-01);
+  - server errors (5xx): 10 in 15 minutes (the developer, 2026-12-01);
+  - `WARN` lines with "failed", which the fetchers write: 5 in 15 minutes.
+
+  The app warns once for each 420, 429 or 5xx answer, with the route's path and no ids. A call ESI never answers is in
+  neither of the first two counts.
 - An alarm emails the operator when an AWS Backup job fails.
 
 ## Open questions

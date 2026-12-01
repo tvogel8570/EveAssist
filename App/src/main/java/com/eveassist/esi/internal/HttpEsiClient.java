@@ -409,7 +409,7 @@ class HttpEsiClient implements EsiClient {
                             response.getStatusCode().value() == 200
                                     ? response.bodyTo(new ParameterizedTypeReference<List<EsiName>>() { }) : null,
                             null, response.getStatusCode().value() == 200 ? null : errorText(response)));
-            limiter.record(group, answer.status(), answer.headers());
+            limiter.record(group, uri, answer.status(), answer.headers());
             return answer;
         } catch (RestClientException e) {
             return Single.problem("ESI could not be reached: " + e.getMessage());
@@ -503,7 +503,7 @@ class HttpEsiClient implements EsiClient {
                             response.getHeaders(),
                             response.getStatusCode().value() == 200 ? response.bodyTo(type) : null,
                             null, response.getStatusCode().value() == 200 ? null : errorText(response)));
-            limiter.record(group, answer.status(), answer.headers());
+            limiter.record(group, uri, answer.status(), answer.headers());
             return answer;
         } catch (RestClientException e) {
             return Single.problem("ESI could not be reached: " + e.getMessage());
@@ -639,7 +639,7 @@ class HttpEsiClient implements EsiClient {
                     })
                     .exchange((request, response) -> new Page<E>(response.getStatusCode().value(),
                             response.getHeaders(), bodyOf(response, type), null));
-            limiter.record(group, page.status(), page.headers());
+            limiter.record(group, uri, page.status(), page.headers());
             return page;
         } catch (RestClientException e) {
             return Page.problem("ESI could not be reached: " + e.getMessage());

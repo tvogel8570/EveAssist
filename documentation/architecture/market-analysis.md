@@ -195,7 +195,7 @@ unchanged. The remaining error limit was not logged.
 - On 2026-12-01 the pass from 11:16 read all **4,065 in 2 m 56 s** with no failure and no 429. So the 429 of the day
   before did not come back at the same time of day, with more items asked and a higher average rate. None unchanged,
   as expected: it was each item's first read of a month.
-- A 429 from any route is logged with its `Retry-After` and limit headers and the group's answers in the last 1, 5 and
+- A 420 or 429 from any route is logged with its `Retry-After` and limit headers and the group's answers in the last 1, 5 and
   15 minutes, and the log says how many calls were then refused without being sent.
 
 ### Own price history
