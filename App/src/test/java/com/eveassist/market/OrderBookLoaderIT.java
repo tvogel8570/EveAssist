@@ -31,6 +31,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -282,6 +283,31 @@ class OrderBookLoaderIT extends IntegrationTest {
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
         assertThat(esi.calls).containsExactly("read");
         assertThat(loader.load()).isFalse();
+    }
+
+    @Test
+    void aReadCutShortBecauseTheApplicationIsStoppingIsNotAnEsiFailure(CapturedOutput output) throws Exception {
+        var current = new AtomicReference<OrderBookLoader>();
+        var stopper = new AtomicReference<Thread>();
+        var esi = new Scripted() {
+            @Override
+            public EsiResult<List<MarketOrder>> regionMarketOrders(
+                    int regionId, Predicate<MarketOrder> keep, int atOnce, BooleanSupplier stop) {
+                // the application stops while the pages are being read, and the client gives up as it does then
+                stopper.set(Thread.ofVirtual().start(() -> current.get().stop()));
+                while (!stop.getAsBoolean()) {
+                    Thread.onSpinWait();
+                }
+                return EsiResult.failed("Reading markets/10000002/orders?order_type=all was stopped");
+            }
+        };
+        current.set(loader(esi, NOON));
+
+        current.get().load();
+        stopper.get().join(Duration.ofSeconds(5));
+
+        assertThat(esiFailures(output)).isEmpty();
+        assertThat(output.getOut()).contains("Order book loading stopped after", ": the application is stopping");
     }
 
     @Test

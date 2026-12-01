@@ -125,6 +125,10 @@ public class OrderBookLoader {
             case UPDATED -> store(result.data());
             case UNCHANGED -> "unchanged, " + prices.confirm(hub.regionId(), clock.instant()) + " prices confirmed";
             case FAILED -> {
+                if (stopped()) {
+                    // the read gave up because it was asked to, which says nothing about ESI
+                    yield "the application is stopping";
+                }
                 log.warn("{}", EsiResult.failureLine("order book", result.problem()));
                 yield "not loaded: " + result.problem();
             }

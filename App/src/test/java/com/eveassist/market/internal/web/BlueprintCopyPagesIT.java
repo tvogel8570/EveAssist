@@ -1,5 +1,6 @@
 package com.eveassist.market.internal.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -17,6 +18,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -24,6 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /** Renders the blueprint copy page with each case it has to handle. */
+@ExtendWith(OutputCaptureExtension.class)
 @AutoConfigureMockMvc
 class BlueprintCopyPagesIT extends IntegrationTest {
 
@@ -87,5 +92,16 @@ class BlueprintCopyPagesIT extends IntegrationTest {
                         .with(signedIn()))
                 .andExpect(content().string(containsString("100,000.00")))
                 .andExpect(content().string(containsString("Contract list read")));
+    }
+
+    @Test
+    void aRefreshEsiDidNotAnswerIsWarnedAboutOnce(CapturedOutput output) throws Exception {
+        esi.failContractList("ESI answered 503 for contracts/public/10000002");
+
+        mvc.perform(post("/market/blueprint-copies/refresh").with(signedIn()).with(csrf()))
+                .andExpect(status().is3xxRedirection());
+
+        assertThat(esiFailures(output)).singleElement().asString()
+                .contains("(public contracts): ESI answered 503 for contracts/public/10000002");
     }
 }

@@ -122,12 +122,13 @@ failures" alarm counts by "failed". A new caller of the ESI client has to do the
 | Character assets and blueprints, container names, a corporation's name or hangar names | each failed fetch |
 | Corporation assets and blueprints | a corporation that no Director could read (the developer, 2026-12-01) |
 | Structure names, a character's corporation or roles | each time the asking stops on a failure |
-| Order book | a load that brought nothing |
-| Market history, public contracts, Jita prices | a run or a request with any failure, with the first problem |
+| Order book | a load that brought nothing, unless the application was stopping |
+| Market history, public contracts, Jita prices | a run or a request with any failure, with the first problem. The Refresh button on the blueprint copies page is such a request |
 | Adjusted prices | each failed refresh |
 
 The problem in a line is what ESI's client says went wrong, which can include a path with character or corporation ids.
 
+## Privacy
 
 The privacy statement (`App/src/main/resources/templates/privacy.html`, "Technical logs") limits what the application's
 logs may contain. It allows account, character and corporation ids, ids of things such as a structure or a market

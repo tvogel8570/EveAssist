@@ -59,9 +59,16 @@ public class ContractPrices {
      * Brings the stored contracts of the region up to date, then reads the lines of up to {@code maxContracts} new
      * contracts, newest first. A region has many thousands, so the first refresh leaves most of them pending and each
      * later one reads more.
+     * <p>
+     * This is the whole refresh somebody asked for, so a problem is warned about here. The loader, which reads batch
+     * after batch, calls {@link #refresh(int, int, BooleanSupplier)} and warns once for its run.
      */
     public ContractRefresh refresh(int regionId, int maxContracts) {
-        return refresh(regionId, maxContracts, () -> false);
+        var done = refresh(regionId, maxContracts, () -> false);
+        if (!done.problems().isEmpty()) {
+            log.warn("{}", EsiResult.failureLine("public contracts", done.problems().getFirst()));
+        }
+        return done;
     }
 
     /**
