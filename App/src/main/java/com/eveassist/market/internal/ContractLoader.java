@@ -1,5 +1,6 @@
 package com.eveassist.market.internal;
 
+import com.eveassist.logging.LogContext;
 import com.eveassist.market.ContractRefresh;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
@@ -49,6 +50,12 @@ public class ContractLoader {
      * @return false when a run is already going, so nothing was done
      */
     public boolean loadAll() {
+        try (var ignored = LogContext.startRun(LogContext.Task.CONTRACT_LOADER)) {
+            return readBatches();
+        }
+    }
+
+    private boolean readBatches() {
         var done = new CompletableFuture<Void>();
         synchronized (lifecycle) {
             if (stopping) {

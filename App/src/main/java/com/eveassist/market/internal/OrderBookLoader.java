@@ -3,6 +3,7 @@ package com.eveassist.market.internal;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.EsiResult;
 import com.eveassist.esi.MarketOrder;
+import com.eveassist.logging.LogContext;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
@@ -68,6 +69,12 @@ public class OrderBookLoader {
      * @return false when nothing was done, because a run is already going or the application is stopping
      */
     public boolean load() {
+        try (var ignored = LogContext.startRun(LogContext.Task.ORDER_BOOK)) {
+            return loadIfNoRunIsGoing();
+        }
+    }
+
+    private boolean loadIfNoRunIsGoing() {
         var done = new CompletableFuture<Void>();
         synchronized (lifecycle) {
             if (stopped()) {

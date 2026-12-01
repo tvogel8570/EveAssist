@@ -599,4 +599,19 @@ class CorporationFetcherIT extends IntegrationTest {
         assertThat(esi.forgottenCorporations()).contains(corporation);
         assertThat(only(viewer).phase()).isEqualTo(Phase.FAILED);
     }
+
+    @Test
+    void aBackgroundRunCarriesItsTaskAndRunId() {
+        var viewer = viewerFor(newSub());
+        turnOn(viewer);
+        var corporation = corporationId();
+        var boss = linkWithCorporationScopes(viewer, "Boss");
+        esi.inCorporation(boss.eveId(), corporation, "Director");
+        esi.corporationNamed(corporation, "Test Industries");
+
+        fetcher.refresh(viewer);
+        await().atMost(10, TimeUnit.SECONDS).until(() -> !fetcher.anyRunning(viewer));
+
+        assertThat(esi.runs()).singleElement().asString().matches("corporation-fetch [0-9a-f]{8}");
+    }
 }

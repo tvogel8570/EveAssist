@@ -6,6 +6,7 @@ import com.eveassist.characters.LinkedCharacters;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.EsiResult;
 import com.eveassist.identity.Viewer;
+import com.eveassist.logging.LogContext;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
@@ -106,12 +107,14 @@ public class CorporationFetcher {
         var account = viewer.accountId().value();
         if (running.add(account)) {
             executor.execute(() -> {
-                try {
-                    run(viewer, rereadNames);
-                } catch (RuntimeException e) {
-                    log.warn("Reading the corporation assets of an account failed: {}", e.getClass().getSimpleName());
-                } finally {
-                    running.remove(account);
+                try (var ignored = LogContext.startRun(LogContext.Task.CORPORATION_FETCH)) {
+                    try {
+                        run(viewer, rereadNames);
+                    } catch (RuntimeException e) {
+                        log.warn("Reading the corporation assets of an account failed: {}", e.getClass().getSimpleName());
+                    } finally {
+                        running.remove(account);
+                    }
                 }
             });
         }

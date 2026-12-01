@@ -3,6 +3,7 @@ package com.eveassist.market.internal;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.EsiResult;
 import com.eveassist.esi.PublicContractItem;
+import com.eveassist.logging.LogContext;
 import com.eveassist.market.BpcQuote;
 import com.eveassist.market.ContractRefresh;
 import com.eveassist.market.ContractStatus;
@@ -84,7 +85,7 @@ public class ContractPrices {
             var asked = new HashMap<Long, Future<EsiResult<List<PublicContractItem>>>>();
             try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
                 for (var id : ids.subList(from, Math.min(from + CHUNK, ids.size()))) {
-                    asked.put(id, threads.submit(() -> esi.publicContractItems(id)));
+                    asked.put(id, threads.submit(LogContext.wrap(() -> esi.publicContractItems(id))));
                 }
             }
             for (var entry : asked.entrySet()) {

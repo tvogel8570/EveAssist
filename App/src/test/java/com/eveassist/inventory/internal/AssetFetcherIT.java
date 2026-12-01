@@ -522,4 +522,17 @@ class AssetFetcherIT extends IntegrationTest {
         assertThat(statusOf(viewer, character.id()).phase()).isEqualTo(Phase.FAILED);
         assertThat(storedRows(character.id())).isEqualTo(1);
     }
+
+    @Test
+    void eachCharactersFetchIsARunOfItsOwn() {
+        var viewer = viewerFor(newSub());
+        linkActive(viewer, "First");
+        linkActive(viewer, "Second");
+
+        fetcher.refresh(viewer);
+        awaitIdle(viewer);
+
+        assertThat(esi.runs()).hasSize(2).doesNotHaveDuplicates()
+                .allSatisfy(run -> assertThat(run).matches("asset-fetch [0-9a-f]{8}"));
+    }
 }

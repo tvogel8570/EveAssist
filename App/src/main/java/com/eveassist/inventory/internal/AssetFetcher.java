@@ -5,6 +5,7 @@ import com.eveassist.characters.LinkedCharacters;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.EsiResult;
 import com.eveassist.identity.Viewer;
+import com.eveassist.logging.LogContext;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -116,16 +117,18 @@ public class AssetFetcher {
             if (canFetch(character) && running.add(character.id())) {
                 var queued = Timer.start();
                 executor.execute(() -> {
-                    try {
-                        turns.acquireUninterruptibly();
+                    try (var ignored = LogContext.startRun(LogContext.Task.ASSET_FETCH)) {
                         try {
-                            fetch(character, rereadNames);
+                            turns.acquireUninterruptibly();
+                            try {
+                                fetch(character, rereadNames);
+                            } finally {
+                                turns.release();
+                            }
                         } finally {
-                            turns.release();
+                            running.remove(character.id());
+                            queued.stop(turnaround);
                         }
-                    } finally {
-                        running.remove(character.id());
-                        queued.stop(turnaround);
                     }
                 });
             }

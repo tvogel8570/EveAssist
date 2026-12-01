@@ -42,6 +42,7 @@ class ArchitectureRulesFixtureTest {
                 rule(ArchitectureRules::everyUseCaseMethodTakesTheViewerFirst, "VisitorLastUseCases"),
                 rule(ArchitectureRules::everyRepositoryMethodTakesTheViewerFirst, "PlanRepository"),
                 rule(ArchitectureRules::everyRepositoryMethodTakesTheViewerFirst, "JdbcPlanRepository"),
+                rule(ArchitectureRules::onlyLogContextUsesTheMdc, "SecondMdcWriter"),
                 rule(ArchitectureRules::queriesAndWritesDoNotStartFetches, "FetchingQueries"),
                 rule(ArchitectureRules::facadesDoNotReachPageEntryUseCases, "BrokenFacade"),
                 // the same breaks from a feature's own folder, internal/<feature>/<layer>, which a pattern for internal/<layer> alone passes over

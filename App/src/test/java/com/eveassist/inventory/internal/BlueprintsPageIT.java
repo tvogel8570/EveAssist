@@ -160,6 +160,21 @@ class BlueprintsPageIT extends IntegrationTest {
         assertThat(esi.blueprintsAsked()).hasSize(asked);
     }
 
+    @Test
+    void eachCharacterAndTheCorporationsAreReadInRunsOfTheirOwn() {
+        var viewer = viewerFor(newSub());
+        turnOn(viewer, Feature.BLUEPRINTS, Feature.CORPORATION_BLUEPRINTS);
+        threeCorporations(viewer);
+
+        fetcher.refresh(viewer);
+        await().atMost(10, TimeUnit.SECONDS).until(() -> !fetcher.anyRunning(viewer));
+
+        assertThat(esi.runs()).allSatisfy(run -> assertThat(run).matches("blueprint-fetch [0-9a-f]{8}"));
+        // one run for each character asked, and one for all the corporations, with the assets it reads on the way
+        assertThat(esi.runs().stream().distinct()).hasSize(esi.blueprintsAsked().size() + 1);
+        assertThat(esi.runs()).hasSizeGreaterThan(esi.blueprintsAsked().size() + 1);
+    }
+
     /** Three corporations: one with no Director, one whose Director lacks the blueprint scope, one that can be read. */
     private long[] threeCorporations(Viewer viewer) {
         var plain = 98_400_001L + ThreadLocalRandom.current().nextInt(100_000);
