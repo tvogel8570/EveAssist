@@ -36,7 +36,6 @@ public class OrderBookLoader {
     private final TradeHub hub;
     private final int parallel;
     private final Duration shutdownWait;
-    private final Duration afterExpiry;
     private final AtomicBoolean running = new AtomicBoolean();
     /** Makes starting a run and stopping the loader exclude each other, so a stop never misses a run that is starting. */
     private final Object lifecycle = new Object();
@@ -47,12 +46,11 @@ public class OrderBookLoader {
     OrderBookLoader(EsiClient esi, MarketPriceRepository prices, PriceStatistics statistics, Clock clock,
                     @Value("${eveassist.market.orders.parallel:4}") int parallel,
                     @Value("${eveassist.market.orders.shutdown-wait:PT10S}") Duration shutdownWait) {
-        this(esi, prices, statistics, clock, TradeHub.JITA, parallel, shutdownWait, Duration.ofSeconds(5));
+        this(esi, prices, statistics, clock, TradeHub.JITA, parallel, shutdownWait);
     }
 
-    /** @param afterExpiry how long after a copy expires the next one is asked for */
     public OrderBookLoader(EsiClient esi, MarketPriceRepository prices, PriceStatistics statistics, Clock clock,
-                           TradeHub hub, int parallel, Duration shutdownWait, Duration afterExpiry) {
+                           TradeHub hub, int parallel, Duration shutdownWait) {
         this.esi = esi;
         this.prices = prices;
         this.statistics = statistics;
@@ -60,12 +58,12 @@ public class OrderBookLoader {
         this.hub = hub;
         this.parallel = parallel;
         this.shutdownWait = shutdownWait;
-        this.afterExpiry = afterExpiry;
     }
 
     /**
-     * Loads the book once. When ESI replaced its copy while it was being read, waits for that copy to expire and reads
-     * the one after it, once. A load that fails keeps the stored prices, and the next run tries again.
+     * Loads the book once. When ESI replaced its copy while it was being read, waits half of the time the newer copy has
+     * left and reads again, once. That leaves the other half for the read. A load that fails keeps the stored prices, and
+     * the next run tries again.
      *
      * @return false when nothing was done, because a run is already going or the application is stopping
      */
@@ -100,11 +98,16 @@ public class OrderBookLoader {
     private String readAndStore() {
         var result = read();
         if (result.outcome() == EsiResult.Outcome.FAILED && result.expires() != null) {
-            log.info("{}; reading the next copy after {}", result.problem(), result.expires());
-            if (waitUntilStopped(Duration.between(clock.instant(), result.expires()).plus(afterExpiry))) {
+            var wait = Duration.between(clock.instant(), result.expires()).dividedBy(2);
+            log.info("{}; reading again in {}, halfway to its expiry at {}", result.problem(),
+                    ContractLoader.elapsed(wait.toNanos()), result.expires());
+            if (waitUntilStopped(wait)) {
                 return "the application is stopping";
             }
+            var again = System.nanoTime();
             result = read();
+            log.info("The second read of the order book took {}: {}", ContractLoader.elapsed(System.nanoTime() - again),
+                    result.outcome());
         }
         if (result.outcome() == EsiResult.Outcome.UNCHANGED && prices.asOf(hub.regionId()).isEmpty()) {
             // nothing is stored, but ESI's client remembers a copy: the table was emptied, or storing it failed

@@ -92,8 +92,13 @@ could use it later.
 - **Pages are read at the same time** (`EsiClient.regionMarketOrders`). The client's other routes read pages one after
   another, which took 15.9 s for 30 pages on 2026-11-27, so about **222 s** for the book, of the **300 s** ESI keeps a
   copy. The concurrent read keeps the same check, that every page has one `Last-Modified`.
-- A load that starts late in the 300 s fails the check. It then waits until the newer copy expires, 5 seconds more,
-  and reads once more.
+- A load that starts late in the 300 s fails the check. It then waits **half of the time the newer copy has left** and
+  reads once more (the developer, 2026-11-30), which leaves the other half for the read. Until then it waited for that
+  copy to expire and 5 seconds more.
+  - ESI's best practices page says not to ask again before a copy expires. This second read asks for some pages of the
+    newer copy a second time before then.
+  - When this happens the log says which page differed and when, the `Last-Modified` and `Expires` of the first page and
+    of that one, the rate limit tokens left, and how long the second read took.
 - Only Jita orders are held while reading.
 - When ESI says the book is unchanged and nothing is stored, or storing fails, the stored `ETag` of the whole book is
   forgotten, so that older prices are never confirmed as current. What is cached for single items stays.
