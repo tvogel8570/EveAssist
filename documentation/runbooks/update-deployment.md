@@ -178,13 +178,29 @@ names the profile (`--profile EveAssist-admin`), so it does not matter which pro
    [ "$KC_BUILD" = yes ] && (cd Infrastructure/keycloak && docker buildx build --builder eveassist-arm --platform linux/arm64 \
      -t $ECR/eveassist-keycloak:$VERSION-$COMMIT --load .)
    ```
-5. Before pushing, check what is inside, without running anything: the image is `arm64`, the app image's `GIT_COMMIT` is the commit, and the jar in
+5. Before pushing, check what is inside, without running anything: the image is `arm64`, the commit it was built from is the one you meant, and the jar in
    it has the same SHA-256 as `App/target/app-*.jar` from the verify run. If you built Keycloak, its image is `arm64` too and its realm file
    equals the one in git.
+
+   The image holds a commit id (`GIT_COMMIT`), not a branch name. The first block prints that id next to the two it must equal: `COMMIT`, the commit
+   you are on, and the tip of `origin/development`, which section 2, step 1 says to build from. It also stops you if `App/` has changes that are
+   not committed, because the build copies the files on disk, so the image would hold them while `GIT_COMMIT` names a commit without them.
    ```bash
-   docker image inspect --format '{{.Architecture}}' $ECR/eveassist-app:$VERSION-$COMMIT
-   docker image inspect --format '{{json .Config.Env}}' $ECR/eveassist-app:$VERSION-$COMMIT | tr ',' '\n' | grep GIT_COMMIT
-   CID=$(docker create $ECR/eveassist-app:$VERSION-$COMMIT)
+   IMAGE=$ECR/eveassist-app:$VERSION-$COMMIT
+   git fetch -q origin
+   TIP=$(git rev-parse --short origin/development)
+   BUILT=$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $IMAGE | sed -n 's/^GIT_COMMIT=//p')
+   echo "architecture:                       $(docker image inspect --format '{{.Architecture}}' $IMAGE)"
+   echo "expected: the commit you are on     $COMMIT   (branch $(git branch --show-current))"
+   echo "expected: tip of origin/development $TIP"
+   echo "in the image (GIT_COMMIT)           $BUILT"
+   [ -z "$(git status --porcelain -- App)" ] && good "App/ has no uncommitted changes" || bad "App/ HAS UNCOMMITTED CHANGES: the image is not what $COMMIT holds"
+   [ "$BUILT" = "$COMMIT" ] && [ "$COMMIT" = "$TIP" ] && good "image, checkout and origin/development are the same commit" \
+     || bad "NOT THE SAME COMMIT: do not push. Update the checkout (git pull --ff-only origin development), set COMMIT again and rebuild"
+   ```
+   Then the jar:
+   ```bash
+   CID=$(docker create $IMAGE)
    docker cp $CID:/app/app.jar /tmp/image-app.jar && docker rm $CID
    sha256sum /tmp/image-app.jar App/target/app-*.jar
    hl "the two hashes above must be the same"
@@ -309,8 +325,10 @@ that way).
 Start only when the rehearsal (section 4) passed and the *rehearsal database* is deleted.
 
 **First, the files on the host.** The *EC2 computer* has no git checkout, so a changed `compose.yaml` or `Caddyfile` reaches it only if it
-is copied (release 0.4.0 went live without them, and its web server log stayed off). On the *development computer*, with `COMMIT` of section 2,
-see what changed since the last release and print the checksums of the release's files:
+is copied (release 0.4.0 went live without them, and its web server log stayed off). Check that now, in two steps.
+
+*On the development computer*, with `COMMIT` of section 2 (the commit the images were built from, which the footer shows), run this block. It
+prints three things, in this order:
 
 ```bash
 (
@@ -319,20 +337,31 @@ see what changed since the last release and print the checksums of the release's
   cd ~/git/EveAssist
   commit=${COMMIT:?set COMMIT to the commit that was built}
   PREV=$(git tag --list 'v*' --sort=-v:refname | head -1)
+  echo "# 1. The commit these checksums are for. It must be the one you built:"
+  git log -1 --format='#    %h %s' $commit
+  echo "# 2. What changed under Infrastructure/prod since $PREV, for you to read. Not for the EC2 computer:"
   git diff --stat $PREV $commit -- Infrastructure/prod     # also names changed scripts
   sums=$(for f in compose.yaml Caddyfile; do
     sum=$(git show $commit:Infrastructure/prod/$f | sha256sum) || exit 1
     printf '%s  %s\n' "${sum%% *}" $f
   done)
+  echo "# 3. The checksums, from 'sha256sum -c' to 'SUMS'. Only these lines go to the EC2 computer:"
   printf "sha256sum -c <<'SUMS'\n%s\nSUMS\n" "$sums"
 )
 ```
 
-Run the printed block on the *EC2 computer*, in the stack's directory. `OK` for both means the host is current. For a file that says `FAILED`,
-compare it with the release's version first (nothing edited on the host may be lost), then copy it, keeping a `.bak`; write the `Caddyfile`
-into the existing file ("Changing the Caddyfile"). `./start.sh app` recreates only the app: after a change of `compose.yaml` for another
-service run `sudo ./start.sh <service>` for it, and after a changed `Caddyfile` alone restart Caddy. Anything a release asks for once, such as
-a new log group, has a section of its own below: do it before step 2.
+1. **The commit line.** Check that it is the commit you built. If `COMMIT` is an older commit, every later change is missing from the checksums and
+   from the list below it.
+2. **The list of changes.** A file named here changed since the last release. `compose.yaml` and `Caddyfile` are checked by the third part. A changed
+   script, such as `rehearse-app.sh`, is not: copy it to the *EC2 computer* if it runs there (the rehearsal script does).
+3. **The checksums.** Copy only the lines from `sha256sum -c <<'SUMS'` to the closing `SUMS`, and run them on the *EC2 computer*, in the stack's
+   directory. `OK` for both means the host is current. A file that says `FAILED` is not the release's: when `compose.yaml` changed since the last
+   release, expect `FAILED` for it until you have copied it.
+
+For a file that says `FAILED`, compare it with the release's version first (nothing edited on the host may be lost), then copy it, keeping a `.bak`;
+write the `Caddyfile` into the existing file ("Changing the Caddyfile"). Run the checksums again: both must say `OK` before you go on.
+`./start.sh app` recreates only the app: after a change of `compose.yaml` for another service run `sudo ./start.sh <service>` for it, and after a
+changed `Caddyfile` alone restart Caddy. Anything a release asks for once, such as a new log group, has a section of its own below: do it before step 2.
 
 On the *EC2 computer* (`/opt/eveassist/Infrastructure/prod`; the directory is owned by root, so write with `sudo`):
 
