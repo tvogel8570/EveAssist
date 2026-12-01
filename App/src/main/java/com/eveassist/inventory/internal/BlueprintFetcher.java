@@ -150,7 +150,10 @@ public class BlueprintFetcher {
             switch (result.outcome()) {
                 case UPDATED -> blueprints.replaceCharacter(character.id(), result.data(), now);
                 case UNCHANGED -> blueprints.unchangedCharacter(character.id(), now);
-                case FAILED -> blueprints.failedCharacter(character.id(), now, result.problem());
+                case FAILED -> {
+                    log.warn("{}", EsiResult.failureLine("character blueprints", result.problem()));
+                    blueprints.failedCharacter(character.id(), now, result.problem());
+                }
             }
         } catch (RuntimeException e) {
             log.warn("Fetching the blueprints of a character failed: {}", e.getClass().getSimpleName());
@@ -188,6 +191,7 @@ public class BlueprintFetcher {
             return;
         }
         var failedBefore = new java.util.ArrayList<LinkedCharacter>();
+        String esiProblem = null;
         for (var director : ordered) {
             var now = clock.instant();
             try {
@@ -209,6 +213,7 @@ public class BlueprintFetcher {
                     }
                     case FAILED -> {
                         lastProblem = result.problem();
+                        esiProblem = result.problem();
                         failedBefore.add(director);
                     }
                 }
@@ -217,6 +222,9 @@ public class BlueprintFetcher {
                 esi.forgetCorporation(eveCorporationId);
                 lastProblem = "The fetch failed unexpectedly";
             }
+        }
+        if (esiProblem != null) {
+            log.warn("{}", EsiResult.failureLine("blueprints of corporation " + eveCorporationId, esiProblem));
         }
         try {
             blueprints.failedCorporation(corporationId, clock.instant(), lastProblem);

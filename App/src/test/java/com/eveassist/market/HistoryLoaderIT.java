@@ -334,4 +334,15 @@ class HistoryLoaderIT extends IntegrationTest {
         assertThat(esi.runs).hasSize(12).containsOnly(esi.runs.getFirst());
         assertThat(esi.runs.getFirst()).matches("market-history [0-9a-f]{8}");
     }
+
+    @Test
+    void aRunWithItemsThatFailedWarnsOnceWithHowMany(CapturedOutput output) {
+        var esi = new Histories();
+        esi.broken.add(BROKEN.value());
+
+        loader(esi, NOON, Set.of(SHIP, BROKEN)).loadDue();
+
+        assertThat(esiFailures(output)).singleElement().asString()
+                .contains("(market history, 1 items): item " + BROKEN.value() + ": ESI answered 500", "[market-history ");
+    }
 }

@@ -242,4 +242,22 @@ class ContractLoaderIT extends IntegrationTest {
         assertThat(output.getOut().lines().filter(line -> line.contains("outside any run")))
                 .singleElement().asString().contains(" INFO ").doesNotContain("[ ]");
     }
+
+    @Test
+    void aRunWithProblemsWarnsOnceHoweverManyBatchesHadThem(CapturedOutput output) {
+        var batches = new java.util.concurrent.atomic.AtomicInteger();
+        var troubled = new ContractPrices(null, null, null, null, Clock.systemUTC()) {
+            @Override
+            public ContractRefresh refresh(int regionId, int maxContracts, java.util.function.BooleanSupplier stop) {
+                var batch = batches.incrementAndGet();
+                return new ContractRefresh(0, 1, 0, batch < 3 ? 5 : 0, List.of("ESI answered 500, batch " + batch));
+            }
+        };
+
+        new ContractLoader(troubled, 2, SHUTDOWN_WAIT).loadAll();
+
+        assertThat(batches.get()).isEqualTo(3);
+        assertThat(esiFailures(output)).singleElement().asString()
+                .contains("(public contracts): ESI answered 500, batch 1");
+    }
 }

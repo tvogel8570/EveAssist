@@ -125,7 +125,7 @@ public class OrderBookLoader {
             case UPDATED -> store(result.data());
             case UNCHANGED -> "unchanged, " + prices.confirm(hub.regionId(), clock.instant()) + " prices confirmed";
             case FAILED -> {
-                log.warn("The order book was not loaded: {}", result.problem());
+                log.warn("{}", EsiResult.failureLine("order book", result.problem()));
                 yield "not loaded: " + result.problem();
             }
         };

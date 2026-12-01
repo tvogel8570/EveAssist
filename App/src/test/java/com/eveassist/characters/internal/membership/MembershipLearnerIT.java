@@ -1,5 +1,8 @@
 package com.eveassist.characters.internal.membership;
 
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.junit.jupiter.api.extension.ExtendWith;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.eveassist.IntegrationTest;
@@ -19,6 +22,7 @@ import org.springframework.context.annotation.Import;
  * module learns it from ESI and other modules read it from {@code LinkedCharacters}.
  */
 @Import(TestCharactersConfig.class)
+@ExtendWith(OutputCaptureExtension.class)
 class MembershipLearnerIT extends IntegrationTest {
 
     private static final Set<String> WITH_ROLES = Set.of("esi-assets.read_assets.v1",
@@ -33,6 +37,9 @@ class MembershipLearnerIT extends IntegrationTest {
 
     @Autowired
     TokenCipher cipher;
+
+    @Autowired
+    org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
     private long link(com.eveassist.identity.Viewer viewer, String name, Set<String> scopes) {
         var eveId = 2_000_000_000L + ThreadLocalRandom.current().nextInt(1_000_000_000);
@@ -96,5 +103,26 @@ class MembershipLearnerIT extends IntegrationTest {
 
         assertThat(linked.of(stranger)).isEmpty();
         assertThat(linked.of(viewer)).singleElement().satisfies(c -> assertThat(c.director()).isTrue());
+    }
+
+    @Test
+    void aCorporationOrRolesEsiDidNotAnswerAreWarnedAbout(CapturedOutput output) {
+        var viewer = viewerFor(newSub());
+        var boss = link(viewer, "Boss", WITH_ROLES);
+
+        linked.learnCorporations(viewer);
+
+        assertThat(esiFailures(output)).singleElement().asString().contains("(a character's corporation): ");
+
+        esi.inCorporation(boss, 98000001L, "Director");
+        linked.learnCorporations(viewer);
+        // the corporation is still trusted and the roles are due again, so only the roles are asked, of an ESI that has forgotten
+        jdbc.sql("UPDATE character_corporation SET checked_at = checked_at - interval '2 hours' WHERE character_id IN "
+                        + "(SELECT public_id FROM character WHERE eve_character_id = :eve)")
+                .param("eve", boss).update();
+        esi.reset();
+        linked.learnCorporations(viewer);
+
+        assertThat(esiFailures(output)).hasSize(2).last().asString().contains("(a character's roles): ");
     }
 }

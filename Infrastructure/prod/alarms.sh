@@ -35,7 +35,8 @@ filter() { # log group, name, pattern, metric
 }
 # the app and Keycloak write " ERROR " at that level
 filter $LOG_GROUP eveassist-prod-errors '" ERROR "' AppErrors
-# the app logs a WARN with "failed" when an ESI fetch fails (it does not log the HTTP status, so 420 and 429 are not counted apart)
+# the app logs one WARN with "failed" for each ESI fetch it gives up on (EsiResult.failureLine), and for a fetch or a
+# store that throws. 420, 429 and 5xx answers are also counted apart, below
 filter $LOG_GROUP eveassist-prod-esi-failures '"WARN" "failed"' EsiFetchFailures
 # EsiLimiter warns with these words for each 420 or 429, and for each 5xx, that ESI answers
 filter $LOG_GROUP eveassist-prod-esi-rate-limited '"ESI rate limited"' EsiRateLimited

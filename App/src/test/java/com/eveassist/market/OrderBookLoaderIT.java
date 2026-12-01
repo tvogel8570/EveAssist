@@ -1,5 +1,8 @@
 package com.eveassist.market;
 
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.junit.jupiter.api.extension.ExtendWith;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -34,6 +37,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+@ExtendWith(OutputCaptureExtension.class)
 class OrderBookLoaderIT extends IntegrationTest {
 
     private static final Instant NOON = Instant.parse("2026-11-29T12:00:00Z");
@@ -290,5 +294,12 @@ class OrderBookLoaderIT extends IntegrationTest {
 
         assertThat(esi.runs).hasSize(2).doesNotHaveDuplicates()
                 .allSatisfy(run -> assertThat(run).matches("order-book [0-9a-f]{8}"));
+    }
+
+    @Test
+    void aLoadEsiDidNotAnswerIsWarnedAbout(CapturedOutput output) {
+        loader(new Scripted().answer(EsiResult.failed("ESI answered 503")), NOON).load();
+
+        assertThat(esiFailures(output)).singleElement().asString().contains("(order book): ESI answered 503");
     }
 }

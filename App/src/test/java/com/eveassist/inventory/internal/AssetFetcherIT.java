@@ -1,5 +1,8 @@
 package com.eveassist.inventory.internal;
 
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.junit.jupiter.api.extension.ExtendWith;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -17,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
+@ExtendWith(OutputCaptureExtension.class)
 class AssetFetcherIT extends IntegrationTest {
 
     static final String ASSETS_SCOPE = "esi-assets.read_assets.v1";
@@ -534,5 +538,36 @@ class AssetFetcherIT extends IntegrationTest {
 
         assertThat(esi.runs()).hasSize(2).doesNotHaveDuplicates()
                 .allSatisfy(run -> assertThat(run).matches("asset-fetch [0-9a-f]{8}"));
+    }
+
+    @Test
+    void anAssetFetchEsiDidNotAnswerIsWarnedAboutOnce(CapturedOutput output) {
+        var viewer = viewerFor(newSub());
+        var character = linkActive(viewer, "Alt One");
+        esi.failAssets(character.eveId(), "ESI answered 500 for characters assets");
+
+        fetchOnce(viewer, false);
+
+        assertThat(esiFailures(output)).singleElement().asString()
+                .contains("ESI fetch failed (character assets): ESI answered 500 for characters assets", "[asset-fetch ");
+    }
+
+    @Test
+    void containerNamesEsiDidNotAnswerAreWarnedAbout(CapturedOutput output) {
+        var viewer = viewerFor(newSub());
+        var character = linkActive(viewer, "Alt One");
+        esi.assetsOf(character.eveId(), List.of(container(10), inside(11, 10)));
+        esi.failNames("ESI is throttling char-asset for another 9 s");
+
+        fetchOnce(viewer, false);
+
+        assertThat(esiFailures(output)).singleElement().asString()
+                .contains("(names of a character's containers, asked for 1): ESI is throttling");
+
+        esi.assetsUnchanged(character.eveId());
+        fetchOnce(viewer, true);
+
+        assertThat(esiFailures(output)).hasSize(2).last().asString()
+                .contains("(names of a character's containers read again, asked for 1): ESI is throttling");
     }
 }
