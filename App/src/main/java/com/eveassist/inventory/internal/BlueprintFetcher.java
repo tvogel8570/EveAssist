@@ -6,6 +6,7 @@ import com.eveassist.characters.LinkedCharacters;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.EsiResult;
 import com.eveassist.identity.Viewer;
+import com.eveassist.logging.LogContext;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import jakarta.annotation.PreDestroy;
@@ -111,11 +112,13 @@ public class BlueprintFetcher {
                 if (canReadCharacter(character) && characterRunning.add(character.id())) {
                     var queued = Timer.start();
                     executor.execute(() -> {
-                        try {
-                            fetchCharacter(character);
-                        } finally {
-                            characterRunning.remove(character.id());
-                            queued.stop(turnaround);
+                        try (var ignored = LogContext.startRun(LogContext.Task.BLUEPRINT_FETCH)) {
+                            try {
+                                fetchCharacter(character);
+                            } finally {
+                                characterRunning.remove(character.id());
+                                queued.stop(turnaround);
+                            }
                         }
                     });
                 }
@@ -124,10 +127,12 @@ public class BlueprintFetcher {
         var accountId = viewer.accountId().value();
         if (features.contains(Feature.CORPORATION_BLUEPRINTS) && accountsRunning.add(accountId)) {
             executor.execute(() -> {
-                try {
-                    fetchCorporations(viewer, retryFailedDirectors);
-                } finally {
-                    accountsRunning.remove(accountId);
+                try (var ignored = LogContext.startRun(LogContext.Task.BLUEPRINT_FETCH)) {
+                    try {
+                        fetchCorporations(viewer, retryFailedDirectors);
+                    } finally {
+                        accountsRunning.remove(accountId);
+                    }
                 }
             });
         }

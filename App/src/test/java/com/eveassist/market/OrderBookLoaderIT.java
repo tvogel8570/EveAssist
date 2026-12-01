@@ -59,6 +59,7 @@ class OrderBookLoaderIT extends IntegrationTest {
     private static class Scripted implements OrdersEsi {
         final ArrayDeque<Supplier<EsiResult<List<MarketOrder>>>> answers = new ArrayDeque<>();
         final List<String> calls = new ArrayList<>();
+        final List<String> runs = new ArrayList<>();
 
         Scripted answer(EsiResult<List<MarketOrder>> result) {
             answers.add(() -> result);
@@ -74,6 +75,7 @@ class OrderBookLoaderIT extends IntegrationTest {
         public EsiResult<List<MarketOrder>> regionMarketOrders(
                 int regionId, Predicate<MarketOrder> keep, int atOnce, BooleanSupplier stop) {
             calls.add("read");
+            runs.add(org.slf4j.MDC.get("task") + " " + org.slf4j.MDC.get("runId"));
             var result = answers.remove().get();
             return result.map(orders -> orders.stream().filter(keep).toList());
         }
@@ -276,5 +278,17 @@ class OrderBookLoaderIT extends IntegrationTest {
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
         assertThat(esi.calls).containsExactly("read");
         assertThat(loader.load()).isFalse();
+    }
+
+    @Test
+    void eachLoadHasARunIdOfItsOwn() {
+        var esi = new Scripted().answer(EsiResult.failed("ESI answered 500")).answer(EsiResult.failed("ESI answered 500"));
+        var loader = loader(esi, NOON);
+
+        loader.load();
+        loader.load();
+
+        assertThat(esi.runs).hasSize(2).doesNotHaveDuplicates()
+                .allSatisfy(run -> assertThat(run).matches("order-book [0-9a-f]{8}"));
     }
 }

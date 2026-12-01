@@ -45,6 +45,8 @@ eveassist/
         ...
     esi/
         ...
+    logging/                   ← the log context, which other modules may use (see logging.md)
+        LogContext.java
 ```
 
 **A large module is divided by feature, then by layer** (`internal/<feature>/<layer>`). The developer chose this on 2026-11-26, because they look for code by
@@ -114,6 +116,10 @@ them from other modules, and this table, checked like `industry`'s, keeps them f
 
 The data types and events of a module's API are records. This is EveAssist's convention, not something Java or
 Modulith requires, and an ArchUnit rule enforces it (see [Verification](#verification)).
+
+The rule lets a module's base package hold beans, interfaces and enums besides records. **One class is exempt** (the
+developer decided on 2026-12-01): `logging.LogContext`, a static helper with no state of its own, which would otherwise
+have to be a bean passed into every class that starts or hands on background work (see [Log context](logging.md)).
 
 - **No business logic** does not mean no code. A record may have a compact constructor that checks its input (no null
   id, no negative quantity), read-only accessors derived from its own fields (`isFinished()`, `totalCost()`), and

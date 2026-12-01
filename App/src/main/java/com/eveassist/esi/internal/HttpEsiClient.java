@@ -12,6 +12,7 @@ import com.eveassist.esi.MarketOrder;
 import com.eveassist.esi.MarketPrice;
 import com.eveassist.esi.PublicContract;
 import com.eveassist.esi.PublicContractItem;
+import com.eveassist.logging.LogContext;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.math.BigDecimal;
@@ -147,7 +148,7 @@ class HttpEsiClient implements EsiClient {
                 }
                 var uri = path + "&page=" + page;
                 var number = page;
-                read.add(threads.submit(() -> {
+                read.add(threads.submit(LogContext.wrap(() -> {
                     try {
                         var next = get(MARKET_ORDER_GROUP, uri, null, type, null);
                         if (next.problem() != null) {
@@ -164,7 +165,7 @@ class HttpEsiClient implements EsiClient {
                     } finally {
                         slots.release();
                     }
-                }));
+                })));
             }
         }
         if (problem.get() != null) {

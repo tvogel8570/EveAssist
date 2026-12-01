@@ -1,5 +1,10 @@
 package com.eveassist.esi.internal;
 
+import org.slf4j.LoggerFactory;
+import com.eveassist.logging.LogContext;
+import ch.qos.logback.core.AppenderBase;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.Logger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.eveassist.esi.EsiResult;
@@ -224,5 +229,34 @@ class HttpEsiClientRegionOrdersTest {
         assertThat(stored.keySet()).containsExactly("markets/10000002/orders?type_id=34");
         assertThat(read().outcome()).isEqualTo(EsiResult.Outcome.UPDATED);
         assertThat(asked).hasSize(12);
+    }
+
+    @Test
+    void aWarningFromAPageReadOnAnotherThreadCarriesTheRunOfTheCaller() {
+        answers = page -> new Answer(page == 3 ? 429 : 200, FIRST_COPY, "Sun, 29 Nov 2026 12:05:00 GMT");
+        var warnings = new CopyOnWriteArrayList<Map<String, String>>();
+        // the context has to be copied while the line is written, on the thread that writes it
+        var appender = new AppenderBase<ILoggingEvent>() {
+            @Override
+            protected void append(ILoggingEvent event) {
+                if (event.getFormattedMessage().startsWith("ESI rate limited")) {
+                    warnings.add(Map.copyOf(event.getMDCPropertyMap()));
+                }
+            }
+        };
+        var logger = (Logger) LoggerFactory.getLogger(EsiLimiter.class);
+        appender.start();
+        logger.addAppender(appender);
+
+        try (var ignored = LogContext.startRun(LogContext.Task.ORDER_BOOK)) {
+            read();
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(warnings).singleElement().satisfies(context -> {
+            assertThat(context).containsEntry("task", "order-book");
+            assertThat(context.get("runId")).matches("[0-9a-f]{8}");
+        });
     }
 }

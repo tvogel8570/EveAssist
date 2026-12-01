@@ -78,8 +78,8 @@ flags, which cover one instance, so a second instance first needs each task to c
 - Caddy writes an access log (time, client address, method, host, path, status, size, duration and User-Agent; no other
   headers, no OAuth codes) to its own group `/eveassist/prod/proxy`, kept 14 days, used only to find and stop attacks. The
   privacy policy describes it, so the two change together.
-- Correlation ids and other attributes on every log line (MDC) are a later work stream; see
-  [Log context and correlation](logging.md).
+- The lines of background work carry the task's name and a random run id. Ids for requests and the other attributes are
+  proposed; see [Log context and correlation](logging.md).
 - The app exposes Spring Boot Actuator health. Keycloak exposes its own health endpoint. Both are checked by the
   Compose health checks and by a CloudWatch alarm.
 - CloudWatch metric filters count ERROR log lines and three kinds of ESI trouble, and alarms email the operator:

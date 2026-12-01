@@ -1,9 +1,9 @@
 # Log context (MDC) and correlation
 
-Status: **proposed, a separate work stream, not started.** The developer asked for it to be written down on 2026-11-09
-and not built yet. Nothing here changes the code today. The plan below is what to start from, and the open questions
-are what to settle first. What it says about the code was checked on 2026-12-01. One choice is made: the ids are
-[hand-written](#hand-written-ids-not-micrometer-tracing), without Micrometer Tracing (agreed 2026-12-01).
+Status: **the first slice is built** (2026-12-01): `task` and `runId` on the lines of background work. The rest is
+**proposed**. The developer asked for the work to be written down on 2026-11-09, as a work stream of its own. What this
+document says about the code was checked on 2026-12-01. One choice is agreed for the whole of it: the ids are
+[hand-written](#hand-written-ids-not-micrometer-tracing), without Micrometer Tracing (2026-12-01).
 
 Covers how every log line gets a correlation id and the other attributes needed to follow one request, one background
 run or one ESI call through the logs. The rules about what logs may never contain are in
@@ -11,11 +11,10 @@ run or one ESI call through the logs. The rules about what logs may never contai
 
 ## Why
 
-Today a log line says what happened and in which class, and often not in which request or run. With several requests,
+A log line says what happened and in which class, and often not for whom or in which request. With several requests,
 three scheduled loaders (contracts, market history and the order book), the fetchers a request starts (assets,
 blueprints and corporation data) and many ESI calls writing at once, that is not enough to answer "what happened to
-this request" or "which run logged this warning". The ESI rate limit and server error warnings are an example: they
-carry the route and the rate limit group, and nothing that ties them to a run or a request.
+this request" or "which run logged this warning". The first slice answers the second question.
 
 ## What MDC is, and what goes wrong with it
 
@@ -32,16 +31,19 @@ lines written to carry no ids. See [Privacy](#privacy).
 
 ## The attributes
 
+`task` and `runId` are built. The others are not.
+
 | Key | Set where | Value | Notes |
 |---|---|---|---|
 | `requestId` | the first web filter | A generated id for each HTTP request | Also returned in the `X-Request-Id` response header, so a person can quote it. An incoming `X-Request-Id` must not be trusted as things stand: the Caddyfile neither sets nor strips that header, so a visitor's value reaches the app. Either always generate the id, or first have Caddy overwrite the header, and still check it against a strict pattern (letters, digits and hyphens, 8 to 64 characters). Keeping it out of Caddy's access log is covered under [Privacy](#privacy). |
 | `accountId` | a filter after authentication | The account's public id (the UUID in `AccountId`) | The id only. Never an email address, a display name, a session id, an IP address or a token, because a person's data is deleted with their account (see [Ownership](data.md#ownership)). |
 | `characterId` | code that works for one character | The EVE character id | For fetches and token refreshes, which belong to a character. The ESI warnings leave every id out on purpose, and this key would put one on them when the call is made for a character. See the open question below. |
-| `task` and `runId` | the start of a background run | A fixed task name such as `contract-loader`, and a short id for this run | One id ties a run's start line, its batch lines and its stop line together. |
+| `task` and `runId` | the start of a background run | A task name from `LogContext.Task`, and 8 random hexadecimal characters | One id ties a run's start line, its batch lines, its stop line and the ESI warnings of its calls together. |
 | `esiRoute` and `esiRequestId` | the ESI client | The route key with ids left out, and ESI's `X-Esi-Request-Id` response header | The client does not read that header today. See [ESI's request id](#esis-request-id). |
 
-The keys are constants in one small class (for example `LogContext`), which is the only code that calls `MDC.put`. That
-gives one allow-list, a length cap on values, and one place for an ArchUnit rule to check.
+The keys are written by one small class, `LogContext` in the `logging` module, and an ArchUnit rule keeps every other
+class away from the MDC. Task names are an enum, so that the values are listed there too. A length cap comes with the
+first value that arrives from outside the app.
 
 ### ESI's request id
 
@@ -52,23 +54,32 @@ confirmed.
 
 ## How the context travels
 
-- **Web requests**: a filter sets `requestId` first, before Spring Security, so that even a rejected sign-in is logged
-  with an id. The `accountId` is added once the request is authenticated. Both are removed in a `finally`.
-- **Background runs**: the code that starts the run sets `task` and `runId` as its first act on the run's own thread
-  and clears them in a `finally`. The scheduled loaders start in `ContractLoadSchedule`, `HistorySchedule` and
-  `OrderBookSchedule`, each with `Thread.ofVirtual()`.
-- **Threads started from a thread that has context**: a helper wraps a task (`LogContext.wrap(...)`, for a `Runnable`
-  and a `Callable`) so that it copies the map in and clears it out. The places found on 2026-12-01:
+**Background runs** (built). A run starts with `LogContext.startRun(task)`, closed when the run ends, which brings back
+what the thread had before. So a run started inside another, such as the corporation read inside a blueprint fetch,
+stays under the outer run's id.
 
-  | Where | Hand-off |
-  |---|---|
-  | `ContractPrices.refresh` | a virtual thread per contract |
-  | `HistoryLoader` | a fixed pool of virtual threads |
-  | `HttpEsiClient`, order book pages | a virtual thread per page |
-  | `MarketService.currentPrices` | a virtual thread per item, from the calling thread |
-  | `AssetFetcher`, `BlueprintFetcher`, `CorporationFetcher` | long-lived executors; the work can outlive the request that queued it |
+| `task` | A run is | Started in |
+|---|---|---|
+| `contract-loader` | one `loadAll`, also one that finds a run going and skips | `ContractLoader` |
+| `market-history` | one `loadDue` | `HistoryLoader` |
+| `order-book` | one `load` | `OrderBookLoader` |
+| `asset-fetch` | one character's queued fetch | `AssetFetcher` |
+| `blueprint-fetch` | one character's queued fetch, or one account's corporations | `BlueprintFetcher` |
+| `corporation-fetch` | one account's queued read | `CorporationFetcher` |
 
-  A fetch queued by a request can then carry the `requestId` that queued it as well as its own `task` and `runId`.
+Each queued job has an id of its own (the developer, 2026-12-01), so one press of Refresh starts several runs.
+
+**Threads started from a run** (built). `LogContext.wrap(...)`, for a `Runnable` and a `Callable`, copies the caller's
+context to the thread that runs the work and then gives that thread back what it had, which matters for the reused
+threads of `HistoryLoader`'s pool. It is used in `ContractPrices.refresh`, `HistoryLoader` and `HttpEsiClient`'s order
+book pages. A new hand-off has to use it too, and nothing checks that it does.
+
+**Web requests** (proposed). A filter sets `requestId` first, before Spring Security, so that even a rejected sign-in is
+logged with an id. The `accountId` is added once the request is authenticated. Both are removed in a `finally`. A fetch
+queued by a request can then carry the `requestId` that queued it beside its own `task` and `runId`.
+`MarketService.currentPrices` starts a thread per item from the calling thread and needs `wrap` at that point.
+
+**Not covered.** The lines the shutdown thread writes about a loader have no run id.
 
 No event is published or listened to yet, and there are no server-sent event streams. When either arrives, decide how
 it carries context: for events, whether an event also carries the `requestId` that caused it (the publication registry
@@ -77,12 +88,13 @@ events carry ids and the few values a listener needs); for a stream, whether one
 
 ## Format
 
-- **Dev**: the plain text pattern, with the correlation values in a fixed place so that a line stays readable, for
-  example `[requestId accountId]`.
-- **Prod**: structured JSON on the console (Spring Boot has built-in structured logging formats), so that CloudWatch
-  Logs Insights can filter and group by `requestId`, `accountId` or `task` without parsing text.
+- **Text** (built, all profiles): `logging.pattern.correlation` in `application.yaml` puts `[task runId]` before the
+  logger's name, and nothing on a line outside a run. The level keeps its place, so the alarms match as before. For
+  example: `... WARN ... [market-history 3f9a1c2e] c.e.esi.internal.EsiLimiter : ESI rate limited 429 for ...`
+- **Prod, later** (proposed): structured JSON on the console (Spring Boot has built-in structured logging formats), so
+  that CloudWatch Logs Insights can filter and group by `requestId`, `accountId` or `task` without parsing text.
 
-The ids can be built in the text format first. JSON is the part that touches the alarms.
+JSON is the part that touches the alarms.
 
 ### Alarms
 
@@ -107,9 +119,9 @@ analysis, and the identifier the sign-in service has for a person, and rules out
 
 - The keys above need no further wording while they hold only those ids, random ids and fixed names, and while
   `esiRoute` leaves ids out.
-- When `requestId` or `runId` is built, add to the statement that the logs can contain a random number that ties
-  together the lines about one request or one background task, and change its "Last updated" date. The wording is not
-  there yet because nothing writes such a number.
+- The statement says that the logs can contain a random number that ties together the lines about one background task
+  (`runId`). When `requestId` is built, widen that to "one request or one background task" and change the "Last updated"
+  date.
 - Logging every request in the app, or exporting logs or traces to another service, needs the statement reviewed first.
 
 > **Caution: do not add `requestId` to Caddy's access log without deciding it as a privacy change.** That log holds
@@ -178,12 +190,19 @@ Exporting traces also brings these:
 
 ## Tests
 
+Built:
+
+- `LogContextTest`: the context is gone after a run, also a failed one; a nested run gives the outer one back; wrapped
+  work carries the caller's context and leaves a reused thread clean.
+- A test for each run's start, and one for each hand-off, on the lines or the ESI calls it covers.
+- `ContractLoaderIT` checks what the console shows, inside a run and outside one.
+- An ArchUnit rule allows only `LogContext` to use the MDC.
+
+Still to come:
+
 - A web test checks that a response carries `X-Request-Id`, that an incoming value is handled as decided above, and
   that the context is gone after the request.
-- A test checks that the MDC is empty after a background run, including when it ends with an exception.
-- A test checks that a task wrapped for a new thread logs with the original context.
-- An ArchUnit rule allows `MDC.put` only in `LogContext`.
-- No test asserts on the exact JSON, only on the keys.
+- With JSON, no test asserts on the exact output, only on the keys.
 
 ## Not in this work stream
 
