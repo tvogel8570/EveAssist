@@ -3,12 +3,16 @@
 # operator's tunnel; nothing else is published.
 name: eveassist
 
+# No local copy of any log on the instance (cache-disabled): Docker would otherwise keep one for "docker logs", limited by
+# size and not by age, so lines could outlive the retention the privacy policy promises. Read the logs in CloudWatch
+# ("prodlogs" in documentation/runbooks/common-commands.md). The setting applies when a container is created.
 x-logging: &logging
   driver: awslogs
   options:
     awslogs-region: ${AWS_DEFAULT_REGION:?}
     awslogs-group: /eveassist/prod
     tag: "{{.Name}}"
+    cache-disabled: "true"
 
 # Caddy's access log holds visitors' addresses, so it goes to its own group with a shorter retention (14 days, the
 # privacy policy's promise) than the application's 30 days. Caddy's error messages go there too.
@@ -18,6 +22,7 @@ x-proxy-logging: &proxy-logging
     awslogs-region: ${AWS_DEFAULT_REGION:?}
     awslogs-group: /eveassist/prod/proxy
     tag: "{{.Name}}"
+    cache-disabled: "true"
 
 services:
   caddy:

@@ -313,12 +313,19 @@ is copied (release 0.4.0 went live without them, and its web server log stayed o
 see what changed since the last release and print the checksums of the release's files:
 
 ```bash
-cd ~/git/EveAssist
-PREV=$(git tag --list 'v*' --sort=-v:refname | head -1)
-git diff --stat $PREV ${COMMIT:?set COMMIT to the commit that was built} -- Infrastructure/prod     # also names changed scripts
-echo "sha256sum -c <<'SUMS'"
-for f in compose.yaml Caddyfile; do printf '%s  %s\n' "$(git show $COMMIT:Infrastructure/prod/$f | sha256sum | cut -d' ' -f1)" $f; done
-echo SUMS
+(
+  # a subshell that stops at the first problem, so that no checksums are printed for anything but the release
+  set -euo pipefail
+  cd ~/git/EveAssist
+  commit=${COMMIT:?set COMMIT to the commit that was built}
+  PREV=$(git tag --list 'v*' --sort=-v:refname | head -1)
+  git diff --stat $PREV $commit -- Infrastructure/prod     # also names changed scripts
+  sums=$(for f in compose.yaml Caddyfile; do
+    sum=$(git show $commit:Infrastructure/prod/$f | sha256sum) || exit 1
+    printf '%s  %s\n' "${sum%% *}" $f
+  done)
+  printf "sha256sum -c <<'SUMS'\n%s\nSUMS\n" "$sums"
+)
 ```
 
 Run the printed block on the *EC2 computer*, in the stack's directory. `OK` for both means the host is current. For a file that says `FAILED`,
@@ -353,9 +360,10 @@ On the *EC2 computer* (`/opt/eveassist/Infrastructure/prod`; the directory is ow
    ```
    The first line prints the time in UTC, for the deploy log. Write down that line, not a local time: a local clock depends on where you are, and the
    other times on record (the AWS console, the logs, the alarms) are UTC.
-3. Follow the log until the app reports started. Any Flyway error, stop and go to "Rolling back".
+3. On the *development computer*, follow the app's log until it reports started. Any Flyway error, stop and go to "Rolling back".
+   `prodlogs` is in [Common commands](common-commands.md) ("Follow the prod logs"); `docker logs` does not work on the instance.
    ```bash
-   sudo docker logs -f eveassist-app-1
+   prodlogs app 5m
    ```
 
 ## 6. Verify
@@ -578,3 +586,21 @@ Run these from the dev machine with the admin profile, before the deploy:
    `/login/oauth2/code/keycloak?code=x&state=y&z=1` shows only `?z=1`; the Route 53 checks of `/privacy` do not appear; Caddy lines
    no longer appear in `/eveassist/prod`.
 6. The privacy policy with the "web server's log" item must be live from the same release. Do not turn on the log without it.
+
+## Turning off Docker's local log copies (once)
+
+The release that adds `cache-disabled` to `compose.yaml` stops Docker keeping a copy of each log on the instance. A container takes the
+setting only when it is created, so all three have to be recreated, not only the app.
+
+1. Copy the new `compose.yaml` to the instance (section 5, "First, the files on the host").
+2. In place of step 2 of section 5, run `sudo ./start.sh app keycloak caddy`. Sign-in and the site are down while they start. If Compose
+   leaves a container as it was, remove that one with `sudo docker rm -f <container>` and run the command again.
+3. Check each container. The first command must print `true`, and the second must refuse because the logging driver does not support reading:
+   ```bash
+   for c in app keycloak caddy; do sudo docker inspect eveassist-$c-1 --format '{{index .HostConfig.LogConfig.Config "cache-disabled"}}'; done
+   sudo docker logs --tail 1 eveassist-caddy-1
+   ```
+4. Check that new lines arrive in CloudWatch: `prodlogs all 5m` and `prodlogs proxy 5m`.
+
+To undo it, take the two lines out of `compose.yaml` and recreate the containers. A new copy starts then; earlier lines come back only in
+CloudWatch.

@@ -159,7 +159,8 @@ come from `App/Dockerfile` and `Infrastructure/keycloak/Dockerfile`. What it doe
   `keycloak:8080`, **everything else (`/admin*`, `/realms/master*`, `/metrics*`, any new path) answers 404**, with HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy` and `X-Frame-Options: DENY`.
   The Caddy container has both public names as network aliases, so the app reaches Keycloak by the issuer's own name inside
   the network, with a valid certificate. Certificates are in a volume that is kept, because Let's Encrypt limits issuing.
-- Logging driver `awslogs`, group `/eveassist/prod` (Caddy: `/eveassist/prod/proxy`). Memory limits: Keycloak 1.5 GB, app 1.25 GB.
+- Logging driver `awslogs`, group `/eveassist/prod` (Caddy: `/eveassist/prod/proxy`), with no local copy (`cache-disabled`), so `docker logs`
+  does not work. Memory limits: Keycloak 1.5 GB, app 1.25 GB.
 - Health checks: Keycloak on its management port, the app on 8081 (the image has no `curl`, so bash opens the socket).
 - `start.sh` reads the three secrets into the environment of that one process, logs in to ECR and runs
   `docker compose up -d`. No `.env` file with secrets is left on disk.

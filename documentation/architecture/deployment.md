@@ -73,7 +73,8 @@ flags, which cover one instance, so a second instance first needs each task to c
 
 ## Monitoring
 
-- Container logs go to CloudWatch Logs through Docker's `awslogs` driver. Logging never writes tokens or secrets: the
+- Container logs go to CloudWatch Logs through Docker's `awslogs` driver, and Docker keeps no local copy, so that the log groups' retention
+  is the only one. Logging never writes tokens or secrets: the
   token classes have no readable `toString`, and request logging leaves out `Authorization` headers and token bodies.
 - Caddy writes an access log (time, client address, method, host, path, status, size, duration and User-Agent; no other
   headers, no OAuth codes) to its own group `/eveassist/prod/proxy`, kept 14 days, used only to find and stop attacks. The

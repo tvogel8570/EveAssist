@@ -43,6 +43,7 @@ public class TestEsi implements EsiClient {
     /** Tritanium and Pilot's Mineral have a price, as they did in the shared prices these tests used to rely on. */
     public void reset() {
         hangarFailure = null;
+        contractListFailure = null;
         runs.clear();
         sells.clear();
         broken.clear();
@@ -519,8 +520,18 @@ public class TestEsi implements EsiClient {
         return List.copyOf(itemsAsked);
     }
 
+    private volatile String contractListFailure;
+
+    /** Makes every read of the public contract list fail with this problem. */
+    public void failContractList(String problem) {
+        contractListFailure = problem;
+    }
+
     @Override
     public EsiResult<List<PublicContract>> publicContracts(int regionId) {
+        if (contractListFailure != null) {
+            return EsiResult.failed(contractListFailure);
+        }
         return EsiResult.updated(List.copyOf(contracts), Instant.now().plusSeconds(1800));
     }
 

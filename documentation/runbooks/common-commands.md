@@ -168,8 +168,9 @@ The second argument is how far back to start (`30s`, `10m`, `2h`, `1d`), the thi
 [CloudWatch filter pattern](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/FilterAndPatternSyntax.html): put a phrase in double
 quotes inside single quotes. The app's and the sign-in service's lines are kept 30 days, the web server's 14.
 
-The lines can hold account and character ids, and the web server's hold visitors' addresses. Look only to find and fix a problem or to
-stop an attack (the privacy statement says so), and do not paste them into an issue or a pull request.
+The lines can hold account and character ids, and the web server's hold visitors' addresses. As the privacy statement says, look at the app's
+and the sign-in service's lines only to find and fix a problem, and at the web server's only to notice and stop attacks. Do not paste any
+of them into an issue or a pull request.
 
 Define it once in `~/.bashrc` on the *development computer*:
 
@@ -290,22 +291,8 @@ The stack's directory (read from the running Caddy container; it is `/opt/eveass
 D=$(sudo docker inspect eveassist-caddy-1 --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}'); echo "$D"; cd "$D"
 ```
 
-Follow a container's log as lines arrive, from its last 100 lines. Ctrl+C stops following and leaves you in the shell. The containers are
-`eveassist-app-1`, `eveassist-keycloak-1` and `eveassist-caddy-1` (the web server):
-
-```bash
-sudo docker logs -f --tail 100 eveassist-app-1
-```
-
-From a point in time instead, showing only some lines (`2>&1` is needed, because a container writes to both outputs):
-
-```bash
-sudo docker logs -f --since 30m eveassist-app-1 2>&1 | grep --line-buffered -E "ERROR|WARN"
-```
-
-Docker's copy of a log starts when the container was created, so a deploy or a recreated container starts it afresh. For anything older, or
-without opening a session, use `prodlogs` ("Follow the prod logs" above). The lines can hold account and character ids, and the web server's
-hold visitors' addresses: do not paste them into an issue or a pull request.
+`docker logs` does not work for these containers: Docker keeps no local copy of their logs (see `compose.yaml`). Read them with `prodlogs`
+("Follow the prod logs" above), which needs no session on the instance.
 
 What is running, with the image each container runs (the digest, so you can compare it with the one you deployed) and how long it has been up.
 Do not use `docker compose ps` for this: in the stack's directory Compose reads `compose.yaml` and stops with "required variable ... is missing a

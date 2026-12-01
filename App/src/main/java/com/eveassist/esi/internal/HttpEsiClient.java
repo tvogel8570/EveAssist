@@ -525,6 +525,10 @@ class HttpEsiClient implements EsiClient {
     private record Auth(long eveCharacterId, String scope) {
     }
 
+    /** A page of the whole order book that came from another copy than the first page, with what ESI sent with it. */
+    private record ChangedPage(int number, HttpHeaders headers) {
+    }
+
     /**
      * Reads a route through all its pages. With {@code cached}, the route is not asked again before {@code Expires}
      * and is asked with {@code If-None-Match} afterwards. A 204 gives an updated, empty list. With {@code goneOn403},
@@ -532,10 +536,6 @@ class HttpEsiClient implements EsiClient {
      * accepted, but ESI answers 403 "Contract accepted by player, requires authorization" for one accepted after the
      * list was cached (seen 2026-11-09).
      */
-    /** A page of the whole order book that came from another copy than the first page, with what ESI sent with it. */
-    private record ChangedPage(int number, HttpHeaders headers) {
-    }
-
     private <E> EsiResult<List<E>> paged(String group, String path, boolean cached, boolean goneOn403,
                                          ParameterizedTypeReference<List<E>> type) {
         return paged(group, path, cached, goneOn403, type, null);
