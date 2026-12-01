@@ -111,7 +111,23 @@ group, which this work does not touch. Any change of format changes the filters 
 The "under JSON" column has not been measured. Check each pattern against sample lines with
 `aws logs test-metric-filter` before the release.
 
-## Privacy
+## ESI failure warnings
+
+Built 2026-12-01. ESI's client returns a failure as a value (`EsiResult`), so nothing is logged unless the caller does.
+Each caller that gives up on a fetch writes one `WARN` with the words of `EsiResult.failureLine`, which the "ESI
+failures" alarm counts by "failed". A new caller of the ESI client has to do the same, and nothing checks that it does.
+
+| Fetch | One line for |
+|---|---|
+| Character assets and blueprints, container names, a corporation's name or hangar names | each failed fetch |
+| Corporation assets and blueprints | a corporation that no Director could read (the developer, 2026-12-01) |
+| Structure names, a character's corporation or roles | each time the asking stops on a failure |
+| Order book | a load that brought nothing |
+| Market history, public contracts, Jita prices | a run or a request with any failure, with the first problem |
+| Adjusted prices | each failed refresh |
+
+The problem in a line is what ESI's client says went wrong, which can include a path with character or corporation ids.
+
 
 The privacy statement (`App/src/main/resources/templates/privacy.html`, "Technical logs") limits what the application's
 logs may contain. It allows account, character and corporation ids, ids of things such as a structure or a market
@@ -215,7 +231,4 @@ personal data to the logs.
   `runId` tie those warnings to their run without it.
 - Should the `requestId` be shown to the person on an error page so that they can quote it? The app has no error page
   of its own today.
-- ESI failures that are not logged. An asset or blueprint fetch that ESI answers with a failure is stored without a log
-  line, and some warnings that report a failure do not say "failed", so the ESI failures alarm does not count them. Is
-  that part of this work or a change of its own?
 - Which prod fields go into the CloudWatch metric filters after the move to JSON, and who updates the alarms.

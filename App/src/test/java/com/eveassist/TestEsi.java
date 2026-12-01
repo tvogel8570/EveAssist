@@ -42,6 +42,7 @@ public class TestEsi implements EsiClient {
 
     /** Tritanium and Pilot's Mineral have a price, as they did in the shared prices these tests used to rely on. */
     public void reset() {
+        hangarFailure = null;
         runs.clear();
         sells.clear();
         broken.clear();
@@ -396,8 +397,22 @@ public class TestEsi implements EsiClient {
                 EsiResult.updated(List.of(), Instant.now().plusSeconds(3600)));
     }
 
+    private volatile String hangarFailure;
+
+    /** Makes every hangar names call fail with this problem. */
+    public void failHangars(String problem) {
+        hangarFailure = problem;
+    }
+
+    public void failBlueprints(long eveCharacterId, String problem) {
+        blueprints.put(eveCharacterId, EsiResult.failed(problem));
+    }
+
     @Override
     public EsiResult<Map<Integer, String>> corporationHangars(long eveCorporationId, long viaEveCharacterId) {
+        if (hangarFailure != null) {
+            return EsiResult.failed(hangarFailure);
+        }
         return EsiResult.updated(hangarNames.getOrDefault(eveCorporationId, Map.of()), Instant.now().plusSeconds(3600));
     }
 

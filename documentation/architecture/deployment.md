@@ -85,7 +85,8 @@ flags, which cover one instance, so a second instance first needs each task to c
 - CloudWatch metric filters count ERROR log lines and three kinds of ESI trouble, and alarms email the operator:
   - rate limiting (420 and 429): one in 5 minutes (the developer, 2026-12-01);
   - server errors (5xx): 10 in 15 minutes (the developer, 2026-12-01);
-  - `WARN` lines with "failed", which the fetchers write: 5 in 15 minutes.
+  - `WARN` lines with "failed": 5 in 15 minutes. One is written for each ESI fetch that is given up on (see
+    [ESI failure warnings](logging.md#esi-failure-warnings)), and for a fetch or a store that throws.
 
   The app warns once for each 420, 429 or 5xx answer, with the route's path and no ids. A call ESI never answers is in
   neither of the first two counts.

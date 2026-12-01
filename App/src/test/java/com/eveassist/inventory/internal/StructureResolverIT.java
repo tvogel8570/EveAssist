@@ -1,5 +1,8 @@
 package com.eveassist.inventory.internal;
 
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.junit.jupiter.api.extension.ExtendWith;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.eveassist.IntegrationTest;
@@ -17,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** Which structures get asked about, how often, and how few refusals a run takes. */
+@ExtendWith(OutputCaptureExtension.class)
 class StructureResolverIT extends IntegrationTest {
 
     private static final String BOTH_SCOPES_ASSETS = "esi-assets.read_assets.v1";
@@ -370,5 +374,17 @@ class StructureResolverIT extends IntegrationTest {
         fetcher.fetch(character);
 
         assertThat(esi.structuresAsked()).isEmpty();
+    }
+
+    @Test
+    void aStructureLookupEsiDidNotAnswerIsWarnedAbout(CapturedOutput output) {
+        var character = linkActive(viewerFor(newSub()));
+        itemsIn(character, FIRST + 1);
+        esi.structure(FIRST + 1, StructureLookup.failed("ESI is throttling universe-structure"));
+
+        resolver.resolve(character);
+
+        assertThat(esiFailures(output)).singleElement().asString()
+                .contains("(structure names, stopped early): ESI is throttling universe-structure");
     }
 }

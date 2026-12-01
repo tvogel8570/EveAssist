@@ -182,7 +182,12 @@ public class CorporationFetcher {
         var name = esi.corporationName(eveCorporationId);
         if (name.outcome() == EsiResult.Outcome.UPDATED && name.data() != null && !name.data().isBlank()) {
             corporations.saveCorporation(account, eveCorporationId, name.data(), now);
-        } else if (known.isEmpty()) {
+            return corporations.find(account, eveCorporationId).orElseThrow();
+        }
+        if (name.outcome() == EsiResult.Outcome.FAILED) {
+            log.warn("{}", EsiResult.failureLine("name of corporation " + eveCorporationId, name.problem()));
+        }
+        if (known.isEmpty()) {
             // a placeholder until ESI answers, asked about again at the next run because its name time is the epoch
             corporations.saveCorporation(account, eveCorporationId, "Corporation " + eveCorporationId, Instant.EPOCH);
         }
@@ -196,9 +201,11 @@ public class CorporationFetcher {
             directorHistory.forgetFailures(corporation.id(), ROUTE);
         }
         var failedBefore = new java.util.ArrayList<LinkedCharacter>();
+        String esiProblem = null;
         for (var director : directorHistory.order(corporation.id(), ROUTE, candidates)) {
             var now = clock.instant();
             EsiResult<List<com.eveassist.esi.CharacterAsset>> result;
+            String hangarProblem = null;
             try {
                 if (corporation.divisionsAt() == null
                         || corporation.divisionsAt().plus(DIVISIONS_TRUSTED_FOR).isBefore(now)) {
@@ -206,6 +213,7 @@ public class CorporationFetcher {
                     if (names.outcome() == EsiResult.Outcome.UPDATED) {
                         corporations.replaceDivisions(corporation.id(), names.data(), now);
                     } else {
+                        hangarProblem = names.problem();
                         corporations.touchDivisions(corporation.id(), now);
                     }
                 }
@@ -244,6 +252,11 @@ public class CorporationFetcher {
                     case FAILED -> corporations.recordFailure(corporation.id(), now, result.problem());
                 }
                 if (result.outcome() != EsiResult.Outcome.FAILED) {
+                    // said only now: for a Director whose assets fail too, the line after the last Director covers it
+                    if (hangarProblem != null) {
+                        log.warn("{}", EsiResult.failureLine(
+                                "hangar names of corporation " + corporation.eveCorporationId(), hangarProblem));
+                    }
                     resolver.resolveForCorporation(corporation.id(), director);
                     directorHistory.worked(corporation.id(), ROUTE, director, failedBefore);
                     return;
@@ -254,6 +267,10 @@ public class CorporationFetcher {
             }
             // this Director failed (it may have lost the role): the next one gets its turn
             failedBefore.add(director);
+            esiProblem = result.problem();
+        }
+        if (esiProblem != null) {
+            log.warn("{}", EsiResult.failureLine("assets of corporation " + corporation.eveCorporationId(), esiProblem));
         }
     }
 
@@ -269,9 +286,9 @@ public class CorporationFetcher {
                 corporations.updateNames(corporation.id(), holders, names.data());
                 log.info("Container names of corporation {} read again: asked for {}, {} have a name",
                         corporation.eveCorporationId(), holders.size(), names.data().size());
-            } else {
-                log.warn("Names of the containers of corporation {} could not be read again (asked for {}): {}",
-                        corporation.eveCorporationId(), holders.size(), names.problem());
+            } else if (names.outcome() == EsiResult.Outcome.FAILED) {
+                log.warn("{}", EsiResult.failureLine("names of the containers of corporation "
+                        + corporation.eveCorporationId() + " read again, asked for " + holders.size(), names.problem()));
             }
         } catch (RuntimeException e) {
             log.warn("Asking again for the names of a corporation's containers failed: {}", e.getClass().getSimpleName());
@@ -293,8 +310,10 @@ public class CorporationFetcher {
                         corporation.eveCorporationId(), candidates.size(), names.data().size());
                 return names.data();
             }
-            log.warn("Names of the containers of corporation {} could not be read (asked for {}): {}",
-                    corporation.eveCorporationId(), candidates.size(), names.problem());
+            if (names.outcome() == EsiResult.Outcome.FAILED) {
+                log.warn("{}", EsiResult.failureLine("names of the containers of corporation "
+                        + corporation.eveCorporationId() + ", asked for " + candidates.size(), names.problem()));
+            }
         } catch (RuntimeException e) {
             log.warn("Asking for the names of a corporation's containers failed: {}", e.getClass().getSimpleName());
         }

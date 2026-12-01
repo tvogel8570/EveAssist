@@ -1,5 +1,8 @@
 package com.eveassist.market;
 
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.junit.jupiter.api.extension.ExtendWith;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -22,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** Refreshing and reading CCP's adjusted prices on the real tables, with an ESI that answers whatever the test says. */
+@ExtendWith(OutputCaptureExtension.class)
 class AdjustedPriceServiceIT extends IntegrationTest {
 
     private static final Instant NOW = Instant.parse("2026-11-18T21:00:00Z");
@@ -209,5 +213,15 @@ class AdjustedPriceServiceIT extends IntegrationTest {
         // the real client saved the new answer's ETag before handing it over, so only this gets the whole list again
         assertThat(forgotten.get()).isEqualTo(1);
         assertThat(prices.pricesOf(List.of(TRIT)).get(TRIT)).isEqualByComparingTo("5");
+    }
+
+    @Test
+    void aRefreshEsiDidNotAnswerIsWarnedAbout(CapturedOutput output) {
+        answers.add(EsiResult.failed("ESI answered 503 for markets/prices"));
+
+        service().refresh();
+
+        assertThat(esiFailures(output)).singleElement().asString()
+                .contains("(adjusted prices): ESI answered 503 for markets/prices");
     }
 }

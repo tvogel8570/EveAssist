@@ -130,6 +130,9 @@ public class HistoryLoader {
                     totals.failed, due.size() - totals.read,
                     totals.errorsLeft == null ? "not reported" : totals.errorsLeft.toString(),
                     totals.problem == null ? "" : "; first problem: " + totals.problem);
+            if (totals.failed > 0) {
+                log.warn("{}", EsiResult.failureLine("market history, " + totals.failed + " items", totals.problem));
+            }
         }
     }
 
