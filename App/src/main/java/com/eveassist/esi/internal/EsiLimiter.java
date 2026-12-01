@@ -3,10 +3,13 @@ package com.eveassist.esi.internal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongConsumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 
 /**
@@ -16,6 +19,7 @@ import org.springframework.http.HttpHeaders;
  */
 class EsiLimiter {
 
+    private static final Logger log = LoggerFactory.getLogger(EsiLimiter.class);
     /** A call that would have to wait longer than this fails instead, so a page never hangs on a throttled ESI. */
     static final Duration LONGEST_WAIT = Duration.ofSeconds(10);
     /** Below this share of a bucket, calls are spread out. A first guess, to be tuned against real responses. */
@@ -27,6 +31,10 @@ class EsiLimiter {
     private final LongConsumer sleeper;
     private final Map<String, Instant> blockedUntil = new ConcurrentHashMap<>();
     private final Map<String, Boolean> nearlyEmpty = new ConcurrentHashMap<>();
+    /** When each answer of the last 15 minutes came, by group, to say after a 429 how many calls led up to it. */
+    private final Map<String, ArrayDeque<Instant>> answered = new ConcurrentHashMap<>();
+    /** Calls refused, by group, since the last one that was let through. */
+    private final Map<String, Integer> refused = new ConcurrentHashMap<>();
     private volatile Instant errorLimitPausedUntil = Instant.MIN;
 
     EsiLimiter(Clock clock, LongConsumer sleeper) {
@@ -43,7 +51,12 @@ class EsiLimiter {
         }
         var wait = until.isAfter(now) ? Duration.between(now, until) : Duration.ZERO;
         if (wait.compareTo(LONGEST_WAIT) > 0) {
+            refused.merge(group, 1, Integer::sum);
             return Optional.of("ESI is throttling " + group + " for another " + wait.toSeconds() + " s");
+        }
+        var unsent = refused.remove(group);
+        if (unsent != null) {
+            log.info("ESI calls in group {} are let through again: {} were refused here without being sent", group, unsent);
         }
         if (wait.isZero() && nearlyEmpty.getOrDefault(group, false)) {
             wait = SLOW_DOWN_PAUSE;
@@ -56,6 +69,13 @@ class EsiLimiter {
 
     void record(String group, int status, HttpHeaders headers) {
         var now = clock.instant();
+        var answers = answered.computeIfAbsent(group, name -> new ArrayDeque<>());
+        synchronized (answers) {
+            answers.addLast(now);
+            while (answers.getFirst().isBefore(now.minus(Duration.ofMinutes(15)))) {
+                answers.removeFirst();
+            }
+        }
         var limit = headers.getFirst("X-Ratelimit-Limit");
         var remaining = headers.getFirst("X-Ratelimit-Remaining");
         if (limit != null && remaining != null) {
@@ -64,11 +84,33 @@ class EsiLimiter {
         if (status == 429) {
             var retryAfter = number(headers.getFirst("Retry-After"), 60);
             blockedUntil.put(group, now.plusSeconds(retryAfter));
+            logThrottled(group, headers, answers, now);
         }
         var errorsLeft = headers.getFirst("X-ESI-Error-Limit-Remain");
         if (errorsLeft != null && number(errorsLeft, Long.MAX_VALUE) < ERROR_LIMIT_FLOOR) {
             errorLimitPausedUntil = now.plusSeconds(number(headers.getFirst("X-ESI-Error-Limit-Reset"), 60));
         }
+    }
+
+    /** What ESI sent with a 429 and how busy the group was before it. Group names are fixed ones, with no ids. */
+    private static void logThrottled(String group, HttpHeaders headers, ArrayDeque<Instant> answers, Instant now) {
+        long one;
+        long five;
+        long fifteen;
+        synchronized (answers) {
+            one = since(answers, now.minus(Duration.ofMinutes(1)));
+            five = since(answers, now.minus(Duration.ofMinutes(5)));
+            fifteen = answers.size();
+        }
+        log.warn("ESI answered 429 in group {}: Retry-After {}, X-Ratelimit-Limit {}, X-Ratelimit-Remaining {}, "
+                        + "X-ESI-Error-Limit-Remain {}. Answers in this group in the last 1, 5 and 15 minutes: {}, {}, {}",
+                group, headers.getFirst("Retry-After"), headers.getFirst("X-Ratelimit-Limit"),
+                headers.getFirst("X-Ratelimit-Remaining"), headers.getFirst("X-ESI-Error-Limit-Remain"),
+                one, five, fifteen);
+    }
+
+    private static long since(ArrayDeque<Instant> answers, Instant from) {
+        return answers.stream().filter(at -> !at.isBefore(from)).count();
     }
 
     private static double remainingShare(String limit, String remaining) {

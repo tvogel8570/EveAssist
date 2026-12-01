@@ -130,6 +130,9 @@ replaced those rows in **16.5 s** (19,234 items from 344,117 orders).
   **5 m 46 s to 5 m 55 s**. They started at :00:54 and :30:54, and the copy they began on expired about 17 s later (the
   next one was due at :06:11 or :36:11). The likely cause is that ESI's expiry times moved around its 11:00 downtime,
   which has not been confirmed.
+- Slow loads come and go. From 2026-11-30 18:00 to 12-01 12:31, **13 of 38** were slow (5 m 45 s to 5 m 54 s) and the
+  others took 15 to 20 s. The newer copy's expiry moved from :06:11 to :06:15 over that time. A read seems to cross
+  the expiry or not by a few seconds, so the downtime is a doubtful explanation.
 
 ### History
 
@@ -189,6 +192,11 @@ unchanged. The remaining error limit was not logged.
   some routes have a hidden limiter that answers 429. What set it off is not known: the first pass asked faster and got
   none. The run at 11:31 read the remaining **1,748 in 1 m 06 s**, none failed.
 - **Unchanged from the day before: 0 of 4,065**, over those two runs. This is one day.
+- On 2026-12-01 the pass from 11:16 read all **4,065 in 2 m 56 s** with no failure and no 429. So the 429 of the day
+  before did not come back at the same time of day, with more items asked and a higher average rate. None unchanged,
+  as expected: it was each item's first read of a month.
+- A 429 from any route is logged with its `Retry-After` and limit headers and the group's answers in the last 1, 5 and
+  15 minutes, and the log says how many calls were then refused without being sent.
 
 ### Own price history
 
@@ -217,7 +225,8 @@ reads it yet.
   a day. Not measured against the real database or the production one.
 
 **In the application**, on 2026-11-30, run by the developer: the first summing of a day wrote **8,920 rows in 0.1 s**,
-for a day of only 3 loads. A full day of 48 has not been timed there.
+for a day of only 3 loads. **In production**, at 00:01 UTC on 2026-12-01, the first summing wrote **9,001 rows in 1.2 s**
+for a part of a day (loads from 03:30 on). A full day of 48 has not been timed there.
 
 ### While data is missing
 
