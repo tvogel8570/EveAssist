@@ -63,7 +63,7 @@ open the address in any browser, check that the code matches, and approve. Nothi
 and over SSH, where the browser sign-in can fail (`Redirect URI mismatch`).
 
 ```bash
-aws sso login --profile EveAssist-admin --use-device-code
+aws sso login --profile EveAssist-admin --use-device-code --no-browser
 ```
 
 Open a terminal on the prod *EC2 computer* (Session Manager) with `prod`, the shell function that "AWS" in
@@ -86,10 +86,10 @@ The prompt changes to `ssm-user@ip-...`; if it still shows your own user, the se
       release adds: all commits since the last release, not only the newest PR. The skill reviews a PR or a branch against `origin/development`, so
       give it the release PR (`development` to `main`) if it is open, or tell it the range to review, from the last release tag to the tip of
       `development`:
-      ```bash
-      git fetch origin --tags
-      git tag --list 'v*' --sort=-v:refname | head -1        # the last release; the range is <that tag>..origin/development
-      ```
+```bash
+git fetch origin --tags
+git tag --list 'v*' --sort=-v:refname | head -1        # the last release; the range is <that tag>..origin/development
+```
       The skill recommends; it does not edit the policy. Act on every recommendation before you build: a change to the privacy policy
       (`App/src/main/resources/templates/privacy.html`) is app code, so it goes through a PR into `development` and is part of the image you
       build in section 2. Stop on any write scope or anything that looks like an ad or a payment, because the license and the public commitment
@@ -113,6 +113,13 @@ names the profile (`--profile EveAssist-admin`), so it does not matter which pro
 1. Build from the commit that is the tip of `development`, after `./mvnw verify` passed on it, and do not rewrite history afterwards: the
    footer shows the commit id, and the id must stay a commit that exists on GitHub (the first release's footer showed an id that a later
    history rewrite removed).
+   Bring the checkout to the tip first: the jar is built from the files on disk, and the image copies that jar whatever commit you name later.
+   ```bash
+   cd ~/git/EveAssist
+   git switch local-dev && git pull --ff-only origin development
+   git rev-parse --short HEAD             # this is the commit you build; section 2 step 4 sets COMMIT from it
+   (cd App && ./mvnw clean verify)        # in a subshell, so that this shell stays in the repository root
+   ```
 2. Confirm that `ops.env` exists on the *development computer*, is not world-readable, and has every value filled in. If it is missing, create it from
    `template_ops.env` as "Values" in [Common commands](common-commands.md) describes (the template gives the lookup command for each value).
    ```bash
@@ -178,13 +185,36 @@ names the profile (`--profile EveAssist-admin`), so it does not matter which pro
    [ "$KC_BUILD" = yes ] && (cd Infrastructure/keycloak && docker buildx build --builder eveassist-arm --platform linux/arm64 \
      -t $ECR/eveassist-keycloak:$VERSION-$COMMIT --load .)
    ```
-5. Before pushing, check what is inside, without running anything: the image is `arm64`, the app image's `GIT_COMMIT` is the commit, and the jar in
+5. Before pushing, check what is inside, without running anything: the image is `arm64`, the commit it was built from is the one you meant, and the jar in
    it has the same SHA-256 as `App/target/app-*.jar` from the verify run. If you built Keycloak, its image is `arm64` too and its realm file
    equals the one in git.
+
+   The image holds a commit id (`GIT_COMMIT`), not a branch name. The first block prints that id next to the two it must equal: `COMMIT`, the commit
+   you are on, and the tip of `origin/development`, which section 2, step 1 says to build from. It also stops you if `App/` has changes that are
+   not committed, because the build copies the files on disk, so the image would hold them while `GIT_COMMIT` names a commit without them.
+   And it stops you if the jar is older than a file under `App/src`: the image copies the jar that is on disk, and `GIT_COMMIT` is only the
+   text you passed, so a jar built before you pulled gives an image that names the new commit and holds the old code (release 0.5.0, third attempt).
+   The hash comparison below cannot catch that, because it compares the image with the jar, and they are equal in that case.
    ```bash
-   docker image inspect --format '{{.Architecture}}' $ECR/eveassist-app:$VERSION-$COMMIT
-   docker image inspect --format '{{json .Config.Env}}' $ECR/eveassist-app:$VERSION-$COMMIT | tr ',' '\n' | grep GIT_COMMIT
-   CID=$(docker create $ECR/eveassist-app:$VERSION-$COMMIT)
+   IMAGE=$ECR/eveassist-app:$VERSION-$COMMIT
+   git fetch -q origin
+   TIP=$(git rev-parse --short origin/development)
+   BUILT=$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $IMAGE | sed -n 's/^GIT_COMMIT=//p')
+   echo "architecture:                       $(docker image inspect --format '{{.Architecture}}' $IMAGE)"
+   echo "expected: the commit you are on     $COMMIT   (branch $(git branch --show-current))"
+   echo "expected: tip of origin/development $TIP"
+   echo "in the image (GIT_COMMIT)           $BUILT"
+   [ -z "$(git status --porcelain -- App)" ] && good "App/ has no uncommitted changes" || bad "App/ HAS UNCOMMITTED CHANGES: the image is not what $COMMIT holds"
+   JAR=$(ls -t App/target/app-*.jar | head -1)
+   STALE=$(find App/src App/pom.xml -type f -newer "$JAR" | head -3)
+   [ -z "$STALE" ] && good "the jar ($(date -r "$JAR" '+%F %T')) is newer than every file under App/src" \
+     || { bad "THE JAR IS OLDER THAN THESE FILES: run ./mvnw clean verify in App/, then build the image again"; echo "$STALE"; }
+   [ "$BUILT" = "$COMMIT" ] && [ "$COMMIT" = "$TIP" ] && good "image, checkout and origin/development are the same commit" \
+     || bad "NOT THE SAME COMMIT: do not push. Update the checkout (git pull --ff-only origin development), set COMMIT again and rebuild"
+   ```
+   Then the jar in the image against the jar on disk (they must be the same file; the check above is what shows that the one on disk is current):
+   ```bash
+   CID=$(docker create $IMAGE)
    docker cp $CID:/app/app.jar /tmp/image-app.jar && docker rm $CID
    sha256sum /tmp/image-app.jar App/target/app-*.jar
    hl "the two hashes above must be the same"
@@ -269,8 +299,8 @@ that way).
    image on the Compose network, memory capped at 900 MB, with Docker's own log driver (so its lines cannot trip the prod alarms) and no
    published port, waits up to 3 minutes for the health endpoint, prints the Flyway and start-up lines, and removes the *rehearsal container*. Copy it
    to the *EC2 computer* like the other scripts. Check `free -m` first: stop if less than about 1,200 MB is available, because the *prod stack*
-   keeps running. **A pass** is health `UP`, "Successfully validated N migrations", and either "No migration necessary" or the new
-   migration applied in the time you expect. The *rehearsal database* holds the same linked characters and tokens as prod, so the rehearsal may make one
+   keeps running. **A pass** is health `UP`, "Successfully validated N migrations", and either "No migration necessary" or a
+   "Migrating schema" line for each new migration followed by "Successfully applied N migrations" with the time it took. The *rehearsal database* holds the same linked characters and tokens as prod, so the rehearsal may make one
    round of ESI calls for them. On a pass the script ends by printing the `APP_IMAGE` line for `images.env` (and the lines now in the file, for the rollback
    note); on anything else it says so and exits with an error. Replace the *EC2 computer*'s copy of the script when it changes.
    ```bash
@@ -308,6 +338,45 @@ that way).
 
 Start only when the rehearsal (section 4) passed and the *rehearsal database* is deleted.
 
+**First, the files on the host.** The *EC2 computer* has no git checkout, so a changed `compose.yaml` or `Caddyfile` reaches it only if it
+is copied (release 0.4.0 went live without them, and its web server log stayed off). Check that now, in two steps.
+
+*On the development computer*, with `COMMIT` of section 2 (the commit the images were built from, which the footer shows), run this block. It
+prints three things, in this order:
+
+```bash
+(
+  # a subshell that stops at the first problem, so that no checksums are printed for anything but the release
+  set -euo pipefail
+  cd ~/git/EveAssist
+  commit=${COMMIT:?set COMMIT to the commit that was built}
+  PREV=$(git tag --list 'v*' --sort=-v:refname | head -1)
+  echo "# 1. The commit these checksums are for. It must be the one you built:"
+  git log -1 --format='#    %h %s' $commit
+  echo "# 2. What changed under Infrastructure/prod since $PREV, for you to read. Not for the EC2 computer:"
+  git diff --stat $PREV $commit -- Infrastructure/prod     # also names changed scripts
+  sums=$(for f in compose.yaml Caddyfile; do
+    sum=$(git show $commit:Infrastructure/prod/$f | sha256sum) || exit 1
+    printf '%s  %s\n' "${sum%% *}" $f
+  done)
+  echo "# 3. The checksums, from 'sha256sum -c' to 'SUMS'. Only these lines go to the EC2 computer:"
+  printf "sha256sum -c <<'SUMS'\n%s\nSUMS\n" "$sums"
+)
+```
+
+1. **The commit line.** Check that it is the commit you built. If `COMMIT` is an older commit, every later change is missing from the checksums and
+   from the list below it.
+2. **The list of changes.** A file named here changed since the last release. `compose.yaml` and `Caddyfile` are checked by the third part. A changed
+   script, such as `rehearse-app.sh`, is not: copy it to the *EC2 computer* if it runs there (the rehearsal script does).
+3. **The checksums.** Copy only the lines from `sha256sum -c <<'SUMS'` to the closing `SUMS`, and run them on the *EC2 computer*, in the stack's
+   directory. `OK` for both means the host is current. A file that says `FAILED` is not the release's: when `compose.yaml` changed since the last
+   release, expect `FAILED` for it until you have copied it.
+
+For a file that says `FAILED`, compare it with the release's version first (nothing edited on the host may be lost), then copy it, keeping a `.bak`:
+"Changing `compose.yaml` on the instance" gives the steps for `compose.yaml`, and the `Caddyfile` is written into the existing file ("Changing the Caddyfile"). Run the checksums again: both must say `OK` before you go on.
+`./start.sh app` recreates only the app: after a change of `compose.yaml` for another service run `sudo ./start.sh <service>` for it, and after a
+changed `Caddyfile` alone restart Caddy. Anything a release asks for once, such as a new log group, has a section of its own below: do it before step 2.
+
 On the *EC2 computer* (`/opt/eveassist/Infrastructure/prod`; the directory is owned by root, so write with `sudo`):
 
 0. Optional, for a restart that takes more than a few seconds: silence `eveassist-prod-upstream-unreachable` (and `eveassist-prod-site-down`
@@ -334,9 +403,10 @@ On the *EC2 computer* (`/opt/eveassist/Infrastructure/prod`; the directory is ow
    ```
    The first line prints the time in UTC, for the deploy log. Write down that line, not a local time: a local clock depends on where you are, and the
    other times on record (the AWS console, the logs, the alarms) are UTC.
-3. Follow the log until the app reports started. Any Flyway error, stop and go to "Rolling back".
+3. On the *development computer*, follow the app's log until it reports started. Any Flyway error, stop and go to "Rolling back".
+   `prodlogs` is in [Common commands](common-commands.md) ("Follow the prod logs"); `docker logs` does not work on the instance.
    ```bash
-   sudo docker logs -f eveassist-app-1
+   prodlogs app 5m
    ```
 
 ## 6. Verify
@@ -539,6 +609,95 @@ the file (`mv`, `cp` over a new file, an editor that saves by renaming) leaves t
 3. Check that the container sees the change (`docker exec <project>-caddy-1 grep -c <something new> /etc/caddy/Caddyfile`) and test
    from outside. Use `docker exec`, not `docker compose exec`: Compose needs the variables `start.sh` sets and fails without them.
 
+## Changing `compose.yaml` on the instance
+
+The *EC2 computer* has no git checkout, so a changed `compose.yaml` reaches it only when you copy it (section 5, "First, the files on the host", is
+where you find out that it changed). There is no SSH: the file goes through Session Manager, as base64 inside a command, which is enough for a file
+this small (about 3 KB packed). Unlike the `Caddyfile`, `compose.yaml` is not mounted into a container, so it can be written in place.
+
+**Before you copy anything**, check what the new file needs. `start.sh` stops, and Compose refuses, when it is missing:
+- a variable marked `:?` that is not in `prod.env`, `images.env` or the three Secrets Manager secrets;
+- a log group that does not exist (the `awslogs` driver does not create one, and a container whose group is missing does not start), or an
+  instance role without permission for it (see "Turning on Caddy's access log (once)" for how that was done);
+- a service, volume or network that something else has to be prepared for.
+
+```bash
+git diff $PREV $COMMIT -- Infrastructure/prod/compose.yaml
+```
+on the *development computer* shows what changed. Also read the file once with placeholders, so that a typo
+is found here and not on the instance. This starts nothing and needs no secret:
+```bash
+# on the development computer, from the repository root; COMMIT is the commit that was built
+git show $COMMIT:Infrastructure/prod/compose.yaml > /tmp/compose-release.yaml
+for v in $(grep -oE '\$\{[A-Z0-9_]+' /tmp/compose-release.yaml | tr -d '${' | sort -u); do echo "$v=placeholder"; done > /tmp/compose-release.env
+docker compose --env-file /tmp/compose-release.env -f /tmp/compose-release.yaml config -q && echo "compose.yaml reads fine"
+rm /tmp/compose-release.yaml /tmp/compose-release.env
+```
+
+1. **On the development computer**, print the commands for the instance. They carry the file from the release commit (not from your working tree, which may
+   hold something else) and its checksum, so a character lost in the paste shows up as a failed check and not as a broken stack. The fence is not
+   indented, because the end of a heredoc has to start at the beginning of its line:
+
+```bash
+(
+  set -euo pipefail
+  cd ~/git/EveAssist
+  commit=${COMMIT:?set COMMIT to the commit that was built}
+  f=Infrastructure/prod/compose.yaml
+  b64=$(git show $commit:$f | gzip -9n | base64 -w0)
+  sum=$(git show $commit:$f | sha256sum | cut -d' ' -f1)
+  cat <<EOF
+# --- run on the EC2 computer, in bash ---
+cd /opt/eveassist/Infrastructure/prod
+sudo cp -p compose.yaml compose.yaml.bak-\$(date +%F)
+echo '$b64' | base64 -d | gunzip | sudo tee compose.yaml.new >/dev/null
+echo "$sum  compose.yaml.new" | sha256sum -c && { diff compose.yaml compose.yaml.new || true; }
+EOF
+)
+```
+
+2. **On the EC2 computer** (`prod stack` in [Common commands](common-commands.md) opens a shell in the right directory; type `bash` first if the
+   prompt is plain `sh`), paste everything from `cd /opt/eveassist/Infrastructure/prod` down. It keeps the old file as `compose.yaml.bak-<date>`, writes the
+   new one beside it, and prints `compose.yaml.new: OK` when the copy is intact, then the difference between the two files. On `FAILED` the paste
+   lost something: run `sudo rm compose.yaml.new` and paste again, and do not go on.
+   **Read the difference.** It must be what you changed in git, and nothing else: a line that is not yours means someone edited the host's file, and
+   writing over it would lose that edit. Stop and find out first.
+3. **Put it in place**, keeping the owner and mode of the old file (`tee` writes into the existing file), and remove the working copy:
+   ```bash
+   sudo tee compose.yaml < compose.yaml.new >/dev/null && sudo rm compose.yaml.new
+   ls -l compose.yaml compose.yaml.bak*
+   ```
+   Then run the checksum block of section 5 ("First, the files on the host") for `compose.yaml` and the `Caddyfile`: both must say `OK`.
+4. **Apply it.** Compose recreates a service only when its definition changed, so `sudo ./start.sh` with no names, which runs `docker compose up -d` for
+   everything, recreates exactly the services the change touches, and leaves the rest running. A change in a block shared by the services
+   (the `x-logging` blocks, for example) touches each service that uses it: for a release that also has a new app image, section 5 step 2 does the app and
+   this does the others. Use the diff to name them if you want to be explicit: `sudo ./start.sh app keycloak caddy`. Recreating Keycloak or Caddy takes
+   sign-in or the whole site down for a few seconds. Silence the alarms first if it will be longer (section 5, step 0). Do not run `docker compose` by
+   hand here: it needs the secrets that `start.sh` supplies.
+   ```bash
+   date -u '+compose.yaml applied %F %T UTC'
+   sudo ./start.sh
+   ```
+5. **Check it.** `start.sh` ends with the state of every container: each must be `running`, and `healthy` where it has a health check. Compare the
+   time each container was created, which should have changed only for the services you meant to recreate:
+   ```bash
+   sudo docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
+   sudo docker inspect --format '{{.Name}} created {{.Created}}' eveassist-app-1 eveassist-keycloak-1 eveassist-caddy-1
+   ```
+   Then look at what the change was for. For example, for a logging change see "Turning off Docker's local log copies (once)", and `prodlogs all 5m` on the
+   *development computer* shows whether lines still arrive.
+
+**If it goes wrong:** put the old file back and apply it again. The old one is `compose.yaml.bak-<date>`:
+```bash
+sudo cp -p compose.yaml.bak-<date> compose.yaml
+sudo ./start.sh
+```
+A container that started with the new definition stays as it is until `start.sh` recreates it, so the second command matters. Keep the `.bak` file until the release
+is accepted; the directory holds nothing secret.
+
+The same method copies a script or another small file in this directory (`rehearse-app.sh` is one): use a file name in place of `compose.yaml`, leave out step 4,
+and give a script its executable bit again with `sudo chmod +x` if the old file had it (check with `ls -l` before the first command).
+
 ## Turning on Caddy's access log (once)
 
 The release that adds the access log moves Caddy to its own log group, `/eveassist/prod/proxy`, kept for 14 days, which is what
@@ -559,3 +718,21 @@ Run these from the dev machine with the admin profile, before the deploy:
    `/login/oauth2/code/keycloak?code=x&state=y&z=1` shows only `?z=1`; the Route 53 checks of `/privacy` do not appear; Caddy lines
    no longer appear in `/eveassist/prod`.
 6. The privacy policy with the "web server's log" item must be live from the same release. Do not turn on the log without it.
+
+## Turning off Docker's local log copies (once)
+
+The release that adds `cache-disabled` to `compose.yaml` stops Docker keeping a copy of each log on the instance. A container takes the
+setting only when it is created, so all three have to be recreated, not only the app.
+
+1. Copy the new `compose.yaml` to the instance ("Changing `compose.yaml` on the instance", steps 1 to 3).
+2. In place of step 2 of section 5, run `sudo ./start.sh app keycloak caddy`. Sign-in and the site are down while they start. If Compose
+   leaves a container as it was, remove that one with `sudo docker rm -f <container>` and run the command again.
+3. Check each container. The first command must print `true`, and the second must refuse because the logging driver does not support reading:
+   ```bash
+   for c in app keycloak caddy; do sudo docker inspect eveassist-$c-1 --format '{{index .HostConfig.LogConfig.Config "cache-disabled"}}'; done
+   sudo docker logs --tail 1 eveassist-caddy-1
+   ```
+4. Check that new lines arrive in CloudWatch: `prodlogs all 5m` and `prodlogs proxy 5m`.
+
+To undo it, take the two lines out of `compose.yaml` and recreate the containers. A new copy starts then; earlier lines come back only in
+CloudWatch.

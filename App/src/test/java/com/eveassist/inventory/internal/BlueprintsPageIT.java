@@ -1,5 +1,8 @@
 package com.eveassist.inventory.internal;
 
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.junit.jupiter.api.extension.ExtendWith;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.containsString;
@@ -31,6 +34,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /** Character and corporation blueprint data on the page, including its access boundaries and detail drawer. */
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class BlueprintsPageIT extends IntegrationTest {
 
     private static final String ASSETS_SCOPE = "esi-assets.read_assets.v1";
@@ -158,6 +162,21 @@ class BlueprintsPageIT extends IntegrationTest {
         mvc.perform(get("/blueprints/status").with(signedInAs(sub))).andExpect(status().isOk());
         Thread.sleep(500);
         assertThat(esi.blueprintsAsked()).hasSize(asked);
+    }
+
+    @Test
+    void eachCharacterAndTheCorporationsAreReadInRunsOfTheirOwn() {
+        var viewer = viewerFor(newSub());
+        turnOn(viewer, Feature.BLUEPRINTS, Feature.CORPORATION_BLUEPRINTS);
+        threeCorporations(viewer);
+
+        fetcher.refresh(viewer);
+        await().atMost(10, TimeUnit.SECONDS).until(() -> !fetcher.anyRunning(viewer));
+
+        assertThat(esi.runs()).allSatisfy(run -> assertThat(run).matches("blueprint-fetch [0-9a-f]{8}"));
+        // one run for each character asked, and one for all the corporations, with the assets it reads on the way
+        assertThat(esi.runs().stream().distinct()).hasSize(esi.blueprintsAsked().size() + 1);
+        assertThat(esi.runs()).hasSizeGreaterThan(esi.blueprintsAsked().size() + 1);
     }
 
     /** Three corporations: one with no Director, one whose Director lacks the blueprint scope, one that can be read. */
@@ -768,5 +787,44 @@ class BlueprintsPageIT extends IntegrationTest {
         startAndWait(sub, viewer);
 
         assertThat(esi.forgottenCorporations()).contains(corporation);
+    }
+
+    @Test
+    void aBlueprintReadEsiDidNotAnswerIsWarnedAbout(CapturedOutput output) {
+        var viewer = viewerFor(newSub());
+        turnOn(viewer, Feature.BLUEPRINTS);
+        var character = link(viewer, "Failing Character", BLUEPRINT_SCOPE);
+        esi.failBlueprints(character.eveId(), "ESI answered 500");
+
+        fetcher.refresh(viewer);
+        await().atMost(10, TimeUnit.SECONDS).until(() -> !fetcher.anyRunning(viewer));
+
+        assertThat(esiFailures(output)).singleElement().asString().contains("(character blueprints): ESI answered 500");
+    }
+
+    @Test
+    void corporationBlueprintsAreWarnedAboutOnlyWhenNoDirectorCouldReadThem(CapturedOutput output) {
+        var viewer = viewerFor(newSub());
+        turnOn(viewer, Feature.CORPORATION_BLUEPRINTS);
+        var corporation = 98_900_000L + ThreadLocalRandom.current().nextInt(100_000);
+        esi.corporationNamed(corporation, "Two Directors");
+        var scopes = new String[] {ASSETS_SCOPE, CORP_ASSETS_SCOPE, CORP_DIVISIONS_SCOPE, CORP_ROLES_SCOPE, CORP_BLUEPRINT_SCOPE};
+        var first = link(viewer, "First Director", scopes);
+        var second = link(viewer, "Second Director", scopes);
+        esi.inCorporation(first.eveId(), corporation, "Director");
+        esi.inCorporation(second.eveId(), corporation, "Director");
+        esi.refuseDirector(first.eveId());
+
+        fetcher.refresh(viewer, true);
+        await().atMost(10, TimeUnit.SECONDS).until(() -> !fetcher.anyRunning(viewer));
+
+        assertThat(esiFailures(output)).noneMatch(line -> line.contains("(blueprints of corporation"));
+
+        esi.refuseDirector(second.eveId());
+        fetcher.refresh(viewer, true);
+        await().atMost(10, TimeUnit.SECONDS).until(() -> !fetcher.anyRunning(viewer));
+
+        assertThat(esiFailures(output).stream().filter(line -> line.contains("(blueprints of corporation " + corporation)))
+                .hasSize(1);
     }
 }

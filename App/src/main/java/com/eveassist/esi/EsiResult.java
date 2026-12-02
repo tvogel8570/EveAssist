@@ -27,6 +27,18 @@ public record EsiResult<T>(Outcome outcome, T data, Instant expires, Instant las
         FAILED
     }
 
+    /**
+     * The words of the warning for a fetch that ESI did not answer well, for whoever gives up on it. The prod alarm for
+     * ESI failures counts the {@code WARN} lines that hold "failed" (see {@code Infrastructure/prod/alarms.sh}), so every
+     * such warning is worded here. One line stands for one fetch given up on, not for each call tried on the way.
+     *
+     * @param what    what was being fetched, such as "character assets"
+     * @param problem why it failed, as {@code problem} says it
+     */
+    public static String failureLine(String what, String problem) {
+        return "ESI fetch failed (" + what + "): " + problem;
+    }
+
     /** The same result, saying what the answer reported was left of ESI's error limit, or null when it said nothing. */
     public EsiResult<T> withErrorsLeft(Integer left) {
         return new EsiResult<>(outcome, data, expires, lastModified, problem, left);

@@ -51,6 +51,8 @@ else
 fi
 echo
 
+HEAD_ID=$(git rev-parse --short HEAD)
+tagged=$(git tag --list "v$VERSION")
 echo "Section 2: build and publish"
 for pair in "app:eveassist-app" "keycloak:eveassist-keycloak"; do
   name=${pair%%:*}; repo=${pair#*:}
@@ -58,11 +60,44 @@ for pair in "app:eveassist-app" "keycloak:eveassist-keycloak"; do
   ecr_tags=$(a ecr describe-images --repository-name "$repo" --query 'imageDetails[].imageTags[]' --output text 2>/dev/null \
     | tr '\t' '\n' | grep "^$VERSION-" | tr '\n' ' ')
   [ -n "$local_tags" ] && mark INFO "$name image built locally: $local_tags" || mark INFO "$name image: no local build of $VERSION"
+  if [ "$name" = app ] && [ -z "$tagged" ]; then
+    # An image counts only when its tag ends with the commit you are on: one built from another commit is not this release's, however
+    # well it is named. A tagged release is finished, and its checkout may have moved on, so then any image of the version counts.
+    APP_PUSHED=$(printf '%s\n' $ecr_tags | grep -x "$VERSION-$HEAD_ID" || true)
+    other=$(printf '%s\n' $local_tags $ecr_tags | grep -v -x "$VERSION-$HEAD_ID" | sort -u | tr '\n' ' ')
+    if [ -n "$APP_PUSHED" ]; then mark DONE "app image for the commit you are on ($HEAD_ID) is in ECR: $VERSION-$HEAD_ID"
+    else mark TODO "no app image for the commit you are on ($HEAD_ID) is in ECR"; fi
+    [ -n "$(echo $other)" ] && mark INFO "app image tags of other commits, which are not this checkout's and must not be deployed: $other"
+    continue
+  fi
   if [ -n "$ecr_tags" ]; then mark DONE "$name image in ECR: $ecr_tags"
   elif [ "$name" = keycloak ]; then mark INFO "keycloak: nothing pushed (right if section 2 step 4 said the Keycloak files are unchanged)"
   else mark TODO "$name image is not in ECR"; fi
   [ "$name" = app ] && APP_PUSHED=$ecr_tags
 done
+echo
+
+echo "Section 2, before the build: the checkout and the jar"
+if [ -n "$tagged" ]; then
+  mark INFO "v$VERSION is tagged: the checkout and the jar are not checked"
+else
+  # origin/development as it was when you last fetched: this script changes nothing, so it does not fetch
+  tip=$(git rev-parse --short origin/development 2>/dev/null || true)
+  if [ -z "$tip" ]; then mark INFO "no origin/development in this clone: cannot compare the checkout with it"
+  elif [ "$HEAD_ID" = "$tip" ]; then mark DONE "the checkout ($HEAD_ID) is origin/development as last fetched"
+  else mark ERROR "the checkout is $HEAD_ID but origin/development is $tip as last fetched: git fetch, then git pull --ff-only origin development"; fi
+  if [ -n "$(git status --porcelain -- App 2>/dev/null)" ]; then mark ERROR "App/ has uncommitted changes: a build would hold them while the footer names $HEAD_ID"
+  else mark DONE "App/ has no uncommitted changes"; fi
+  # The image copies the jar that is on disk, and its footer names the commit you gave it, so a jar built before you pulled would
+  # carry the new commit id. A file under App/src newer than the jar means the jar was built before it.
+  jar=$(ls -t App/target/app-*.jar 2>/dev/null | head -1 || true)
+  if [ -z "$jar" ]; then mark TODO "no jar in App/target: run ./mvnw clean verify in App/"
+  else
+    newer=$(find App/src App/pom.xml -type f -newer "$jar" 2>/dev/null | head -3 | tr '\n' ' ')
+    if [ -z "$newer" ]; then mark DONE "the jar ($(date -r "$jar" '+%F %T')) is newer than every file under App/src"
+    else mark ERROR "the jar ($(date -r "$jar" '+%F %T')) is older than files such as: $newer: run ./mvnw clean verify in App/, then build the image again"; fi
+  fi
+fi
 echo
 
 echo "Section 3: snapshot"
@@ -91,13 +126,12 @@ mark INFO "check on the EC2 computer: images.env and 'sudo docker ps'; and the f
 echo
 
 echo "Section 7: record"
-tagged=$(git tag --list "v$VERSION")
 [ -n "$tagged" ] && mark DONE "git tag v$VERSION exists" || mark TODO "no git tag v$VERSION yet (tag only after the deploy was checked)"
 grep -q "$VERSION" documentation/runbooks/deploy-log.md 2>/dev/null && mark INFO "deploy-log.md mentions $VERSION" || mark TODO "deploy-log.md does not mention $VERSION"
 echo
 
 echo -n "${YELLOW}Next:${OFF} "
-if [ -z "${APP_PUSHED:-}" ]; then echo "section 2, build and push the image."
+if [ -z "${APP_PUSHED:-}" ]; then echo "section 2, build and push the image for $HEAD_ID (steps 1 to 4, then the checks of step 5)."
 elif [ "$SNAP" = no ]; then echo "section 3, take the snapshot."
 elif [ "$REH" = none ]; then echo "section 4, step 1, restore the snapshot to $REHEARSAL."
 elif [ "$REH" = exists ]; then echo "section 4, finish the rehearsal on $REHEARSAL, then delete it."

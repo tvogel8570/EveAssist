@@ -61,7 +61,9 @@ public class MembershipLearner {
             } else {
                 var asked = esi.characterCorporationId(character.eveCharacterId());
                 if (asked.outcome() != EsiResult.Outcome.UPDATED) {
-                    log.debug("A character's corporation could not be learned: {}", asked.problem());
+                    if (asked.outcome() == EsiResult.Outcome.FAILED) {
+                        log.warn("{}", EsiResult.failureLine("a character's corporation", asked.problem()));
+                    }
                     return;
                 }
                 corporation = asked.data();
@@ -69,7 +71,9 @@ public class MembershipLearner {
             }
             var roles = esi.characterRoles(character.eveCharacterId());
             if (roles.outcome() != EsiResult.Outcome.UPDATED) {
-                log.debug("A character's roles could not be learned: {}", roles.problem());
+                if (roles.outcome() == EsiResult.Outcome.FAILED) {
+                    log.warn("{}", EsiResult.failureLine("a character's roles", roles.problem()));
+                }
                 return;
             }
             memberships.save(character.id(), corporation, roles.data().contains("Director"), now, corporationAskedAt);

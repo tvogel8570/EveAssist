@@ -3,6 +3,7 @@ package com.eveassist.market.internal;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.EsiResult;
 import com.eveassist.esi.MarketHistoryDay;
+import com.eveassist.logging.LogContext;
 import com.eveassist.sde.SdeService;
 import com.eveassist.sde.TypeId;
 import jakarta.annotation.PreDestroy;
@@ -81,6 +82,12 @@ public class HistoryLoader {
      * @return false when nothing was done, because a run is already going or the application is stopping
      */
     public boolean loadDue() {
+        try (var ignored = LogContext.startRun(LogContext.Task.MARKET_HISTORY)) {
+            return readIfNoRunIsGoing();
+        }
+    }
+
+    private boolean readIfNoRunIsGoing() {
         var done = new CompletableFuture<Void>();
         synchronized (lifecycle) {
             if (stopping || !running.compareAndSet(false, true)) {
@@ -123,6 +130,9 @@ public class HistoryLoader {
                     totals.failed, due.size() - totals.read,
                     totals.errorsLeft == null ? "not reported" : totals.errorsLeft.toString(),
                     totals.problem == null ? "" : "; first problem: " + totals.problem);
+            if (totals.failed > 0) {
+                log.warn("{}", EsiResult.failureLine("market history, " + totals.failed + " items", totals.problem));
+            }
         }
     }
 
@@ -138,7 +148,7 @@ public class HistoryLoader {
                     if (needsWholeAnswer(readAt.get(item))) {
                         esi.forgetMarketHistory(regionId, item.value());
                     }
-                    asked.add(threads.submit(() -> esi.marketHistory(regionId, item.value())));
+                    asked.add(threads.submit(LogContext.wrap(() -> esi.marketHistory(regionId, item.value()))));
                 }
                 int before = totals.read;
                 for (int i = 0; i < chunk.size(); i++) {

@@ -88,6 +88,10 @@ eveassist:
     # Caddy answers 404 for /admin on the public name), and the secret of the realm's eveassist-admin service account
     url: ${KEYCLOAK_ADMIN_URL:}
     client-secret: ${KC_ADMIN_CLIENT_SECRET:}
+logging:
+  pattern:
+    # the background run a line belongs to (see LogContext); nothing for a line outside a run
+    correlation: "%replace([%X{task} %X{runId}] ){'^\\[ \\] $', ''}"
 server:
   port: 7444
   servlet:

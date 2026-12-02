@@ -29,8 +29,22 @@ public class TestEsi implements EsiClient {
     private final Set<Integer> broken = ConcurrentHashMap.newKeySet();
     private final List<Integer> asked = new CopyOnWriteArrayList<>();
 
+    private final List<String> runs = new CopyOnWriteArrayList<>();
+
+    /** The task and run id, from the log context, of each call that fetches a list in the background. */
+    public List<String> runs() {
+        return List.copyOf(runs);
+    }
+
+    private void noteRun() {
+        runs.add(org.slf4j.MDC.get("task") + " " + org.slf4j.MDC.get("runId"));
+    }
+
     /** Tritanium and Pilot's Mineral have a price, as they did in the shared prices these tests used to rely on. */
     public void reset() {
+        hangarFailure = null;
+        contractListFailure = null;
+        runs.clear();
         sells.clear();
         broken.clear();
         asked.clear();
@@ -158,6 +172,7 @@ public class TestEsi implements EsiClient {
 
     @Override
     public EsiResult<List<CharacterBlueprint>> characterBlueprints(long eveCharacterId) {
+        noteRun();
         blueprintsAsked.add(eveCharacterId);
         return blueprints.getOrDefault(eveCharacterId,
                 EsiResult.updated(List.of(), Instant.now().plusSeconds(3600)));
@@ -165,6 +180,7 @@ public class TestEsi implements EsiClient {
 
     @Override
     public EsiResult<List<CharacterBlueprint>> corporationBlueprints(long eveCorporationId, long viaEveCharacterId) {
+        noteRun();
         corporationBlueprintsAsked.add(eveCorporationId + ":" + viaEveCharacterId);
         if (refusedDirectors.contains(viaEveCharacterId)) {
             return EsiResult.failed("ESI refused the Director (403)");
@@ -258,6 +274,7 @@ public class TestEsi implements EsiClient {
 
     @Override
     public EsiResult<List<CharacterAsset>> characterAssets(long eveCharacterId) {
+        noteRun();
         assetsAsked.add(eveCharacterId);
         var gate = assetsGate;
         if (gate != null) {
@@ -364,6 +381,7 @@ public class TestEsi implements EsiClient {
 
     @Override
     public EsiResult<List<CharacterAsset>> corporationAssets(long eveCorporationId, long viaEveCharacterId) {
+        noteRun();
         corporationAssetsAsked.add(eveCorporationId + ":" + viaEveCharacterId);
         var gate = corporationAssetsGate;
         if (gate != null) {
@@ -380,8 +398,22 @@ public class TestEsi implements EsiClient {
                 EsiResult.updated(List.of(), Instant.now().plusSeconds(3600)));
     }
 
+    private volatile String hangarFailure;
+
+    /** Makes every hangar names call fail with this problem. */
+    public void failHangars(String problem) {
+        hangarFailure = problem;
+    }
+
+    public void failBlueprints(long eveCharacterId, String problem) {
+        blueprints.put(eveCharacterId, EsiResult.failed(problem));
+    }
+
     @Override
     public EsiResult<Map<Integer, String>> corporationHangars(long eveCorporationId, long viaEveCharacterId) {
+        if (hangarFailure != null) {
+            return EsiResult.failed(hangarFailure);
+        }
         return EsiResult.updated(hangarNames.getOrDefault(eveCorporationId, Map.of()), Instant.now().plusSeconds(3600));
     }
 
@@ -488,13 +520,24 @@ public class TestEsi implements EsiClient {
         return List.copyOf(itemsAsked);
     }
 
+    private volatile String contractListFailure;
+
+    /** Makes every read of the public contract list fail with this problem. */
+    public void failContractList(String problem) {
+        contractListFailure = problem;
+    }
+
     @Override
     public EsiResult<List<PublicContract>> publicContracts(int regionId) {
+        if (contractListFailure != null) {
+            return EsiResult.failed(contractListFailure);
+        }
         return EsiResult.updated(List.copyOf(contracts), Instant.now().plusSeconds(1800));
     }
 
     @Override
     public EsiResult<List<PublicContractItem>> publicContractItems(long contractId) {
+        noteRun();
         itemsAsked.add(contractId);
         return EsiResult.updated(contractItems.getOrDefault(contractId, List.of()), Instant.now().plusSeconds(3600));
     }

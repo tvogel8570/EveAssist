@@ -1,5 +1,8 @@
 package com.eveassist.inventory.internal;
 
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.junit.jupiter.api.extension.ExtendWith;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -19,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** Reading the assets of the corporations an account's own characters belong to, through a Director of each. */
+@ExtendWith(OutputCaptureExtension.class)
 class CorporationFetcherIT extends IntegrationTest {
 
     static final String[] CORPORATION_SCOPES = {"esi-assets.read_assets.v1", "esi-universe.read_structures.v1",
@@ -598,5 +602,72 @@ class CorporationFetcherIT extends IntegrationTest {
 
         assertThat(esi.forgottenCorporations()).contains(corporation);
         assertThat(only(viewer).phase()).isEqualTo(Phase.FAILED);
+    }
+
+    @Test
+    void aBackgroundRunCarriesItsTaskAndRunId() {
+        var viewer = viewerFor(newSub());
+        turnOn(viewer);
+        var corporation = corporationId();
+        var boss = linkWithCorporationScopes(viewer, "Boss");
+        esi.inCorporation(boss.eveId(), corporation, "Director");
+        esi.corporationNamed(corporation, "Test Industries");
+
+        fetcher.refresh(viewer);
+        await().atMost(10, TimeUnit.SECONDS).until(() -> !fetcher.anyRunning(viewer));
+
+        assertThat(esi.runs()).singleElement().asString().matches("corporation-fetch [0-9a-f]{8}");
+    }
+
+    @Test
+    void aCorporationNoDirectorCouldReadIsWarnedAboutOnceAndOneThatAnotherCouldIsNot(CapturedOutput output) {
+        var viewer = viewerFor(newSub());
+        turnOn(viewer);
+        var corporation = corporationId();
+        var first = linkWithCorporationScopes(viewer, "First");
+        var second = linkWithCorporationScopes(viewer, "Second");
+        esi.inCorporation(first.eveId(), corporation, "Director");
+        esi.inCorporation(second.eveId(), corporation, "Director");
+        esi.corporationNamed(corporation, "Test Industries");
+        esi.refuseDirector(first.eveId());
+
+        fetcher.run(viewer, true);
+
+        assertThat(esiFailures(output)).isEmpty();
+
+        esi.refuseDirector(second.eveId());
+        fetcher.run(viewer, true);
+
+        assertThat(esi.corporationAssetsAsked()).hasSizeGreaterThanOrEqualTo(3);
+        assertThat(esiFailures(output)).singleElement().asString()
+                .contains("(assets of corporation " + corporation + "): ESI refused the Director (403)");
+    }
+
+    @Test
+    void aCorporationNameHangarNamesAndContainerNamesEsiDidNotAnswerAreWarnedAbout(CapturedOutput output) {
+        var viewer = viewerFor(newSub());
+        turnOn(viewer);
+        var corporation = corporationId();
+        var boss = linkWithCorporationScopes(viewer, "The Director");
+        esi.inCorporation(boss.eveId(), corporation, "Director");
+        esi.corporationAssetsOf(corporation, List.of(office(),
+                new CharacterAsset(20, 1001, 1, OFFICE, "item", "CorpSAG2", true, null),
+                new CharacterAsset(21, 34, 9, 20, "item", "Unlocked", false, null)));
+        esi.failHangars("ESI answered 502");
+        esi.failNames("ESI answered 503");
+
+        fetcher.run(viewer);
+
+        assertThat(esiFailures(output)).hasSize(3)
+                .anySatisfy(line -> assertThat(line).contains("(name of corporation " + corporation + "): "))
+                .anySatisfy(line -> assertThat(line).contains("(hangar names of corporation " + corporation + "): ESI answered 502"))
+                .anySatisfy(line -> assertThat(line)
+                        .contains("(names of the containers of corporation " + corporation + ", asked for 1): ESI answered 503"));
+
+        esi.corporationAssetsUnchanged(corporation);
+        fetcher.run(viewer, true);
+
+        assertThat(esiFailures(output)).anySatisfy(line -> assertThat(line)
+                .contains("(names of the containers of corporation " + corporation + " read again, asked for 1)"));
     }
 }

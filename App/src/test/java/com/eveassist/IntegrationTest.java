@@ -40,6 +40,11 @@ public abstract class IntegrationTest {
         esi.reset();
     }
 
+    /** The warnings the prod alarm counts for ESI fetches that were given up on. */
+    protected static java.util.List<String> esiFailures(org.springframework.boot.test.system.CapturedOutput output) {
+        return output.getOut().lines().filter(line -> line.contains(" WARN ") && line.contains("ESI fetch failed (")).toList();
+    }
+
     protected String newSub() {
         return UUID.randomUUID().toString();
     }

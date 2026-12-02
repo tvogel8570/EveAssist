@@ -1,5 +1,7 @@
 package com.eveassist.market.internal;
 
+import com.eveassist.esi.EsiResult;
+import com.eveassist.logging.LogContext;
 import com.eveassist.market.ContractRefresh;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
@@ -49,6 +51,12 @@ public class ContractLoader {
      * @return false when a run is already going, so nothing was done
      */
     public boolean loadAll() {
+        try (var ignored = LogContext.startRun(LogContext.Task.CONTRACT_LOADER)) {
+            return readBatches();
+        }
+    }
+
+    private boolean readBatches() {
         var done = new CompletableFuture<Void>();
         synchronized (lifecycle) {
             if (stopping) {
@@ -72,6 +80,9 @@ public class ContractLoader {
             log.info("Public contract loading stopped ({}) after {} in {} batches: {} new, {} read, {} gone, {} still to read",
                     outcome.reason, elapsed(System.nanoTime() - started), totals.batches,
                     totals.added, totals.read, totals.gone, totals.pending);
+            if (totals.problem != null) {
+                log.warn("{}", EsiResult.failureLine("public contracts", totals.problem));
+            }
             running.set(false);
             done.complete(null);
         }
@@ -134,6 +145,7 @@ public class ContractLoader {
         private int read;
         private int gone;
         private int pending;
+        private String problem;
 
         void add(ContractRefresh batch) {
             batches++;
@@ -141,6 +153,9 @@ public class ContractLoader {
             read += batch.linesRead();
             gone += batch.gone();
             pending = batch.pending();
+            if (problem == null && !batch.problems().isEmpty()) {
+                problem = batch.problems().getFirst();
+            }
         }
     }
 

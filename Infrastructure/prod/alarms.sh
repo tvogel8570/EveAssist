@@ -35,8 +35,12 @@ filter() { # log group, name, pattern, metric
 }
 # the app and Keycloak write " ERROR " at that level
 filter $LOG_GROUP eveassist-prod-errors '" ERROR "' AppErrors
-# the app logs a WARN with "failed" when an ESI fetch fails (it does not log the HTTP status, so 420 and 429 are not counted apart)
+# the app logs one WARN with "failed" for each ESI fetch it gives up on (EsiResult.failureLine), and for a fetch or a
+# store that throws. 420, 429 and 5xx answers are also counted apart, below
 filter $LOG_GROUP eveassist-prod-esi-failures '"WARN" "failed"' EsiFetchFailures
+# EsiLimiter warns with these words for each 420 or 429, and for each 5xx, that ESI answers
+filter $LOG_GROUP eveassist-prod-esi-rate-limited '"ESI rate limited"' EsiRateLimited
+filter $LOG_GROUP eveassist-prod-esi-server-errors '"ESI server error"' EsiServerErrors
 # Caddy could not reach the app or Keycloak: connection refused, or the name did not resolve
 filter $PROXY_LOG_GROUP eveassist-prod-upstream-unreachable '{ $.logger = "http.log.error" && $.msg = "*dial tcp*" }' UpstreamUnreachable
 # Before Caddy had its own group this filter sat on $LOG_GROUP. Remove that copy, which no longer sees any Caddy line.
@@ -54,6 +58,12 @@ alarm eveassist-prod-errors "An ERROR line in the app or Keycloak log in the las
 alarm eveassist-prod-esi-failures "5 or more failed ESI fetches in 15 minutes" \
     --namespace $NS --metric-name EsiFetchFailures --statistic Sum --period 900 --evaluation-periods 1 \
     --threshold 5 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching
+alarm eveassist-prod-esi-rate-limited "ESI answered 420 or 429, rate limiting that can get the application banned" \
+    --namespace $NS --metric-name EsiRateLimited --statistic Sum --period 300 --evaluation-periods 1 \
+    --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching
+alarm eveassist-prod-esi-server-errors "10 or more ESI server errors (5xx) in 15 minutes" \
+    --namespace $NS --metric-name EsiServerErrors --statistic Sum --period 900 --evaluation-periods 1 \
+    --threshold 10 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching
 alarm eveassist-prod-upstream-unreachable "Caddy could not reach the app or Keycloak, 5 or more times in 5 minutes" \
     --namespace $NS --metric-name UpstreamUnreachable --statistic Sum --period 300 --evaluation-periods 1 \
     --threshold 5 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching
@@ -65,6 +75,11 @@ alarm eveassist-prod-cpu-credits "The instance's CPU credit balance is below 20 
     --namespace AWS/EC2 --metric-name CPUCreditBalance --dimensions Name=InstanceId,Value=$INSTANCE \
     --statistic Minimum --period 300 --evaluation-periods 3 \
     --threshold 20 --comparison-operator LessThanThreshold --treat-missing-data notBreaching
+# AWS Backup publishes this only when there is something to count. A period of an hour leaves room for a datapoint that arrives late.
+alarm eveassist-prod-backup-failed "An AWS Backup job into the eveassist-prod vault failed" \
+    --namespace AWS/Backup --metric-name NumberOfBackupJobsFailed --dimensions Name=BackupVaultName,Value=eveassist-prod \
+    --statistic Sum --period 3600 --evaluation-periods 1 \
+    --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching
 
 echo "4. outside health check of the public site (Route 53, in us-east-1)"
 HC=$(aws route53 list-health-checks --query "HealthChecks[?CallerReference=='eveassist-prod-site'].Id | [0]" --output text)

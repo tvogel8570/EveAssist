@@ -73,17 +73,25 @@ flags, which cover one instance, so a second instance first needs each task to c
 
 ## Monitoring
 
-- Container logs go to CloudWatch Logs through Docker's `awslogs` driver. Logging never writes tokens or secrets: the
+- Container logs go to CloudWatch Logs through Docker's `awslogs` driver, and Docker keeps no local copy, so that the log groups' retention
+  is the only one. Logging never writes tokens or secrets: the
   token classes have no readable `toString`, and request logging leaves out `Authorization` headers and token bodies.
 - Caddy writes an access log (time, client address, method, host, path, status, size, duration and User-Agent; no other
   headers, no OAuth codes) to its own group `/eveassist/prod/proxy`, kept 14 days, used only to find and stop attacks. The
   privacy policy describes it, so the two change together.
-- Correlation ids and other attributes on every log line (MDC) are a later work stream; see
-  [Log context and correlation](logging.md).
+- The lines of background work carry the task's name and a random run id. Ids for requests and the other attributes are
+  proposed; see [Log context and correlation](logging.md).
 - The app exposes Spring Boot Actuator health. Keycloak exposes its own health endpoint. Both are checked by the
   Compose health checks and by a CloudWatch alarm.
-- CloudWatch metric filters count ERROR log lines and ESI failures (429s, 420s, 5xx). Alarms email the operator when
-  either spikes.
+- CloudWatch metric filters count ERROR log lines and three kinds of ESI trouble, and alarms email the operator:
+  - rate limiting (420 and 429): one in 5 minutes (the developer, 2026-12-01);
+  - server errors (5xx): 10 in 15 minutes (the developer, 2026-12-01);
+  - `WARN` lines with "failed": 5 in 15 minutes. One is written for each ESI fetch that is given up on (see
+    [ESI failure warnings](logging.md#esi-failure-warnings)), and for a fetch or a store that throws.
+
+  The app warns once for each 420, 429 or 5xx answer, with the route's path and no ids. A call ESI never answers is in
+  neither of the first two counts.
+- An alarm emails the operator when an AWS Backup job fails.
 
 ## Open questions
 

@@ -2,6 +2,7 @@ package com.eveassist.inventory.internal;
 
 import com.eveassist.characters.LinkedCharacter;
 import com.eveassist.esi.EsiClient;
+import com.eveassist.esi.EsiResult;
 import com.eveassist.esi.StructureLookup;
 import java.time.Clock;
 import java.time.Duration;
@@ -76,7 +77,7 @@ class StructureResolver {
             }
             if (answer.status() == StructureLookup.Status.FAILED) {
                 // throttled, down, or no usable token: more asks would fail the same way
-                log.debug("Structure names stopped early: {}", answer.problem());
+                log.warn("{}", EsiResult.failureLine("structure names, stopped early", answer.problem()));
                 return;
             }
             structures.save(character.id(), structureId, answer, clock.instant());

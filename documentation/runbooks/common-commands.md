@@ -90,6 +90,114 @@ Without its `--document-name` part, a session starts in plain `sh`, where a mult
 (An account-wide alternative is a Session Manager preferences document, `SSM-SessionManagerRunShell`, with `shellProfile.linux` set to
 `exec /bin/bash`. It affects every session in the account and region, and is also where session logging is configured.)
 
+### Run a SQL script on the prod database
+
+`prodsql` runs a script file with `psql` through the support tunnel, as a **support role** ([Support access](support-access.md): what the
+roles can and cannot do). It logs in with a 15 minute IAM token that it makes itself and does not store. There is no `prodsql` for the
+master or owner user: a schema or data change that the support roles cannot make goes through a migration.
+
+It needs the tunnel, so first run `dbtunnel` in another terminal ("Daily use" in Support access) and leave it running.
+
+```bash
+prodsql query.sql                  # as support_ro: reads only, whatever the script says
+prodsql fix.sql support_rw         # asks before it runs
+```
+
+A script run as `support_rw` writes only if it says so itself, and only to the fix-up tables. Wrap it like this, and run it with
+`ROLLBACK` first to see the row counts:
+
+```sql
+BEGIN;
+SET TRANSACTION READ WRITE;
+DELETE FROM esi_cache WHERE cache_key = 'does-not-exist';
+ROLLBACK;  -- COMMIT once the counts are what you expect
+```
+
+The output can hold real users' data. Look at it only to find and fix a problem (the privacy statement says so), and do not paste it into
+an issue or a pull request.
+
+Define it once in `~/.bashrc` on the *development computer* (it needs `psql`, `ops.env` and the RDS certificate bundle that Support
+access names):
+
+```bash
+prodsql() (
+  # a subshell, so that nothing it sets stays in your terminal
+  script=${1:-} user=${2:-support_ro} profile=EveAssist-admin region=us-west-2 port=${EVEASSIST_TUNNEL_PORT:-15432}
+  ops=~/git/EveAssist/Infrastructure/prod/ops.env bundle=~/.aws/rds-global-bundle.pem
+  case "$user" in
+    support_ro|support_rw) ;;
+    *) script= ;;
+  esac
+  [ -n "$script" ] || { echo "usage: prodsql <script.sql> [support_ro|support_rw]" >&2; exit 2; }
+  [ -r "$script" ] || { echo "prodsql: cannot read $script" >&2; exit 2; }
+  [ -r "$ops" ] || { echo "prodsql: missing $ops: create it from template_ops.env" >&2; exit 1; }
+  [ -r "$bundle" ] || { echo "prodsql: missing the RDS certificate bundle $bundle" >&2; exit 1; }
+  host=$(. "$ops" >/dev/null 2>&1; echo "$EVEASSIST_RDS_HOST")
+  [ -n "$host" ] || { echo "prodsql: EVEASSIST_RDS_HOST is empty in $ops" >&2; exit 1; }
+  # with a time limit: under WSL's mirrored networking a connection to a port nothing listens on hangs instead of being refused
+  timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/$port" 2>/dev/null || { echo "prodsql: nothing listens on 127.0.0.1:$port: run dbtunnel first" >&2; exit 1; }
+  if [ "$user" = support_rw ]; then
+    read -r -p "Run $script on the PROD database as support_rw? Type yes: " answer
+    [ "$answer" = yes ] || { echo "prodsql: not run" >&2; exit 1; }
+  fi
+  token=$(AWS_MAX_ATTEMPTS=5 aws --cli-connect-timeout 5 rds generate-db-auth-token --hostname "$host" --port 5432 \
+    --region "$region" --username "$user" --profile "$profile") && [ -n "$token" ] \
+    || { echo "prodsql: no token: aws sso login --profile $profile --use-device-code" >&2; exit 1; }
+  # -X: your ~/.psqlrc is not read. The first error ends the script, and the exit status says so.
+  # verify-full with the database's own name: the connection goes to the tunnel (hostaddr), and nothing is sent unless the server
+  # there proves to be this database. Something else on the port, such as another tunnel, is refused.
+  PGPASSWORD=$token psql -X -v ON_ERROR_STOP=1 -P pager=off \
+    "host=$host hostaddr=127.0.0.1 port=$port dbname=eveassist user=$user sslmode=verify-full sslrootcert=$bundle" -f "$script"
+)
+```
+
+### Follow the prod logs
+
+`prodlogs` follows the production logs in CloudWatch as lines arrive, until Ctrl+C. It only reads.
+
+```bash
+prodlogs                       # the app, from 10 minutes ago
+prodlogs app 2h '"ERROR"'      # the app's ERROR lines of the last 2 hours, and new ones
+prodlogs app 1d '"Market history loading"'
+prodlogs keycloak              # the sign-in service
+prodlogs proxy 30m             # the web server: its access log and errors
+prodlogs all                   # app and sign-in service together, each line naming its container
+```
+
+The second argument is how far back to start (`30s`, `10m`, `2h`, `1d`), the third a
+[CloudWatch filter pattern](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/FilterAndPatternSyntax.html): put a phrase in double
+quotes inside single quotes. The app's and the sign-in service's lines are kept 30 days, the web server's 14.
+
+The lines can hold account and character ids, and the web server's hold visitors' addresses. As the privacy statement says, look at the app's
+and the sign-in service's lines only to find and fix a problem, and at the web server's only to notice and stop attacks. Do not paste any
+of them into an issue or a pull request.
+
+Define it once in `~/.bashrc` on the *development computer*:
+
+```bash
+prodlogs() (
+  # a subshell, so that nothing it sets stays in your terminal
+  what=${1:-app} since=${2:-10m} filter=${3:-} profile=EveAssist-admin region=us-west-2 group=/eveassist/prod
+  more=(--format short)
+  case "$what" in
+    app)      more+=(--log-stream-names eveassist-app-1) ;;
+    keycloak) more+=(--log-stream-names eveassist-keycloak-1) ;;
+    proxy)    group=/eveassist/prod/proxy ;;
+    all)      more=(--format detailed) ;;
+    *)        echo "usage: prodlogs [app|keycloak|proxy|all] [since, such as 10m or 2h] [filter pattern]" >&2; exit 2 ;;
+  esac
+  [ -z "$filter" ] || more+=(--filter-pattern "$filter")
+  export AWS_MAX_ATTEMPTS=5
+  if ! aws --cli-connect-timeout 5 sts get-caller-identity --profile "$profile" >/dev/null 2>&1; then
+    echo "The AWS session for $profile is missing or expired. Signing in..."
+    aws sso login --profile "$profile" --use-device-code || exit 1
+  fi
+  aws --cli-connect-timeout 5 logs tail "$group" --follow --since "$since" "${more[@]}" --profile "$profile" --region "$region"
+)
+```
+
+If it stops with a connection error, run it again.
+
 ### Container images in ECR
 
 Run these on the *development computer*, signed in with `aws sso login --profile EveAssist-admin --use-device-code`.
@@ -168,7 +276,7 @@ Check that nothing was left silenced (prints the names of alarms whose actions a
 for r in us-west-2 us-east-1; do aws cloudwatch describe-alarms --profile EveAssist-admin --region $r --query 'MetricAlarms[?ActionsEnabled==`false`].AlarmName' --output text; done
 ```
 
-The other alarms (`eveassist-prod-errors`, `-esi-failures`, `-instance-status`, `-cpu-credits`, and the billing alarm in `us-east-1`) are left
+The other alarms (`eveassist-prod-errors`, `-esi-failures`, `-esi-rate-limited`, `-esi-server-errors`, `-instance-status`, `-cpu-credits`, `-backup-failed`, and the billing alarm in `us-east-1`) are left
 on: a real ERROR during a restart is worth an email.
 
 ## On the *EC2 computer*
@@ -182,6 +290,9 @@ The stack's directory (read from the running Caddy container; it is `/opt/eveass
 ```bash
 D=$(sudo docker inspect eveassist-caddy-1 --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}'); echo "$D"; cd "$D"
 ```
+
+`docker logs` does not work for these containers: Docker keeps no local copy of their logs (see `compose.yaml`). Read them with `prodlogs`
+("Follow the prod logs" above), which needs no session on the instance.
 
 What is running, with the image each container runs (the digest, so you can compare it with the one you deployed) and how long it has been up.
 Do not use `docker compose ps` for this: in the stack's directory Compose reads `compose.yaml` and stops with "required variable ... is missing a

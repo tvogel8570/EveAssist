@@ -82,6 +82,11 @@ class ArchitectureTest {
     }
 
     @Test
+    void onlyLogContextUsesTheMdc() {
+        RULES.onlyLogContextUsesTheMdc().check(PRODUCTION);
+    }
+
+    @Test
     void queriesAndWritesDoNotStartFetches() {
         RULES.queriesAndWritesDoNotStartFetches().check(PRODUCTION);
     }

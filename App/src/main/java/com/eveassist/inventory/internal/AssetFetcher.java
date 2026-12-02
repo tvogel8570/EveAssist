@@ -5,6 +5,7 @@ import com.eveassist.characters.LinkedCharacters;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.EsiResult;
 import com.eveassist.identity.Viewer;
+import com.eveassist.logging.LogContext;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -116,16 +117,18 @@ public class AssetFetcher {
             if (canFetch(character) && running.add(character.id())) {
                 var queued = Timer.start();
                 executor.execute(() -> {
-                    try {
-                        turns.acquireUninterruptibly();
+                    try (var ignored = LogContext.startRun(LogContext.Task.ASSET_FETCH)) {
                         try {
-                            fetch(character, rereadNames);
+                            turns.acquireUninterruptibly();
+                            try {
+                                fetch(character, rereadNames);
+                            } finally {
+                                turns.release();
+                            }
                         } finally {
-                            turns.release();
+                            running.remove(character.id());
+                            queued.stop(turnaround);
                         }
-                    } finally {
-                        running.remove(character.id());
-                        queued.stop(turnaround);
                     }
                 });
             }
@@ -181,7 +184,10 @@ public class AssetFetcher {
                         rereadNames(character);
                     }
                 }
-                case FAILED -> assets.recordFailure(character.id(), now, result.problem());
+                case FAILED -> {
+                    log.warn("{}", EsiResult.failureLine("character assets", result.problem()));
+                    assets.recordFailure(character.id(), now, result.problem());
+                }
             }
             if (result.outcome() != EsiResult.Outcome.FAILED) {
                 // after the rows are stored, and also when ESI said nothing changed, to finish what an earlier run left
@@ -210,8 +216,10 @@ public class AssetFetcher {
                         names.data().size());
                 return names.data();
             }
-            log.warn("Names of a character's containers could not be read (asked for {}): {}", candidates.size(),
-                    names.problem());
+            if (names.outcome() == EsiResult.Outcome.FAILED) {
+                log.warn("{}", EsiResult.failureLine(
+                        "names of a character's containers, asked for " + candidates.size(), names.problem()));
+            }
         } catch (RuntimeException e) {
             log.warn("Asking for the names of a character's containers failed: {}", e.getClass().getSimpleName());
         }
@@ -233,9 +241,9 @@ public class AssetFetcher {
                 assets.updateNames(character.id(), holders, names.data());
                 log.info("Container names of a character read again: asked for {}, {} have a name", holders.size(),
                         names.data().size());
-            } else {
-                log.warn("Names of a character's containers could not be read again (asked for {}): {}",
-                        holders.size(), names.problem());
+            } else if (names.outcome() == EsiResult.Outcome.FAILED) {
+                log.warn("{}", EsiResult.failureLine(
+                        "names of a character's containers read again, asked for " + holders.size(), names.problem()));
             }
         } catch (RuntimeException e) {
             log.warn("Asking again for the names of a character's containers failed: {}", e.getClass().getSimpleName());

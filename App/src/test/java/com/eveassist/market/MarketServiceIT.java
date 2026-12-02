@@ -1,5 +1,8 @@
 package com.eveassist.market;
 
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.junit.jupiter.api.extension.ExtendWith;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.eveassist.IntegrationTest;
@@ -20,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /** currentPrices on the real database, with an ESI that answers whatever the test says. */
+@ExtendWith(OutputCaptureExtension.class)
 class MarketServiceIT extends IntegrationTest {
 
     private static final Instant NOW = Instant.parse("2026-11-08T21:00:00Z");
@@ -152,5 +156,15 @@ class MarketServiceIT extends IntegrationTest {
                 .currentPrices(List.of(new TypeId(type), new TypeId(type)));
 
         assertThat(calls).containsEntry(type, 1);
+    }
+
+    @Test
+    void itemsEsiCouldNotAnswerAreWarnedAboutInOneLine(CapturedOutput output) {
+        answers.put(900_020, EsiResult.failed("ESI answered 503"));
+        answers.put(900_021, EsiResult.failed("ESI answered 503"));
+
+        service().currentPrices(List.of(new TypeId(900_020), new TypeId(900_021)));
+
+        assertThat(esiFailures(output)).singleElement().asString().contains("(Jita prices, 2 items): ESI answered 503");
     }
 }

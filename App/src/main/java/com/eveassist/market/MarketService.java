@@ -15,11 +15,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /** Jita prices. Prices are public data, shared by all users, so these calls take no viewer. */
 @Service
 public class MarketService {
+
+    private static final Logger log = LoggerFactory.getLogger(MarketService.class);
 
     /** The Forge, and the station in Jita where the requirements take prices from. */
     static final int THE_FORGE = ContractPrices.THE_FORGE;
@@ -66,6 +70,10 @@ public class MarketService {
                 case FAILED -> failed.put(type, result.problem());
             }
         });
+        if (!failed.isEmpty()) {
+            log.warn("{}", EsiResult.failureLine("Jita prices, " + failed.size() + " items",
+                    failed.values().iterator().next()));
+        }
         return new JitaQuotes(PriceQuoting.quotes(current, orders), failed);
     }
 

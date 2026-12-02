@@ -18,7 +18,7 @@ on. Their values are in `Infrastructure/prod/ops.env` (git-ignored; see "Values"
 | Security groups | `eveassist-ec2` `$EVEASSIST_EC2_SG` (80, 443 tcp, 443 udp; no SSH), `eveassist-rds` `$EVEASSIST_RDS_SG` |
 | Elastic IP | `$EVEASSIST_ELASTIC_IP`, `$EVEASSIST_EIP_ALLOCATION`, on the instance |
 | DNS (Route53 zone `$EVEASSIST_ZONE_ID`) | A `eveassist.net` and `auth.eveassist.net`, TTL 300 |
-| Instance | `$EVEASSIST_INSTANCE_ID`, `t4g.medium`, Ubuntu 24.04 arm64, 30 GB gp3 encrypted, in `us-west-2a`, IMDSv2 required with hop limit 2 (containers need 2), no key pair, reached by SSM only |
+| Instance | `$EVEASSIST_INSTANCE_ID`, `t4g.medium`, Ubuntu 24.04 arm64, 30 GB gp3 encrypted, in `us-west-2a`, IMDSv2 required with hop limit 2 (containers need 2), no key pair, reached by SSM only, termination protection on (since 2026-11-30) |
 | Instance role | `eveassist-ec2`, inline policy `eveassist-prod` plus `AmazonSSMManagedInstanceCore` |
 | KMS | key `$EVEASSIST_KMS_KEY_ID`, alias `eveassist-token-key` |
 | RDS | `eveassist-prod`, PostgreSQL 18.6, `$EVEASSIST_RDS_HOST`, subnet group `eveassist-prod` |
@@ -81,7 +81,9 @@ Check that no write scope is selected. The public commitment is read-only.
    deletion protection on. Use `--manage-master-user-password`: RDS makes the master password and keeps it in its own secret
    (`rds!db-...`), so nobody handles it. The instance role has no standing permission to read that secret (removed on 2026-11-12, see the
    deploy log): add it to the role's `ReadOwnSecrets` statement only for `db-setup.sh init` or a check as the master user, then take it away.
-3. **AWS Backup**: weekly plan, keep four.
+3. **AWS Backup**: weekly plan, keep four. Schedule it for Sundays at 12:00 UTC, well clear of the database's automated backup window
+   (10:01 to 10:31 UTC): AWS Backup refuses to start a job inside that window or shortly before it, and a schedule of 09:00 failed every week
+   until it was moved on 2026-11-30. Afterwards, check that the vault holds a recovery point.
 4. **ECR**: repository `eveassist-app`, plus `eveassist-keycloak` if you build the Keycloak image yourself. Lifecycle
    rule: keep the last 10 images.
 5. **CloudWatch**: log group `/eveassist/prod`, retention 30 days, and `/eveassist/prod/proxy`, retention 14 days (Caddy; the privacy policy promises 14 days for its access log).
@@ -157,7 +159,8 @@ come from `App/Dockerfile` and `Infrastructure/keycloak/Dockerfile`. What it doe
   `keycloak:8080`, **everything else (`/admin*`, `/realms/master*`, `/metrics*`, any new path) answers 404**, with HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy` and `X-Frame-Options: DENY`.
   The Caddy container has both public names as network aliases, so the app reaches Keycloak by the issuer's own name inside
   the network, with a valid certificate. Certificates are in a volume that is kept, because Let's Encrypt limits issuing.
-- Logging driver `awslogs`, group `/eveassist/prod` (Caddy: `/eveassist/prod/proxy`). Memory limits: Keycloak 1.5 GB, app 1.25 GB.
+- Logging driver `awslogs`, group `/eveassist/prod` (Caddy: `/eveassist/prod/proxy`), with no local copy (`cache-disabled`), so `docker logs`
+  does not work. Memory limits: Keycloak 1.5 GB, app 1.25 GB.
 - Health checks: Keycloak on its management port, the app on 8081 (the image has no `curl`, so bash opens the socket).
 - `start.sh` reads the three secrets into the environment of that one process, logs in to ECR and runs
   `docker compose up -d`. No `.env` file with secrets is left on disk.

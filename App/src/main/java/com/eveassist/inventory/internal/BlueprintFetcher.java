@@ -6,6 +6,7 @@ import com.eveassist.characters.LinkedCharacters;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.EsiResult;
 import com.eveassist.identity.Viewer;
+import com.eveassist.logging.LogContext;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import jakarta.annotation.PreDestroy;
@@ -111,11 +112,13 @@ public class BlueprintFetcher {
                 if (canReadCharacter(character) && characterRunning.add(character.id())) {
                     var queued = Timer.start();
                     executor.execute(() -> {
-                        try {
-                            fetchCharacter(character);
-                        } finally {
-                            characterRunning.remove(character.id());
-                            queued.stop(turnaround);
+                        try (var ignored = LogContext.startRun(LogContext.Task.BLUEPRINT_FETCH)) {
+                            try {
+                                fetchCharacter(character);
+                            } finally {
+                                characterRunning.remove(character.id());
+                                queued.stop(turnaround);
+                            }
                         }
                     });
                 }
@@ -124,10 +127,12 @@ public class BlueprintFetcher {
         var accountId = viewer.accountId().value();
         if (features.contains(Feature.CORPORATION_BLUEPRINTS) && accountsRunning.add(accountId)) {
             executor.execute(() -> {
-                try {
-                    fetchCorporations(viewer, retryFailedDirectors);
-                } finally {
-                    accountsRunning.remove(accountId);
+                try (var ignored = LogContext.startRun(LogContext.Task.BLUEPRINT_FETCH)) {
+                    try {
+                        fetchCorporations(viewer, retryFailedDirectors);
+                    } finally {
+                        accountsRunning.remove(accountId);
+                    }
                 }
             });
         }
@@ -145,7 +150,10 @@ public class BlueprintFetcher {
             switch (result.outcome()) {
                 case UPDATED -> blueprints.replaceCharacter(character.id(), result.data(), now);
                 case UNCHANGED -> blueprints.unchangedCharacter(character.id(), now);
-                case FAILED -> blueprints.failedCharacter(character.id(), now, result.problem());
+                case FAILED -> {
+                    log.warn("{}", EsiResult.failureLine("character blueprints", result.problem()));
+                    blueprints.failedCharacter(character.id(), now, result.problem());
+                }
             }
         } catch (RuntimeException e) {
             log.warn("Fetching the blueprints of a character failed: {}", e.getClass().getSimpleName());
@@ -183,6 +191,7 @@ public class BlueprintFetcher {
             return;
         }
         var failedBefore = new java.util.ArrayList<LinkedCharacter>();
+        String esiProblem = null;
         for (var director : ordered) {
             var now = clock.instant();
             try {
@@ -204,6 +213,7 @@ public class BlueprintFetcher {
                     }
                     case FAILED -> {
                         lastProblem = result.problem();
+                        esiProblem = result.problem();
                         failedBefore.add(director);
                     }
                 }
@@ -212,6 +222,9 @@ public class BlueprintFetcher {
                 esi.forgetCorporation(eveCorporationId);
                 lastProblem = "The fetch failed unexpectedly";
             }
+        }
+        if (esiProblem != null) {
+            log.warn("{}", EsiResult.failureLine("blueprints of corporation " + eveCorporationId, esiProblem));
         }
         try {
             blueprints.failedCorporation(corporationId, clock.instant(), lastProblem);

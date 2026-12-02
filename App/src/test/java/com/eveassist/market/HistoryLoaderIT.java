@@ -66,6 +66,7 @@ class HistoryLoaderIT extends IntegrationTest {
         final List<Integer> asked = new CopyOnWriteArrayList<>();
         final List<Integer> forgotten = new CopyOnWriteArrayList<>();
         final Set<Integer> unchanged = ConcurrentHashMap.newKeySet();
+        final List<String> runs = new CopyOnWriteArrayList<>();
 
         @Override
         public void forgetMarketHistory(int regionId, int typeId) {
@@ -80,6 +81,7 @@ class HistoryLoaderIT extends IntegrationTest {
         @Override
         public EsiResult<List<MarketHistoryDay>> marketHistory(int regionId, int typeId) {
             asked.add(typeId);
+            runs.add(org.slf4j.MDC.get("task") + " " + org.slf4j.MDC.get("runId"));
             if (unchanged.contains(typeId) && !forgotten.contains(typeId)) {
                 return EsiResult.unchanged(NOON.plusSeconds(3600));
             }
@@ -321,5 +323,26 @@ class HistoryLoaderIT extends IntegrationTest {
 
         assertThat(history.days(region, SHIP)).hasSize(2);
         assertThat(history.months(region, SHIP)).hasSize(1);
+    }
+
+    @Test
+    void everyEsiCallOfARunCarriesItsTaskAndRunId() {
+        var esi = new Histories();
+
+        loader(esi, NOON, manyItems(12)).loadDue();
+
+        assertThat(esi.runs).hasSize(12).containsOnly(esi.runs.getFirst());
+        assertThat(esi.runs.getFirst()).matches("market-history [0-9a-f]{8}");
+    }
+
+    @Test
+    void aRunWithItemsThatFailedWarnsOnceWithHowMany(CapturedOutput output) {
+        var esi = new Histories();
+        esi.broken.add(BROKEN.value());
+
+        loader(esi, NOON, Set.of(SHIP, BROKEN)).loadDue();
+
+        assertThat(esiFailures(output)).singleElement().asString()
+                .contains("(market history, 1 items): item " + BROKEN.value() + ": ESI answered 500", "[market-history ");
     }
 }

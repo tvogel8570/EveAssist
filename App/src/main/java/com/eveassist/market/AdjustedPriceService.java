@@ -1,6 +1,7 @@
 package com.eveassist.market;
 
 import com.eveassist.esi.EsiClient;
+import com.eveassist.esi.EsiResult;
 import com.eveassist.esi.EsiResult.Outcome;
 import com.eveassist.market.internal.AdjustedPriceRepository;
 import com.eveassist.sde.TypeId;
@@ -9,6 +10,8 @@ import java.time.Clock;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -18,6 +21,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class AdjustedPriceService {
+
+    private static final Logger log = LoggerFactory.getLogger(AdjustedPriceService.class);
 
     private final AdjustedPriceRepository prices;
     private final EsiClient esi;
@@ -59,7 +64,10 @@ public class AdjustedPriceService {
                     problem = "ESI says its prices have not changed, but none are stored";
                 }
             }
-            case FAILED -> problem = result.problem();
+            case FAILED -> {
+                problem = result.problem();
+                log.warn("{}", EsiResult.failureLine("adjusted prices", problem));
+            }
         }
         return new AdjustedPriceRefresh(prices.age().orElse(null), problem);
     }

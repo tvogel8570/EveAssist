@@ -62,7 +62,14 @@ final class ArchitectureRules {
                 .allowEmptyShould(true);
     }
 
-    /** Beans such as the facade are the module's other public classes; everything else there is data. */
+    /**
+     * Beans such as the facade are the module's other public classes; everything else there is data.
+     * <p>
+     * One class is exempt (the developer, 2026-12-01): {@code logging.LogContext}, which is neither. It is a static
+     * helper that every module's background work calls and that holds no state: the context is the MDC's, on the thread.
+     * As a bean it would have to be passed into each class that starts or hands on work, for nothing gained. The class is
+     * named, not its package, so that anything else added to {@code logging} is held to the rule.
+     */
     ArchRule moduleDataTypesAreRecords() {
         return classes().that().resideInAPackage(base + ".*")
                 .and().areTopLevelClasses()
@@ -70,6 +77,8 @@ final class ArchitectureRules {
                 .and().areNotEnums()
                 .and().areNotMetaAnnotatedWith(Component.class)
                 .and().doNotHaveSimpleName("package-info")
+                // the one exemption, explained above
+                .and().doNotHaveFullyQualifiedName(base + ".logging.LogContext")
                 .should().beAssignableTo(Record.class)
                 .allowEmptyShould(true);
     }
@@ -191,6 +200,14 @@ final class ArchitectureRules {
         }
         var end = name.indexOf('.', internal.length());
         return end < 0 ? "" : name.substring(internal.length(), end);
+    }
+
+    /** One class writes the log context, so that what can reach every log line is listed in one place. */
+    ArchRule onlyLogContextUsesTheMdc() {
+        return noClasses().that().resideInAPackage(base + "..")
+                .and().doNotHaveFullyQualifiedName(base + ".logging.LogContext")
+                .should().dependOnClassesThat().haveFullyQualifiedName("org.slf4j.MDC")
+                .allowEmptyShould(true);
     }
 
     ArchRule queriesAndWritesDoNotStartFetches() {

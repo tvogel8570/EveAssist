@@ -12,6 +12,7 @@ import com.eveassist.esi.MarketOrder;
 import com.eveassist.esi.MarketPrice;
 import com.eveassist.esi.PublicContract;
 import com.eveassist.esi.PublicContractItem;
+import com.eveassist.logging.LogContext;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.math.BigDecimal;
@@ -119,6 +120,7 @@ class HttpEsiClient implements EsiClient {
         }
         var type = new ParameterizedTypeReference<List<EsiOrder>>() { };
         var etag = stored.map(EsiCache.Entry::etag).orElse(null);
+        var started = System.nanoTime();
         var first = get(MARKET_ORDER_GROUP, path + "&page=1", etag, type, null);
         if (first.problem() != null) {
             return EsiResult.failed(first.problem());
@@ -132,7 +134,7 @@ class HttpEsiClient implements EsiClient {
         var lastModified = first.headers().getLastModified();
         var pages = (int) number(first.headers().getFirst("X-Pages"), 1);
         var problem = new AtomicReference<String>();
-        var newerExpires = new AtomicReference<Instant>();
+        var changed = new AtomicReference<ChangedPage>();
         var read = new ArrayList<Future<List<MarketOrder>>>();
         var slots = new Semaphore(atOnce);
         read.add(CompletableFuture.completedFuture(kept(first.body(), keep)));
@@ -141,12 +143,12 @@ class HttpEsiClient implements EsiClient {
             for (int page = 2; page <= pages; page++) {
                 // a slot is taken before the page is started, so nothing more is asked once something has gone wrong
                 slots.acquireUninterruptibly();
-                if (problem.get() != null || newerExpires.get() != null || stop.getAsBoolean()) {
+                if (problem.get() != null || changed.get() != null || stop.getAsBoolean()) {
                     break;
                 }
                 var uri = path + "&page=" + page;
                 var number = page;
-                read.add(threads.submit(() -> {
+                read.add(threads.submit(LogContext.wrap(() -> {
                     try {
                         var next = get(MARKET_ORDER_GROUP, uri, null, type, null);
                         if (next.problem() != null) {
@@ -155,7 +157,7 @@ class HttpEsiClient implements EsiClient {
                             problem.compareAndSet(null,
                                     "ESI answered " + next.status() + " for page " + number + " of " + key);
                         } else if (next.headers().getLastModified() != lastModified) {
-                            newerExpires.compareAndSet(null, expiresOf(next.headers()));
+                            changed.compareAndSet(null, new ChangedPage(number, next.headers()));
                         } else {
                             return kept(next.body(), keep);
                         }
@@ -163,14 +165,22 @@ class HttpEsiClient implements EsiClient {
                     } finally {
                         slots.release();
                     }
-                }));
+                })));
             }
         }
         if (problem.get() != null) {
             return EsiResult.failed(problem.get());
         }
-        if (newerExpires.get() != null) {
-            return EsiResult.failedUntil("The pages of " + key + " changed while they were being read", newerExpires.get());
+        if (changed.get() != null) {
+            var page = changed.get();
+            var newerExpires = expiresOf(page.headers());
+            // what is needed to tell why a read crossed from one copy into the next
+            log.info("Pages of {} changed: page {} of {} differed, {} ms after the read began. Page 1: Last-Modified {}, "
+                            + "Expires {}. Page {}: Last-Modified {}, Expires {}, rate limit tokens left {}",
+                    key, page.number(), pages, (System.nanoTime() - started) / 1_000_000,
+                    lastModifiedOf(first.headers()), expiresOf(first.headers()), page.number(),
+                    lastModifiedOf(page.headers()), newerExpires, page.headers().getFirst("X-Ratelimit-Remaining"));
+            return EsiResult.failedUntil("The pages of " + key + " changed while they were being read", newerExpires);
         }
         if (read.size() < pages) {
             return EsiResult.failed("Reading " + key + " was stopped");
@@ -400,7 +410,7 @@ class HttpEsiClient implements EsiClient {
                             response.getStatusCode().value() == 200
                                     ? response.bodyTo(new ParameterizedTypeReference<List<EsiName>>() { }) : null,
                             null, response.getStatusCode().value() == 200 ? null : errorText(response)));
-            limiter.record(group, answer.status(), answer.headers());
+            limiter.record(group, uri, answer.status(), answer.headers());
             return answer;
         } catch (RestClientException e) {
             return Single.problem("ESI could not be reached: " + e.getMessage());
@@ -494,7 +504,7 @@ class HttpEsiClient implements EsiClient {
                             response.getHeaders(),
                             response.getStatusCode().value() == 200 ? response.bodyTo(type) : null,
                             null, response.getStatusCode().value() == 200 ? null : errorText(response)));
-            limiter.record(group, answer.status(), answer.headers());
+            limiter.record(group, uri, answer.status(), answer.headers());
             return answer;
         } catch (RestClientException e) {
             return Single.problem("ESI could not be reached: " + e.getMessage());
@@ -513,6 +523,10 @@ class HttpEsiClient implements EsiClient {
 
     /** Which character's token a call is made with, and the scope that call needs. */
     private record Auth(long eveCharacterId, String scope) {
+    }
+
+    /** A page of the whole order book that came from another copy than the first page, with what ESI sent with it. */
+    private record ChangedPage(int number, HttpHeaders headers) {
     }
 
     /**
@@ -626,7 +640,7 @@ class HttpEsiClient implements EsiClient {
                     })
                     .exchange((request, response) -> new Page<E>(response.getStatusCode().value(),
                             response.getHeaders(), bodyOf(response, type), null));
-            limiter.record(group, page.status(), page.headers());
+            limiter.record(group, uri, page.status(), page.headers());
             return page;
         } catch (RestClientException e) {
             return Page.problem("ESI could not be reached: " + e.getMessage());

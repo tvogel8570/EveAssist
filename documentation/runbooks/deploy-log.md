@@ -316,3 +316,60 @@ Production has none of it yet: no tunnel document, role, IAM authentication or d
   Pull request #52 (`development` to `main`, merge commit `895fc56`) and #53 (back, merge commit `538a2a0`); the trees are identical.
 - **Snapshot `pre-v0-3-0`** is deleted (the list of manual snapshots shows only `pre-v0-3-1`).
 - **Still to do:** delete the snapshot `pre-v0-3-1` once the release is accepted, by 2026-11-21.
+
+## 2026-11-30: release v0.4.0 (build ee489a3)
+
+- **What was built:** commit `ee489a3`, the last commit of pull request #86, with the same tree as `development` after its merge (`4c81c02`), on which
+  `./mvnw verify` passed before the push (about 02:58 UTC; 505 unit and 855 integration tests, 0 failures, 3 skipped). Pushed to ECR at 03:09 UTC. Tag
+  `0.4.0-ee489a3` (immutable in ECR):
+  - App: `$EVEASSIST_ACCOUNT_ID.dkr.ecr.us-west-2.amazonaws.com/eveassist-app:0.4.0-ee489a3`, digest
+    `sha256:878d6908efe1ce038dcb76afe078f1ab665650e9262fad795eaf5ede7823a68e` (read back from ECR).
+  - Keycloak: **unchanged**, still `0.2.0-3ec2628` (digest `sha256:c20bd8558f0a46b7ab3eb0dc86b087676e50420b274dd6d776be8e722f77002e`). Its Dockerfile and realm file did not
+    change since `3ec2628`.
+- **What changed compared with v0.3.1:** projects and facilities, market analysis, the Blueprints page, a fuller account export, the privacy statement
+  (dated 2026-11-29), and **16 migrations**. Two new read-only ESI scopes for blueprints. Pull requests #54 to #86.
+- **Snapshot and rehearsal** (update runbook sections 3 and 4): snapshot `pre-v0-4-0`. The rehearsal at 03:20 UTC: health `UP`, 36 migrations validated,
+  started in 16.3 s, host memory 1,172 MB available with it running. The script did not list the migrations it applied (its filter is fixed after this
+  release).
+- **Privacy review:** the `privacy-review` skill over `main` to `development` at `81340e1` asked for changes, made in #84. No later run over the whole
+  release is recorded here.
+- **Deploy:** the app, started at 03:28:54 UTC on 2026-11-30 (22:28 US Eastern on the 29th) in 14.6 s; the 16 migrations applied in 0.3 s.
+- **Checked after the deploy:** the footer shows `build 0.4.0 (ee489a3)`. From 02:50 to 03:58 UTC the app group had no `ERROR` line and no line about an
+  exhausted connection pool or an ESI 420 or 429. The first order book load took 19.0 s (19,236 items from 343,077 orders). The first history pass read
+  4,065 items in 2 m 32 s with none failed, lowest ESI error allowance seen 100. All six alarms were `OK`. The developer reported the verification
+  complete.
+- **After the deploy:** `support-roles.sql` run twice, both `ok`; neither role is a superuser and both use IAM login. A first try went to a different
+  database, because something else held the tunnel's local port, and changed nothing. The commands now require the database's own name.
+- **Snapshot `pre-v0-4-0`** is deleted (no manual snapshot is listed).
+- **The rehearsal database** still existed at 03:58 UTC and is deleted (checked later the same night: only `eveassist-prod` is listed, and no
+  retained backup of the copy).
+- **Release to main:** pull request #87 (`development` to `main`, merge commit `ff2e310`) and #88 (back, merge commit `3bb8106`); the trees are identical.
+- **The web server's access log** was not on after the deploy (found 03:58 UTC): `compose.yaml` and `Caddyfile` had not been copied to the instance. The
+  log group and the role's permission were in place. The developer copied both files and recreated Caddy; the first line in `/eveassist/prod/proxy` is
+  from 04:13 UTC. Checked at 04:15 UTC with test requests: they appear with the user agent and without request or response headers, the
+  sign-in parameters are removed (app host) and the whole query is dropped (sign-in host), no health check was logged, no new Caddy line reached
+  `/eveassist/prod`, and the group's retention is 14 days. Between the deploy and the change, Caddy lines went to `/eveassist/prod`, kept 30 days
+  (6 of them error lines, which can hold addresses), although the privacy statement says 14.
+- **Alarms:** until `alarms.sh` was run again, the upstream-unreachable filter stayed on `/eveassist/prod`, where Caddy no longer writes, so that alarm saw
+  nothing from 04:13 UTC. The developer ran it. Checked at 04:18 UTC: the filter is on `/eveassist/prod/proxy` and gone from `/eveassist/prod`, all six
+  alarms are `OK` with actions on, and their email subscriptions are confirmed.
+- **Tag:** `v0.4.0` on `ee489a3`, pushed on 2026-11-30 (annotation: both image digests, the pull requests since v0.3.1, `Notes: none`; what went wrong
+  after the deploy is in this entry).
+
+## 2026-11-30: weekly backup fixed, old web server lines deleted
+
+No build or deploy. These changes followed a review of the CloudWatch monitoring.
+
+- **Weekly backup:** the AWS Backup jobs of 11-15, 11-22 and 11-29 had all failed, because the 09:00 UTC schedule was too close to the database's
+  automated backup window (10:01 UTC), and the vault `eveassist-prod` held no recovery point. No alarm covered backup jobs. The schedule of
+  `eveassist-weekly` is now Sundays at 12:00 UTC, otherwise unchanged. An on-demand backup into the same vault, kept 28 days, was started at
+  16:23 UTC and completed at 16:31 UTC; its recovery point is kept until 12-28. The first run on the new schedule is on 2026-12-06: check the vault after it.
+- **Old web server lines:** the log stream `eveassist-caddy-1` in `/eveassist/prod` is deleted. It held Caddy's lines from 11-12 01:34 to
+  11-30 04:13 UTC, 680 of them with a visitor's address, kept 30 days there although the privacy statement says 14. That includes the 6 error lines
+  of the v0.4.0 entry above. Checked afterwards: the group holds only the app and Keycloak streams, a 30-day query finds no Caddy line, and the
+  stream of the same name in `/eveassist/prod/proxy` is still there.
+- **Backup alarm:** `eveassist-prod-backup-failed` created in `us-west-2`, emailing `eveassist-alerts` when a backup job into the vault fails, and
+  added to `alarms.sh`. Tested by forcing it into
+  `ALARM` at 17:15 UTC: it was back to `OK` at 17:16 UTC, and CloudWatch recorded both notifications as sent to the topic. A real failed job has
+  not set it off.
+- **Termination protection:** turned on for the production instance, which had it off. Checked afterwards with the instance attribute.

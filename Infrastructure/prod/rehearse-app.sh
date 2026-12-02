@@ -39,13 +39,15 @@ done
 if [ "$status" = UP ]; then echo "health: ${GREEN}UP${OFF}"; else echo "health: ${RED}${status}${OFF}"; fi
 echo "--- Flyway and start-up lines (the app's own log, no secrets):"
 # the lines that make a pass are green, errors red (colored after cut, so an escape code is never cut in two)
-docker logs rehearsal-app 2>&1 | grep -E "Flyway|Successfully validated|No migration necessary|up to date|Started EveAssist|ERROR|APPLICATION FAILED" | cut -c1-220 | tail -12 \
-    | sed -E "s/(Successfully validated [0-9]+ migrations|No migration necessary|Started EveAssist[A-Za-z]* in [0-9.]+ seconds)/${GREEN}\1${OFF}/; s/(ERROR|APPLICATION FAILED)/${RED}\1${OFF}/"
+# A release with migrations has a line for each, so the limit is well above what one release adds
+docker logs rehearsal-app 2>&1 | grep -E "Flyway|Successfully validated|Current version of schema|Migrating schema|Successfully applied|No migration necessary|up to date|Started EveAssist|ERROR|APPLICATION FAILED" | cut -c1-220 | tail -n 100 \
+    | sed -E "s/(Successfully validated [0-9]+ migrations|Successfully applied [0-9]+ migrations?|No migration necessary|Started EveAssist[A-Za-z]* in [0-9.]+ seconds)/${GREEN}\1${OFF}/; s/(ERROR|APPLICATION FAILED)/${RED}\1${OFF}/"
 free -m | awk 'NR==2{print "host memory: " $7 " MB available with the rehearsal running"}'
 docker rm -f rehearsal-app >/dev/null 2>&1
 echo "rehearsal container removed"
 # The result. Only a rehearsal with health UP gives images.env lines to deploy; read "Successfully validated N migrations" and
-# "No migration necessary" (or the migration you expect) in the lines above as well: that is the rest of a pass.
+# either "No migration necessary" or "Successfully applied N migrations" (with the ones you expect listed) in the lines above as
+# well: that is the rest of a pass.
 if [ "$status" != UP ]; then
     echo "${RED}health was $status: this is NOT a pass. Do not deploy; read the lines above.${OFF}"
     exit 1
