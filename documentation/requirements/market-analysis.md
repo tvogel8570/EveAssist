@@ -1,6 +1,7 @@
 # Market analysis
 
-Status: draft, interview in progress (requirements agreed 2026-11-27).
+Status: draft, interview in progress (requirements agreed 2026-11-27; Tech II blueprints that cannot be invented
+2026-12-02).
 
 **Market analysis** ranks items by how profitable they would be to build, so that the user can decide what to make. It
 evaluates many items at once, where a [plan](manufacturing-invention.md#plans) or a [project](projects.md) costs work
@@ -54,10 +55,32 @@ Decided with the developer on 2026-11-26, the limit and what is left out on 2026
 
 ### Tech II, roughly
 
-The user types a **blueprint cost per run** for **each chosen market branch**, and **a sub-group can override it**. It
-**covers the datacores and the other invention inputs**, so nothing is added for them. There is no invention calculation
-and no contract price in this. A result that rests on a typed cost is **marked as rough**. A Tech II item **with no cost
-typed is shown without a margin**.
+A Tech II item's blueprint is costed by **how its copy is had**, not by its tech level (the developer, 2026-12-02):
+
+| The blueprint | Products (2026-12-02) | Cost per run |
+|---|---|---|
+| **Can be invented** from a Tech I blueprint | 1,048 | **Typed** by the user, below |
+| **Polarized weapons**: cannot be invented, found in Sleeper Caches | 12 | **Always from contracts**: the contract price per run, marked rough. **Never unobtainable**: with no contract that day, the **last contract price** found is used |
+| **Cannot be invented**, other: eight special ships | 8 | As a [Tech I blueprint no NPC sells](#the-ranking): the contract price per run, or **unobtainable** when no contract offers it |
+
+**The Polarized weapons are always in the contract category** (the developer, 2026-12-02): their copies keep coming from
+Sleeper Caches, so a day without an offer is a gap in the price, not a blueprint that cannot be had.
+
+- **With no contract when the analysis is run, the last contract price is reused** (the developer, 2026-12-02). The
+  result stays marked rough, and the breakdown says the price is an earlier one and **when it was found**.
+- Only a Polarized blueprint that **has never had a contract price** since EveAssist began keeping them has no
+  blueprint price. That item is shown **without a margin**, and named as having no blueprint price.
+- Other blueprints priced from contracts do not reuse an earlier price: with no offer, they are unobtainable as before.
+
+**Typed cost.** The user types a **blueprint cost per run** for **each chosen market branch**, and **a sub-group can
+override it**. It **covers the datacores and the other invention inputs**, so nothing is added for them. There is no
+invention calculation and no contract price in this. A result that rests on a typed cost is **marked as rough**. A Tech
+II item **with no cost typed is shown without a margin**.
+
+**Tech II components are not Tech II here.** Advanced Components and Advanced Capital Components have no meta group in
+the SDE, and NPCs sell nearly all their originals, so they are costed as Tech I and need nothing typed (they are
+already ranked).
+The facts are in [Tech II blueprints](#tech-ii-blueprints).
 
 ## What it would sell for
 
@@ -108,8 +131,11 @@ typed is shown without a margin**.
 - **Tech I items whose blueprint cannot be bought are hidden**, and **a switch shows them, marked**. A blueprint counts
   as one that cannot be bought only if **no NPC corporation sells it and no public contract offers it**
   (changed 2026-11-30, [checked](#checking-the-blueprint-rule); it was "has no market group"). The rule does not apply
-  to Tech II.
-- **A Tech I blueprint that no NPC sells and contracts do offer** is charged at its
+  to Tech II that **can be invented**, whose blueprints are copies by nature, **nor to the Polarized weapons**, which are
+  always [costed from contracts](#tech-ii-roughly). It **does apply to the other Tech II that cannot be invented**
+  (2026-12-02, see [Tech II blueprints](#tech-ii-blueprints)).
+- **A Tech I blueprint, or a Tech II one that cannot be invented, that no NPC sells and contracts do offer** is charged
+  at its
   [contract price per run](market-logistics.md#contract-prices), and the result is **marked as rough**. The item is
   **costed at the ME and TE of the copies that were priced**, not at the default for its kind, because the copies offered
   are [nearly all ME 0](#checking-the-blueprint-rule). Faction and storyline items follow the same rule.
@@ -181,7 +207,8 @@ Chosen by the developer on 2026-11-27 from [the first mockup](../mockups/market-
 
 - Everything buildable, and the user's own blueprints with their real ME and TE (needs `industry` to read the blueprints
   that `inventory` holds, the same gap as [projects](projects.md) step 5).
-- Full invention for Tech II.
+- Full invention for Tech II, in place of the typed cost. What it needs is in
+  [What invention would need](#what-invention-would-need).
 - Tech III. It is left out of the first version.
 - Fees from a character.
 - Past results of an analysis, to see how margins change.
@@ -291,6 +318,64 @@ regions** (an NPC order lasts 365 days):
 
 With "no NPC sells it" as the rule, **1** listed item showed a margin over 90%, and it used a contract price. The
 developer decided on the new rule that day. The figures above this heading are from the **earlier rule**.
+
+## Tech II blueprints
+
+Checked 2026-12-02 against the development SDE and that day's public contracts of The Forge. Published products whose
+item is in the Tech II or Structure Tech II meta group, made from a published blueprint.
+
+**Most can be invented.** Of **1,068** such products, **1,048** have a blueprint that an invention job makes from a Tech
+I blueprint (`industryActivityProducts`, activity 8). 1,065 have a market group.
+
+**Twenty cannot.** None of their blueprints is sold by an NPC corporation:
+
+| Blueprints | In contracts | Offered as |
+|---|---|---|
+| The 12 Polarized weapons | 23 to 84 contracts each | Copies only, 1 to 10 runs, all ME 0 / TE 0 |
+| Monitor, Enforcer, Pacifier, Marshal | 5 to 112 contracts each | Copies only, 1 run, ME 0 / TE 0 |
+| Chameleon, Whiptail, Hydra, Tiamat | None | |
+
+All **594** blueprints offered were copies at ME 0 / TE 0. EVE's help center says Sleeper Caches "are the only locations
+where blueprints for polarized weapons may be found" (article *Sleeper Cache*, read by the developer on 2026-12-02). The
+dev blog it links to (2014-11-11) does not say whether they drop as copies or with what runs. **The SDE does not mark
+them**: they are in the ordinary weapon groups, with meta level 9, so they are known by
+their ids. **Not checked:** where
+the eight ships' blueprints come from, and whether another day's contracts offer the four that had none.
+
+**Tech II components.** The 47 Advanced Components (Amarr, Caldari, Gallente, Minmatar, Upwell) and 43 Advanced Capital
+Components have **no meta group**, so the analysis counts them as level one. NPCs sell their blueprints, except those of
+the **3 Triglavian** capital components, which follow the Tech I rule for blueprints no NPC sells. A stored run of every
+branch held **122** construction and capital construction components.
+
+### What invention would need
+
+Looked into on 2026-12-02 for [Later](#later). Not agreed or built.
+
+The cost of one run of an invented copy is *(datacores + decryptor + the Tech I copy + the invention and copying job
+fees) / (chance of success × runs of the invented copy)*.
+
+| Needed | Source | Seen |
+|---|---|---|
+| The Tech I blueprint and its datacores | SDE, `industryActivityProducts` and `industryActivityMaterials`, activity 8 | Incursus → Ishkur: 2 + 2 datacores |
+| Base chance of success | SDE, `industryActivityProbabilities` | Incursus 0.30, Vexor 0.26, Damage Control I 0.34 |
+| Runs of the invented copy | SDE, the invention product's quantity | Ships 1, modules and drones 10 |
+| Skills | SDE, `industryActivitySkills`, activity 8 | Two science skills and one encryption skill |
+| Decryptors | SDE, attributes 1112, 1113, 1114 and 1124 (chance, ME, TE, runs) | 64 published. Accelerant ×1.2, +2 ME, +10 TE, +1 run |
+| Job times | SDE, `industryActivity` | Incursus: copying 4,800 s, invention 63,900 s |
+| Datacore and decryptor prices | The price snapshot | Every Jita item is in it |
+
+What is missing:
+
+- **The chance formula is not in the SDE.** The community gives *base × (1 + (science 1 + science 2) / 30 +
+  encryption / 40) × decryptor*. It has **not been checked in the game**.
+- **Copying and invention job fees** use a 2% base, not the EIV ([Costing components](costing-detail.md)), and have
+  not been read in the game. The costing builds manufacturing fees only.
+- **Each activity has its own cost index.** A facility holds one, for manufacturing.
+- **The science and encryption skills** are not among the builder's skills. They could be taken at V, as the trading
+  skills are, until a character's skills are read ([#71](https://github.com/tvogel8570/EveAssist/issues/71)).
+- **A decryptor changes ME and TE as well as the chance and runs**, so choosing the best one means costing each item
+  once without and once with each decryptor.
+- **The Tech I copy**: the copying job and its original, or a contract price.
 
 ## How long a run takes
 
