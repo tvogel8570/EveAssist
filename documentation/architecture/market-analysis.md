@@ -286,7 +286,7 @@ One use case, synchronous:
   cost and no margin.
 - Jobs are cut at **least cost**, the built-in split of a project.
 - **Blueprints** (`BlueprintOffers`), for level one items and parts, and Tech II ones that cannot be invented (built
-  2026-12-02, [the developer's rule](../requirements/market-analysis.md#tech-ii-roughly)): one **NPCs sell** has no cost counted. One they
+  2026-12-02, [the developer's rule](../requirements/market-analysis.md#tech-ii)): one **NPCs sell** has no cost counted. One they
   do not sell is charged at its contract price per run, at ME 0 / TE 0, with a "rough" warning. One that neither
   offers marks its item **unobtainable**, and as a part it is **bought** (the developer, 2026-11-30). "NPCs sell" is
   that the SDE table `crpNPCCorporationTrades` lists the blueprint
@@ -294,7 +294,7 @@ One use case, synchronous:
   copies at ME 0 / TE 0; where only better ones are offered their price is used and the item still costed at 0 / 0. A
   run asks for all those prices in **one read** before it costs anything (`MarketService.bpcPrices`).
 - **Polarized weapons** (built 2026-12-02; the rule is the
-  [developer's](../requirements/market-analysis.md#tech-ii-roughly)): always the contract source, **never
+  [developer's](../requirements/market-analysis.md#tech-ii)): always the contract source, **never
   unobtainable**. With no contract the offer is `NO_CONTRACT_PRICE`: the item has an `UNPRICED_BLUEPRINT` warning and
   **no cost, profit or margin**, as with an unpriced material, it is costed as a copy at ME 0 / TE 0, and as a part it
   is bought.

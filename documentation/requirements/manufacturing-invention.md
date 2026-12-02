@@ -236,6 +236,9 @@ ME of the blueprint the user really has), and whether visitors without an accoun
 
 ## Invention
 
+How market analysis costs an invented item is decided in [Market analysis](market-analysis.md#invention)
+(2026-12-02): the best decryptor per item, a Tech I copy the user makes, skills at V and a research facility.
+
 The tool helps with:
 
 - **Decryptor choice**: compare decryptors, and no decryptor, by cost per successful run and per T2 unit built.
