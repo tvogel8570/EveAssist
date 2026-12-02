@@ -113,7 +113,9 @@ also applies to new Claude sessions: start them without a worktree unless the de
 ## Working across computers
 
 The developer works on this repository from several computers with the same directory layout, connected over Tailscale.
-Git is the source of truth. Work branches come off `development`, and their PRs target `development`.
+Git is the source of truth. Work branches come off `development`, and their PRs target `development`. A PR into `development` that
+finishes an issue says so in its description with a closing keyword, one for each issue (`Closes #12, closes #15`), so that the
+merge closes it. Only a merge into the default branch, `development`, does that: a keyword in a PR into `main` does nothing.
 Claude's memory and session history stay on each machine, so anything the next machine
 needs has to be in git or in a handoff note.
 
