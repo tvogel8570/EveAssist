@@ -298,19 +298,27 @@ One use case, synchronous:
   unobtainable**. With no contract the offer is `NO_CONTRACT_PRICE`: the item has an `UNPRICED_BLUEPRINT` warning and
   **no cost, profit or margin**, as with an unpriced material, it is costed as a copy at ME 0 / TE 0, and as a part it
   is bought.
-  - **The last contract price** is reused when no contract offers one (the developer, 2026-12-02). **Not built yet**,
-    so until then the item has no margin as above. Contracts that leave
-    ESI's list are deleted (`ContractRepository`), so nothing holds an earlier price today. Proposed: a `market` table
+  - **The last contract price** is reused when no contract offers one (the developer, 2026-12-02; built the same day).
+    Contracts that leave ESI's list are deleted (`ContractRepository`), so the price is kept in its own `market` table,
     `bpc_price_last` (`region_id`, `type_id`, `me`, `te`, `per_run`, `match`, `offers`, `runs_offered`, `as_of`), public
-    data with no owner like the other market tables. After each contract load, the loader writes the ME 0 / TE 0 quote
-    of every blueprint that has one, and leaves the rows of the others as they were.
-  - `MarketService` gains a read of those rows. `BlueprintOffers` asks for them only for the Polarized blueprints that
-    `bpcPrices` gave nothing for. The offer carries the quote's `as_of`, and the breakdown shows it as an earlier price.
-  - A Polarized blueprint with no current and no stored quote keeps the `NO_CONTRACT_PRICE` offer.
+    data with no owner like the other market tables, which support may read.
+  - `ContractPrices.recordLastPrices` prices every blueprint the open stored contracts offer copies of, at ME 0 / TE 0,
+    and replaces those rows. A blueprint no longer offered keeps its row. It runs at the end of every loader run, even
+    one that stopped early (a price is only replaced by a newer one), and after a single refresh
+    (`MarketService.refreshContracts`). Its log line says how many were kept and how long it took.
+  - `MarketService.lastBpcPrices` reads them. `BlueprintOffers` asks, in one read, only for the Polarized blueprints that
+    `bpcPrices` gave nothing for, and makes an `EARLIER_CONTRACT` offer: costed as a contract one at ME 0 / TE 0, with
+    the warnings `CONTRACT_BLUEPRINT` (rough) and `EARLIER_CONTRACT_PRICE`. The breakdown's `Built.earlierPriceFrom` is
+    the quote's `as_of`, when that price was found. Other blueprints never use a kept price.
+  - A Polarized blueprint with no current and no kept price keeps the `NO_CONTRACT_PRICE` offer.
   - Kept for every blueprint, not only the 12, so that the rule can be widened without waiting for prices to build
     up (the developer, 2026-12-02). One row per blueprint, region, ME and TE, updated in place, so it needs no
     retention rule: The Forge's contracts offered copies of **2,920** blueprint types on 2026-12-02, 1,075 of them at
-    exactly ME 0 / TE 0. **Not measured:** how long writing them adds to a contract load.
+    exactly ME 0 / TE 0.
+  - **In the application**, run by the developer on 2026-12-02: the first loader run after the change read 281 new
+    contracts and **kept 2,592 prices in 310 ms**, pricing and writing together, of an 11.9 s run. The table then held
+    2,592 rows (921 priced from exact ME 0 / TE 0 copies, the rest from better ones), **360 kB** with its index, and a
+    price for all 12 Polarized blueprints. One run on the development computer; not yet seen in production.
 - **Parts.** Invented Tech II and Tech III parts are **bought**, because their blueprint cost is not worked out, except
   capital parts, which are built at ME 10 / TE 10. A Tech II part that cannot be invented follows the blueprint rule.
 - **Cheapest** (`PartChoice` in `costing`, agreed as an estimate): a part's unit cost is its materials, at their
@@ -345,8 +353,8 @@ One use case, synchronous:
 
 ## Tables
 
-**Market data is public and belongs to no account.** `market_price`, `market_history`, `market_history_month` and
-`market_history_fetch` are keyed by region and item (and day or month). They have **no owner column and no foreign key to an account or a character**, so deleting either
+**Market data is public and belongs to no account.** `market_price`, `market_history`, `market_history_month`,
+`market_history_fetch` and `bpc_price_last` are keyed by region and item (and day or month). They have **no owner column and no foreign key to an account or a character**, so deleting either
 **never deletes them**. Only the loaders replace rows, and only the retention rule above removes history. A test deletes
 an account and checks that the history is still there.
 
@@ -439,7 +447,7 @@ Each step is merged on its own, with its tests, and is useful or observable by i
 | 3. First ranking | `sde` additions, `analysis` tables, named analyses, branches, Tech I run with cheapest parts, a plain sorted list | A few items worked by hand against the result |
 | 4. Filters | Volume filters, price warning, hiding unobtainable blueprints, contract prices | Cases from the measured data (Gnosis, a thin item, a copy-only blueprint) |
 | 5. Page | Settings sections, panel, sorting, show more, CSV, breadcrumb | Browser tests; a look at 1440 px and below |
-| 6. Tech II and projects | Whether a Tech II blueprint can be invented and the blueprint rule for Tech II that cannot be (built 2026-12-02), the last contract price, invention in place of typed costs per branch (the developer, 2026-12-02), Start a project | An analysis item and the project started from it have the same materials and blueprint cost, and the same install cost while the adjusted prices are unchanged |
+| 6. Tech II and projects | Whether a Tech II blueprint can be invented, the blueprint rule for Tech II that cannot be, and the last contract price (built 2026-12-02), invention in place of typed costs per branch (the developer, 2026-12-02), Start a project | An analysis item and the project started from it have the same materials and blueprint cost, and the same install cost while the adjusted prices are unchanged |
 
 ## Open questions
 

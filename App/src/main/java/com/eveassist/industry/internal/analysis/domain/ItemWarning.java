@@ -22,6 +22,8 @@ public record ItemWarning(Kind kind, TypeId type) {
         NO_FACILITY,
         /** The blueprint is priced from public contracts, which ask and are not paid, so the figures are rough. */
         CONTRACT_BLUEPRINT,
+        /** None offers the blueprint now, so it is charged at the last price contracts gave. Said with the rough warning. */
+        EARLIER_CONTRACT_PRICE,
         /** The blueprint is had only from contracts and none offers it now, so there is no cost or margin. */
         UNPRICED_BLUEPRINT,
         /** The item's blueprint is neither on the market nor on contracts, so no cost for it is counted. */

@@ -97,6 +97,9 @@ public final class ItemEvaluation {
             var offer = offer(type, inputs.kinds().apply(type).orElseThrow());
             if (offer.source() == BlueprintOffer.Source.CONTRACT) {
                 warnings.add(new ItemWarning(ItemWarning.Kind.CONTRACT_BLUEPRINT, type));
+            } else if (offer.source() == BlueprintOffer.Source.EARLIER_CONTRACT) {
+                warnings.add(new ItemWarning(ItemWarning.Kind.CONTRACT_BLUEPRINT, type));
+                warnings.add(new ItemWarning(ItemWarning.Kind.EARLIER_CONTRACT_PRICE, type));
             } else if (offer.source() == BlueprintOffer.Source.NO_CONTRACT_PRICE) {
                 warnings.add(new ItemWarning(ItemWarning.Kind.UNPRICED_BLUEPRINT, type));
             } else if (offer.source() == BlueprintOffer.Source.UNOBTAINABLE) {

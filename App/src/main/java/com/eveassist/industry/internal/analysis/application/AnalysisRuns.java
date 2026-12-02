@@ -167,7 +167,8 @@ public class AnalysisRuns {
             var efficiency = cost.jobs().stream().filter(job -> job.job().product().equals(demand.type())).findFirst()
                     .orElseThrow().terms();
             return new AnalysisBreakdownV1.Built(demand.type().value(), name(demand.type()), demand.unitsNeeded(),
-                    demand.unitsMade(), demand.runsNeeded(), efficiency.me(), efficiency.te());
+                    demand.unitsMade(), demand.runsNeeded(), efficiency.me(), efficiency.te(),
+                    offers.apply(demand.type()).pricedAt());
         }).toList();
         return new AnalysisResultItem(row,
                 new AnalysisBreakdownV1(lines, bought, built, result.salePrice(), settings.fees().percent(),

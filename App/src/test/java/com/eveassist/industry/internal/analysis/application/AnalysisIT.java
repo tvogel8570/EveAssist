@@ -92,7 +92,7 @@ class AnalysisIT extends IntegrationTest {
     /** The Jita snapshot and The Forge's history are shared, and these tests set what they need of them. */
     @BeforeEach
     void jitaPrices() {
-        for (var table : new String[] {"market_history", "market_history_fetch"}) {
+        for (var table : new String[] {"market_history", "market_history_fetch", "bpc_price_last"}) {
             jdbc.sql("DELETE FROM " + table + " WHERE region_id = :region").param("region", TradeHub.JITA.regionId()).update();
         }
         prices.clear();
@@ -406,6 +406,48 @@ class AnalysisIT extends IntegrationTest {
         // listed, as an item without a margin is at first
         assertThat(queries.result(owner, id).rows()).extracting(AnalysisRow::typeId).containsExactly(POLARIZED.value());
         assertThat(queries.result(owner, id).unobtainable()).isZero();
+    }
+
+    @Test
+    void aPolarizedWeaponNoContractOffersNowIsChargedAtTheLastPriceFoundAndSaysWhen() {
+        var owner = owner();
+        var id = editing.create(owner, "Sleeper", Set.of(5));
+        price(POLARIZED, "1000", "900");
+        store();
+        contractsFor(POLARIZED_BLUEPRINT, new PublicContract(9_700_102, "item_exchange", new BigDecimal("1000"), 5,
+                Instant.now().minusSeconds(60), Instant.now().plusSeconds(86400), 60003760L, 0.01));
+        var found = market.lastBpcPrices(List.of(POLARIZED_BLUEPRINT), 0, 0).get(POLARIZED_BLUEPRINT).asOf();
+        esi.withdrawContracts();
+        market.refreshContracts(100);
+
+        runs.run(owner, id);
+
+        // as when the contract was there: 200 a run, so 250 a weapon
+        var weapon = row(owner, id, POLARIZED);
+        is(weapon.costPerUnit(), "250");
+        assertThat(weapon.warnings()).extracting(AnalysisRow.Warning::kind)
+                .contains(ItemWarning.Kind.CONTRACT_BLUEPRINT, ItemWarning.Kind.EARLIER_CONTRACT_PRICE)
+                .doesNotContain(ItemWarning.Kind.UNPRICED_BLUEPRINT);
+        assertThat(queries.breakdown(owner, id, POLARIZED.value()).built())
+                .extracting(AnalysisBreakdownV1.Built::me, AnalysisBreakdownV1.Built::earlierPriceFrom)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(0, found));
+    }
+
+    @Test
+    void anotherBlueprintNoContractOffersNowIsStillUnobtainableWhateverItsLastPrice() {
+        var owner = owner();
+        var id = editing.create(owner, "Drones", Set.of(4));
+        price(DRONE, "1000", "900");
+        store();
+        contracts(new PublicContract(9_700_103, "item_exchange", new BigDecimal("1000"), 5, Instant.now().minusSeconds(60),
+                Instant.now().plusSeconds(86400), 60003760L, 0.01));
+        esi.withdrawContracts();
+        market.refreshContracts(100);
+
+        runs.run(owner, id);
+
+        assertThat(market.lastBpcPrices(List.of(DRONE_BLUEPRINT), 0, 0)).containsKey(DRONE_BLUEPRINT);
+        assertThat(row(owner, id, DRONE).unobtainable()).isTrue();
     }
 
     @Test

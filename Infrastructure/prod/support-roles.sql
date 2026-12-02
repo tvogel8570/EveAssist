@@ -55,6 +55,7 @@ GRANT SELECT ON TABLE
     account_feature,
     adjusted_price,
     adjusted_price_fetch,
+    bpc_price_last,
     character,
     character_asset,
     character_blueprint,

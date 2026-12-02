@@ -272,6 +272,27 @@ class ItemEvaluationTest {
     }
 
     @Test
+    void anEarlierContractPriceIsChargedAsACurrentOneAndSaidToBeEarlier() {
+        kinds.put(PRODUCT, new ProductKind(TechLevel.TWO, ProductClass.POLARIZED_WEAPON, false));
+        offers.put(PRODUCT, BlueprintOffer.earlierContract(new BigDecimal("30"), java.time.Instant.parse("2026-11-01T00:00:00Z")));
+
+        var result = evaluate();
+
+        is(result.costPerUnit(), "530");
+        assertThat(result.seconds()).isEqualTo(6000);
+        assertThat(result.warnings()).containsExactly(new ItemWarning(Kind.CONTRACT_BLUEPRINT, PRODUCT),
+                new ItemWarning(Kind.EARLIER_CONTRACT_PRICE, PRODUCT));
+    }
+
+    @Test
+    void onlyAnEarlierContractPriceSaysWhenItWasFound() {
+        assertThatThrownBy(() -> new BlueprintOffer(BlueprintOffer.Source.CONTRACT, BigDecimal.ONE, java.time.Instant.EPOCH))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new BlueprintOffer(BlueprintOffer.Source.EARLIER_CONTRACT, BigDecimal.ONE, null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void aBlueprintOnlyContractsGiveThatNoneOffersLeavesNoCostOrMarginAndSaysSo() {
         kinds.put(PRODUCT, new ProductKind(TechLevel.TWO, ProductClass.POLARIZED_WEAPON, false));
         offers.put(PRODUCT, BlueprintOffer.NO_CONTRACT_PRICE);

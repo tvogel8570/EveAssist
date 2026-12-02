@@ -26,6 +26,8 @@ public record AnalysisBreakdownV1(
     public record Bought(int typeId, String name, long quantity, BigDecimal unitPrice, BigDecimal cost) {
     }
 
-    public record Built(int typeId, String name, long unitsNeeded, long unitsMade, long runs, int me, int te) {
+    /** @param earlierPriceFrom when its blueprint is charged at an earlier contract price, when that was found */
+    public record Built(int typeId, String name, long unitsNeeded, long unitsMade, long runs, int me, int te,
+                        java.time.Instant earlierPriceFrom) {
     }
 }
