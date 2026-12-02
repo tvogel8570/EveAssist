@@ -146,6 +146,8 @@ Decided with the developer on 2026-11-25 ([issue #64](https://github.com/tvogel8
 
 - Each account keeps **project defaults**, which a new project starts from and can change for itself: **every project setting except the buyer and the note** (price basis, hauling rate, contract fee,
   time value, quote step, quote mode, margin, premium, split policy and longest job, default facility, Industry, Advanced Industry, implant) and a level for **each time-saving skill any blueprint requires**.
+- **A default research facility** for copying and invention (decided 2026-12-02 for [market analysis
+  invention](market-analysis.md#invention), not built). A new analysis copies it. Projects use it when they invent.
 - They are edited on **one page of their own** (`/project-defaults`), linked from the Projects list and from the account page. A project has no "save as my defaults" button. The page can reset to the built-in values, after asking.
 - Layout (the developer chose it from [the mockup](../mockups/project-defaults.html) on 2026-11-26): **every setting visible**, grouped as Costing, Job splitting and Quote, then a **Builder** block, with **one Save** in a bar that stays in view. The
   skills are all listed in a section of the Builder block that is closed by default, **under the game's skill groups**, with **Set all** for a group.

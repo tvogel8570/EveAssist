@@ -95,6 +95,12 @@ An invented Tech II item is costed as if the user **invents the copies**, from a
   - Datacores and decryptors are bought at the analysis's **material price basis**.
 - **The Tech I copy is made by the user** with a copying job from the Tech I original. The original costs nothing when
   NPCs sell it, as today. Each attempt uses one run of the copy, so the cost per attempt is one run of copying.
+- **A Tech I original no NPC sells** (29 inventable Tech II products on 2026-12-02: the Triglavian and EDENCOM lines,
+  such as the Kikimora, Vedmak and Leshak, the Vorton and Entropic weapons, condenser packs and exotic plasma): one run
+  of its **Tech I copy is priced from contracts**, by the rule for a [Tech I blueprint no NPC sells](#the-ranking), and
+  with no offer the invented item is **unobtainable** (the developer, 2026-12-02). Those copies come from **loyalty
+  point stores as ME 0 / TE 0 copies** (the developer), so a contract price stands in for what the store charges.
+  Pricing an LP store offer is [later](#later).
 - **Decryptors: the best for each item.** Each item is costed with **no decryptor** and with **each of the 8**
   (the SDE's *Generic Decryptor* group), and the one that gives the **lowest cost per unit** is used and named. A
   decryptor changes the chance, the copy's runs and its ME and TE, so the materials change too.
@@ -105,14 +111,22 @@ An invented Tech II item is costed as if the user **invents the copies**, from a
 - **One copy a job.** No manufacturing job is larger than one invented copy's runs: 10 runs of a ship from 1-run copies
   are 10 jobs, and materials are rounded up for each job, as in the game.
 - **A research facility.** An analysis has a **second facility, for copying and invention**, apart from the one it
-  builds in (the developer, 2026-12-02).
+  builds in (the developer, 2026-12-02). A new analysis copies it from a new **default research facility** in the
+  [project defaults](projects.md#project-defaults), as it copies the build facility.
 - **Cost indices per activity, typed.** A facility gets a **copying** and an **invention** system cost index, typed like
   its manufacturing one (the developer, 2026-12-02; [Per activity](projects.md#system-cost-index-of-a-wormhole-system)
-  said they would come with the work that needs them). The fees are charged on **2% of the estimated item value**
+  said they would come with the work that needs them). **Typed now, from ESI later:** projects.md says a known-space
+  system's index comes from ESI, which the code does not do for manufacturing either
+  ([#103](https://github.com/tvogel8570/EveAssist/issues/103)). The fees are charged on **2% of the estimated item value**
   ([Costing components](costing-detail.md)).
 - **Marked as an estimate.** The chance formula is the community's, and the copying and invention fees have not been
   read in the game. Every invented item carries a warning that its blueprint cost is estimated, **until the
   [readings](costing-detail.md#8-invention-and-copy-readings) confirm them**, when the warning is removed.
+- **Invented parts** join the [parts switch](#how-an-item-is-costed) like any other (the developer, 2026-12-02): built
+  by invention when that is cheaper than buying, under *cheapest*. Each of the 12 Polarized weapons needs its Tech II
+  counterpart, and 93 faction and 9 officer items need one too.
+- **Invention time** has a **column of its own**: the expected copying and invention time for the item's runs. Build
+  time stays the manufacturing jobs (the developer, 2026-12-02).
 - **The breakdown** shows the decryptor chosen, the chance, the runs of a copy, the attempts expected for the item's
   runs, and the cost of the datacores, the decryptor, the Tech I copy and the two fees.
 
@@ -185,7 +199,7 @@ An invented Tech II item is costed as if the user **invents the copies**, from a
 ### Columns
 
 Margin % (on the selling price, as [projects](projects.md) define it), profit per unit, cost per unit, units traded a
-day, ISK traded a day, days traded, build time and warnings.
+day, ISK traded a day, days traded, build time, invention time ([Invention](#invention)) and warnings.
 - **This changes** the earlier requirement, which ranked by profit per day capped at a share of the daily volume
   ([Demand check](market-logistics.md#market-features)).
 - **Calculated on demand.** Market data is collected in the background, a ranking is worked out when the user asks, and
@@ -241,6 +255,7 @@ Chosen by the developer on 2026-11-27 from [the first mockup](../mockups/market-
 
 - Everything buildable, and the user's own blueprints with their real ME and TE (needs `industry` to read the blueprints
   that `inventory` holds, the same gap as [projects](projects.md) step 5).
+- Pricing a Tech I copy from a **loyalty point store** (LP and ISK), for the Triglavian and EDENCOM lines.
 - A blueprint cost per run **typed for an item**, in place of invention, for a user who buys the copies (the
   developer, 2026-12-02).
 - Tech III. It is left out of the first version.
@@ -455,14 +470,5 @@ not yet cover projects either ([#70](https://github.com/tvogel8570/EveAssist/iss
 
 1. **The threshold for unusual:** how far from the median, in the item's usual variation, over how many days? To be
    decided from two weeks of [collected prices](#our-own-price-history).
-2. **The research facility of a new analysis** ([Invention](#invention)): none, or the same as the facility it builds
-   in? The project defaults have one facility. With none, copying and invention fees would be missing, and the item
-   would say so, as a build with no facility does.
-3. **Invention and copying time in the build time column**, which today is all the manufacturing jobs of the item's
-   runs: add the expected attempts' invention and copying time, or show it apart?
-4. **A Tech I original that no NPC sells**, as the start of an invention: cost its copy from contracts, as for a Tech I
-   item, or leave the invented item unranked?
-5. **An invented item used as a part** of another: invent and build it too, or keep buying it as now?
-6. **Typed indices against ESI's.** [Projects](projects.md#system-cost-index-of-a-wormhole-system) says that outside
-   wormhole systems the index comes from ESI and is not typed, but every facility's manufacturing index is typed today.
-   Invention follows the code (typed). Found 2026-12-02; which one should hold for all three activities?
+
+The questions on invention were answered on 2026-12-02 and moved into [Invention](#invention).
