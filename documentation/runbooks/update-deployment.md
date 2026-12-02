@@ -449,17 +449,24 @@ them again to the release version and the short commit that was built).
    that `main` never claims a release that did not run.
    The first block writes the annotation to a file and opens `nano` on it: replace the two `<...>` lines (Keycloak, notes); the pull requests since the last release are filled in from git, each as a line starting with `- ` (git drops a line that starts with `#`), save with `Ctrl+O`
    and `Enter`, and leave with `Ctrl+X`. When `nano` has closed, the block creates the tag, unless a placeholder (`<commit>`, `<sha256:...>` or `<anything...>`) is still in the file, which it
-   prints instead of tagging (an annotation cannot be changed afterwards). If the tag already exists (an earlier try), it says so and stops before `nano` opens. It is one `{ ... }` group, so the whole block can be pasted at once:
+   prints instead of tagging (an annotation cannot be changed afterwards). If `VERSION` or `COMMIT` is empty, as in a new shell, it says so and does nothing:
+   without them it once looked up the image tag `-` and created a tag named only `v` on whatever was checked out. It also stops when ECR has no
+   image `$VERSION-$COMMIT`, which is what a `COMMIT` other than the built one gives: once it went on, and tagged the checked-out commit. If the tag already exists (an earlier try), it says so and stops before `nano` opens. It is one `{ ... }` group, so the whole block can be pasted at once:
    the shell reads all of it before `nano` starts, and nothing is left to be typed into the editor. The fence is not indented, because the end
    marker of a here-document must start the line. The image name has no registry host on purpose: it would carry the AWS account id into a
    public repository. The push is a separate block, run only after the tag shown above looks right.
 ```bash
 {
-if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
+if [ -z "${VERSION:-}" ] || [ -z "${COMMIT:-}" ]; then
+  echo "VERSION or COMMIT is empty (a new shell?): export VERSION=<release> COMMIT=<commit that was built>, then run this block again."
+elif git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
   echo "Tag v$VERSION already exists here. Read it: git tag -n9 v$VERSION. Not pushed and wrong: git tag -d v$VERSION, then run this block again."
 else
 APP_DIGEST=$(aws ecr describe-images --profile EveAssist-admin --repository-name eveassist-app \
   --image-ids imageTag=$VERSION-$COMMIT --query 'imageDetails[0].imageDigest' --output text)
+if [ -z "$APP_DIGEST" ] || [ "$APP_DIGEST" = None ]; then
+  echo "No image eveassist-app:$VERSION-$COMMIT in ECR. COMMIT must be the commit that was built (section 2), not what is checked out now. No tag created."
+else
 ANNOTATION=$(mktemp)
 PREV=$(git tag --list 'v*' --sort=-v:refname | grep -vx "v$VERSION" | head -1)
 PULLS=$(git log --merges --first-parent --format='%s%x09%b' $PREV..$COMMIT \
@@ -478,6 +485,7 @@ if grep -nE '<(commit|sha256|anything)' "$ANNOTATION"; then
   echo "The lines above still hold a placeholder: no tag created. Edit $ANNOTATION and run: git tag -a v$VERSION $COMMIT -F $ANNOTATION"
 else
   git tag -a v$VERSION $COMMIT -F "$ANNOTATION" && git tag -n9 v$VERSION
+fi
 fi
 fi
 }
