@@ -269,8 +269,8 @@ One use case, synchronous:
 1. Load the analysis; take the level one items under its branches from `sde`, leaving out
    [recipes that need their own product](https://github.com/tvogel8570/EveAssist/issues/76), and the **Tech II items that
    cannot be invented** (built 2026-12-02, `ItemRules.fromNpcsOrContracts`), which follow the blueprint rule below.
-   Invented Tech II is not ranked yet: it waits for invention, which takes the place of the typed cost per branch
-   (the developer, 2026-12-02).
+   Invented Tech II is not ranked yet: it waits for [invention](invention.md), which takes the place of the typed cost
+   per branch (the developer, 2026-12-02).
 2. Read the price snapshot (`PriceSnapshotService`) for the items and everything below them. With no snapshot the run is
    refused. **Refresh the adjusted prices**, as costing a project does, because nothing else keeps them current. ESI
    keeps them for an hour, and a failed refresh uses the stored ones. **This departs from the first proposal that a run
