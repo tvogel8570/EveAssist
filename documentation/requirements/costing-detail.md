@@ -599,6 +599,37 @@ ME −2, TE +2), the same Azbel and character.
 | Duration **02:36:24** (9,384 s) | 13,800 × 0.80 × 0.85 | Yes, as I1 |
 | Total job cost **185 ISK** | 2% of Damage Control II's value (153,706 with adjusted prices of 2026-11-30) at I1's terms: about 180 | **Close**: the gap fits two days of price movement. 2% of the Tech I item's value (5,517) would give about 6 ISK. The cost hover was not read |
 
+**The cost hover of I3**, read afterwards with an Optimized Attainment Decryptor selected (94.2% = 0.34 × 1.4583 × 1.9,
+and 12 runs = 10 + 2): estimated item value **157,700**, job cost base 2.0% 3,154, system cost index 1.94% 61, structure
+role bonus −4.0% −2, gross 59, SCC surcharge +4.00% JCB 126, total **185**. So the Tech II product's value, as in I1.
+
+### C1 and C2. Copying a Damage Control I and a Thorax, 2026-12-02
+
+Read by the developer in the same Azbel: one copy of 200 runs of a Damage Control I Blueprint (C1), and one copy of 10
+runs of a Thorax Blueprint (C2). The cost hover showed an **installed rig** as well as the structure's bonus, which the
+invention jobs did not.
+
+| Line | C1: Damage Control I, 200 runs | C2: Thorax, 10 runs |
+|---|---|---|
+| Estimated item value | 1,132,200 (5,661 a run) | 87,760,100 (8,776,010 a run) |
+| Job cost base, 2.0% EIV | 22,644 | 1,755,202 |
+| System cost index, 3.73% JCB | 844 | 65,443 (exactly **3.7285%**) |
+| Bonuses: installed rig −10.0%, structure role −4.0% | −115 | −8,900 |
+| Total job gross cost | 729 | 56,543 |
+| SCC surcharge, +4.00% JCB | 906 | 70,208 |
+| Total job cost | **1,635** | **126,751** |
+| Job duration | 16:19:12 (58,752 s, 293.76 a run) | 10:52:48 (39,168 s, 3,916.8 a run) |
+
+- **Settled:** a copying job is charged on a job cost base of **2% of the Tech I product's estimated item value, per run of
+  the copy**, with the **copying** index, which differs from invention's (3.7285% against 1.945% the same day).
+- **Settled:** the rig's and the structure's cost bonuses **multiply**: 65,443 × (1 − 0.90 × 0.96) = 8,900, where adding
+  them (14%) would give 9,162. The rig applies to copying and not to invention.
+- **Settled, time:** both copies took **0.408** of the SDE's copying time (720 and 9,600 seconds a run): 0.80 (structure)
+  × 0.85 (Advanced Industry V) × **0.80** (the rig's time bonus) × **0.75** (Science V). The developer confirmed Science V
+  and the Azbel's rigs: **Standup L-Set Blueprint Copy Optimization I** (SDE: time −20%, attribute 2593; cost −10%,
+  attribute 2595; ×1 in high-sec) and Standup L-Set ME Research Optimization I, which does not touch copying or
+  invention. Science's `copySpeedBonus` is −5% a level. Neither Science nor that rig showed in the invention jobs.
+
 **Settled by I1 to I3:** the chance formula at V, the decryptor's four modifiers (chance multiplied, runs, ME and TE
 added), the time bonuses (structure and Advanced Industry) and the job cost base for invention. **Still to read:**
 copying, a facility tax on an invention job, and research rigs.

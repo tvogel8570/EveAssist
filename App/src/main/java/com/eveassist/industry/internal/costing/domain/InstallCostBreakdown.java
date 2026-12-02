@@ -11,7 +11,7 @@ import org.jmolecules.ddd.annotation.ValueObject;
  * @param estimatedItemValue the value the lines are worked out from
  * @param systemCostIndexPercent the index used, in percent
  * @param jobFee the estimated item value times the index
- * @param structureBonus the structure's reduction of the job fee, a negative amount
+ * @param structureBonus the structure's and the rigs' reduction of the job fee together, a negative amount
  * @param grossCost the job fee less the bonus
  * @param facilityTax the facility's tax on the estimated item value
  * @param sccSurcharge the SCC surcharge on the estimated item value

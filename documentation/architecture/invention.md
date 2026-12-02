@@ -1,6 +1,6 @@
 # Invention: design and build order
 
-Status: **proposed**, drafted 2026-12-02. **Step 1 (the SDE) is built**; the rest is not. The requirements are in
+Status: **proposed**, drafted 2026-12-02. **Steps 1 (the SDE) and 2 (the invention costing) are built**; the rest is not. The requirements are in
 [Market analysis, Invention](../requirements/market-analysis.md#invention), with the facts they rest on in
 [What invention would need](../requirements/market-analysis.md#what-invention-would-need). The first user is the
 [market analysis](market-analysis.md); a [project](projects.md) is meant to use the same domain code later.
@@ -34,13 +34,16 @@ attempts        = runs the item needs / (chance × runs per copy)      (an expec
   facility's terms for that activity, which take the index, the structure bonus, the tax and the SCC surcharge all
   from that 2% base. For **invention** the product is the **Tech II** one, read in the game
   ([I1](../requirements/costing-detail.md#i1-invention-of-a-phobos-2026-12-02): 2% of 182,846,600, 214,560 ISK in all).
-  For **copying** it is taken to be the Tech I one, not yet read.
-- **Time** of an attempt: the SDE's copying time for one run and invention time, less the structure's time bonus and
-  **Advanced Industry** (3% a level), as the first reading showed for invention
-  ([I1](../requirements/costing-detail.md#i1-invention-of-a-phobos-2026-12-02): 128,100 × 0.80 × 0.85 = 87,108 s).
-  Copying is taken to follow the same rule until read. Research rigs are **not modelled**.
+  For **copying** it is the Tech I one, read in C1 and C2, and the activity's rig cost bonus multiplies the structure's.
+- **Time** of an attempt: the SDE's copying time for one run and invention time, less the structure's and the
+  activity's rig time bonuses and **Advanced Industry** (3% a level), and for copying **Science** too (5% a level), as
+  read ([I1](../requirements/costing-detail.md#i1-invention-of-a-phobos-2026-12-02): 128,100 × 0.80 × 0.85 = 87,108 s;
+  C2: 9,600 × 0.80 × 0.85 × 0.80 × 0.75 = 3,916.8 s a run).
 - **Several sources.** 7 Tech II blueprints can be invented from 2 or 3 Tech I blueprints (1,041 from one, checked
-  2026-12-02). Each source is costed and the cheapest per run is used.
+  2026-12-02). Each source is costed and the cheapest per run is used, for each decryptor option apart
+  (`InventionCosting.options`): none first, then the decryptors in the order given.
+- **Copying** is costed as one run per attempt, by the same time and fee rules as invention on 2% of the Tech I
+  product's value. It has not been read in the game.
 - **Tech III is left out**: the SDE keeps reverse engineering as the same activity (8). Only blueprints whose product is
   in the Tech II meta groups count as invented, and `ProductKind.invented` is read from the same recipes.
 
@@ -49,7 +52,7 @@ attempts        = runs the item needs / (chance × runs per copy)      (an expec
 | Module | Adds |
 |---|---|
 | `sde` | **Built** (2026-12-02): `SdeService.inventionOf` and `decryptors`. `InventionRecipe` for each invented Tech II blueprint: its Tech I source blueprints, each with its datacores and quantities, base chance, runs of the result and invention seconds, and the Tech I blueprint's copying seconds. `Decryptor` for each of the 8 in group 1304 (*Generic Decryptor*): chance multiplier, runs, ME and TE (attributes 1112, 1124, 1113, 1114). In memory, as the other industry data. |
-| `industry.internal.costing` | `InventionCosting`, pure domain code: for an invention recipe, a decryptor (or none), prices, adjusted prices and the research facility's two sets of terms, the `InventedCopy`: cost per run, ME, TE, runs per copy, chance, seconds per attempt and the lines of its cost. `PartChoice` learns to choose among several ways of building a part. |
+| `industry.internal.costing` | **Built** (2026-12-02, step 2): `InventionCosting`, pure domain code: for an invention recipe, a decryptor (or none), prices, adjusted prices and the research facility's two sets of terms, the `InventedCopy`: cost per run, ME, TE, runs per copy, chance, seconds per attempt and the lines of its cost. `PartChoice` learns to choose among several ways of building a part. |
 | `industry.internal.facility` | A copying and an invention cost index on a facility. Terms per activity. |
 | `industry.internal.project` | The default research facility in the project defaults. |
 | `industry.internal.analysis` | Ranking invented items, the decryptor choice, one copy a job, the research facility setting, the invention time column, warnings and breakdown. |
@@ -144,7 +147,7 @@ Each step is merged on its own, with its tests.
 | Step | Delivers | Checked by |
 |---|---|---|
 | 1. SDE (**built** 2026-12-02) | `InventionRecipe`, `Decryptor`, Tech II only | The loader's queries on the development SDE: **1,048** products from 1,056 sources, 7 with several, none missing a chance or a time; the **8** decryptors with the modifiers of [the requirements](../requirements/market-analysis.md#what-invention-would-need). Tests on the test SDE for several sources, reverse engineering left out, and unpublished and other groups' decryptors left out |
-| 2. Invention costing | `InventionCosting` and `InventedCopy`, pure | An Ishkur worked by hand, with and without a decryptor |
+| 2. Invention costing (**built** 2026-12-02) | `InventionCosting` and `InventedCopy`, pure; `JobCosting.estimatedItemValue` taken out of `JobCosting.cost`; `FacilityTerms.rigCostPercent`; the Science skill | The game readings I1 to I3, C1 and C2 instead of a hand-worked Ishkur: chance, ME, TE, runs, times and every line of three cost hovers. A Phobos attempt and run worked by hand. Five mutations (fee on the Tech I product, decryptor runs multiplied, Advanced Industry left out, rig and structure bonuses added, Science left out) each fail the tests |
 | 3. Facilities | Copying and invention indices, terms per activity, the default research facility | Pages and storage tests |
 | 4. Analysis | Invented items ranked, decryptor choice, one copy a job, research facility setting, warnings, breakdown, invention time | An invented item worked by hand against the result; a run of every branch timed |
 | 5. Invented parts | `PartChoice` with several ways | A Polarized weapon whose counterpart is cheaper to invent |
@@ -154,8 +157,15 @@ Each step is merged on its own, with its tests.
 
 1. ~~Invention's 2%~~: **settled** by [I1](../requirements/costing-detail.md#i1-invention-of-a-phobos-2026-12-02),
    the Tech II product's value, with the SCC surcharge on the 2% base too.
-2. **Research rigs** for copying and invention: not modelled until a reading shows them. Copying's time and cost are not
-   read yet.
+2. ~~Research rigs~~: **settled** for copying by C1 and C2 (a cost and a time bonus, per activity). No invention rig has
+   been read.
+
+Copying was read in [C1 and C2](../requirements/costing-detail.md#c1-and-c2-copying-a-damage-control-i-and-a-thorax-2026-12-02)
+(2026-12-02): its fee is as designed (2% of the Tech I product's value a run, its own index), with a **research rig's
+cost bonus** that multiplies the structure's, and its time is shortened by the structure, Advanced Industry, the rig's
+time bonus and **Science** (5% a level). Built in step 2: `FacilityTerms.rigCostPercent` (0 unless given, as for every
+manufacturing job) multiplied in `JobCosting.installCostLines`, and `InventionCosting.Skills.science`. **Rigs are per
+activity**: the copy rig showed on copying and not on invention, so step 3 stores rig bonuses for each activity.
 
 Decryptors were read in [I2 and I3](../requirements/costing-detail.md#i2-phobos-with-an-attainment-decryptor-2026-12-02)
 (2026-12-02): the chance is multiplied after skills, runs, ME and TE are added (an ME of 2 − 2 is 0), and a decryptor
