@@ -43,8 +43,9 @@ class ItemEvaluationTest {
     private Fees fees = fees("3.5", "1.5", "0");
     private final Map<TypeId, BlueprintOffer> offers = new HashMap<>();
 
+    /** An item whose blueprint is invented only at Tech II, as in the game but for the few that cannot be. */
     private static ProductKind kind(TechLevel level, ProductClass productClass) {
-        return new ProductKind(level, productClass);
+        return new ProductKind(level, productClass, level == TechLevel.TWO);
     }
 
     private static Fees fees(String tax, String broker, String flat) {
@@ -256,6 +257,50 @@ class ItemEvaluationTest {
 
         assertThat(result.parts().built()).containsExactly(PART);
         assertThat(result.warnings()).isEmpty();
+    }
+
+    @Test
+    void aTechTwoItemThatCannotBeInventedIsChargedForItsContractBlueprint() {
+        kinds.put(PRODUCT, new ProductKind(TechLevel.TWO, ProductClass.POLARIZED_WEAPON, false));
+        offers.put(PRODUCT, BlueprintOffer.contract(new BigDecimal("30")));
+
+        var result = evaluate();
+
+        // as a level one item's copy: ME 0, 1,000 ore at 5, and 10 runs at 30, over 10 units
+        is(result.costPerUnit(), "530");
+        assertThat(result.warnings()).containsExactly(new ItemWarning(Kind.CONTRACT_BLUEPRINT, PRODUCT));
+    }
+
+    @Test
+    void aBlueprintOnlyContractsGiveThatNoneOffersLeavesNoCostOrMarginAndSaysSo() {
+        kinds.put(PRODUCT, new ProductKind(TechLevel.TWO, ProductClass.POLARIZED_WEAPON, false));
+        offers.put(PRODUCT, BlueprintOffer.NO_CONTRACT_PRICE);
+
+        var result = evaluate();
+
+        assertThat(result.costPerUnit()).isNull();
+        assertThat(result.profitPerUnit()).isNull();
+        assertThat(result.marginPercent()).isNull();
+        assertThat(result.salePrice()).isNotNull();
+        assertThat(result.warnings()).containsExactly(new ItemWarning(Kind.UNPRICED_BLUEPRINT, PRODUCT));
+    }
+
+    @Test
+    void aPartWhoseContractBlueprintHasNoPriceIsBought() {
+        recipes.put(PRODUCT, new Recipe(PRODUCT, 1, 600, List.of(new RecipeMaterial(PART, 10))));
+        adjusted.put(PART, BigDecimal.ZERO);
+        recipes.put(PART, new Recipe(PART, 1, 100, List.of(new RecipeMaterial(ORE, 10))));
+        kinds.put(PART, new ProductKind(TechLevel.TWO, ProductClass.OTHER, false));
+        materialPrices.put(PART, new BigDecimal("1000"));
+        parts = PartsMode.BUILD;
+        offers.put(PART, BlueprintOffer.NO_CONTRACT_PRICE);
+
+        var result = evaluate();
+
+        assertThat(result.parts().bought()).containsExactly(PART);
+        assertThat(result.warnings()).isEmpty();
+        // 9 parts a run at ME 10, bought at 1,000
+        is(result.costPerUnit(), "9000");
     }
 
     @Test

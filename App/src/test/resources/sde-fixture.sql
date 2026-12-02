@@ -124,3 +124,17 @@ INSERT INTO sde."industryActivitySkills" VALUES
     (2003, 1, 3380, 1), (2003, 1, 11442, 3);
 INSERT INTO sde."dgmTypeAttributes" VALUES (11452, 1982, NULL, -2.0), (11442, 1982, NULL, -1.0);
 
+
+-- Tech II blueprints. The Zeta Freighter's is invented from the drone's (activity 8), so the freighter is not ranked yet.
+INSERT INTO sde."industryActivityProducts" VALUES (2022, 8, 2020, 1);
+-- A Polarized weapon with its real id, in a top branch of its own: Tech II, its blueprint cannot be invented, and no NPC
+-- sells it
+INSERT INTO sde."invGroups" VALUES (53, 7, 'Energy Weapon');
+INSERT INTO sde."invMarketGroups" VALUES (5, NULL, 'Sleeper Goods');
+INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published, "marketGroupID") VALUES
+    (34272, 53, 'Polarized Small Focused Pulse Laser', true, 5),
+    (34273, 4, 'Polarized Small Focused Pulse Laser Blueprint', true, NULL);
+INSERT INTO sde."invMetaTypes" VALUES (34272, NULL, 2);
+INSERT INTO sde."industryActivityProducts" VALUES (34273, 1, 34272, 1);
+INSERT INTO sde."industryActivity" VALUES (34273, 1, 600);
+INSERT INTO sde."industryActivityMaterials" VALUES (34273, 1, 34, 10);

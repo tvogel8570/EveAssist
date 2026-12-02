@@ -72,8 +72,9 @@ Sleeper Caches, so a day without an offer is a gap in the price, not a blueprint
   blueprint price. That item is shown **without a margin**, and named as having no blueprint price.
 - Other blueprints priced from contracts do not reuse an earlier price: with no offer, they are unobtainable as before.
 
-**Typed cost.** The user types a **blueprint cost per run** for **each chosen market branch**, and **a sub-group can
-override it**. It **covers the datacores and the other invention inputs**, so nothing is added for them. There is no
+**Typed cost.** *To be replaced by [invention](#what-invention-would-need) (the developer, 2026-12-02), whose
+requirements are not written yet. Until then, invented Tech II is not ranked.* The user types a **blueprint cost per
+run** for **each chosen market branch**, and **a sub-group can override it**. It **covers the datacores and the other invention inputs**, so nothing is added for them. There is no
 invention calculation and no contract price in this. A result that rests on a typed cost is **marked as rough**. A Tech
 II item **with no cost typed is shown without a margin**.
 

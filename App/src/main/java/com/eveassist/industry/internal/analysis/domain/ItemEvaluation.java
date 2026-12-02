@@ -14,7 +14,6 @@ import com.eveassist.industry.internal.project.costing.domain.ProjectWarning;
 import com.eveassist.industry.internal.project.domain.ProjectSettings;
 import com.eveassist.sde.ProductKind;
 import com.eveassist.sde.Recipe;
-import com.eveassist.sde.TechLevel;
 import com.eveassist.sde.TimeSkill;
 import com.eveassist.sde.TypeId;
 import java.math.BigDecimal;
@@ -29,7 +28,7 @@ import java.util.function.Function;
 
 /**
  * Works out the items of one analysis. A product is costed as a project of that one item is ({@link ProjectCosting}),
- * with no time value and no contract fee, jobs cut at least cost and no blueprint cost; selling, fees and margin are the
+ * with no time value and no contract fee, jobs cut at least cost and the blueprint cost of its offer; selling, fees and margin are the
  * analysis's own. It reads nothing: all it needs arrives as {@link Inputs}. Not safe to share between threads.
  */
 public final class ItemEvaluation {
@@ -62,8 +61,8 @@ public final class ItemEvaluation {
         this.inputs = inputs;
         this.parts = new PartChoice(inputs.recipes(), inputs.materialPrices(), inputs.adjustedPrices(),
                 part -> inputs.kinds().apply(part).filter(ItemRules::buildableAsPart)
-                        // a part whose blueprint cannot be bought is itself bought
-                        .filter(kind -> offer(part, kind).source() != BlueprintOffer.Source.UNOBTAINABLE)
+                        // a part whose blueprint cannot be bought, or has no price, is itself bought
+                        .filter(kind -> offer(part, kind).costKnown())
                         .map(kind -> new PartChoice.Build(terms(part, kind), offer(part, kind).costPerRun())));
         this.costing = new ProjectCosting(inputs.recipes(), inputs.materialPrices(), inputs.adjustedPrices(), inputs.volumes());
     }
@@ -98,6 +97,8 @@ public final class ItemEvaluation {
             var offer = offer(type, inputs.kinds().apply(type).orElseThrow());
             if (offer.source() == BlueprintOffer.Source.CONTRACT) {
                 warnings.add(new ItemWarning(ItemWarning.Kind.CONTRACT_BLUEPRINT, type));
+            } else if (offer.source() == BlueprintOffer.Source.NO_CONTRACT_PRICE) {
+                warnings.add(new ItemWarning(ItemWarning.Kind.UNPRICED_BLUEPRINT, type));
             } else if (offer.source() == BlueprintOffer.Source.UNOBTAINABLE) {
                 warnings.add(new ItemWarning(ItemWarning.Kind.UNOBTAINABLE_BLUEPRINT, type));
             }
@@ -109,7 +110,8 @@ public final class ItemEvaluation {
         BigDecimal costPerUnit = null;
         BigDecimal profit = null;
         BigDecimal margin = null;
-        boolean complete = warnings.stream().noneMatch(warning -> warning.kind() == ItemWarning.Kind.UNPRICED_MATERIAL);
+        boolean complete = warnings.stream().noneMatch(warning -> warning.kind() == ItemWarning.Kind.UNPRICED_MATERIAL
+                || warning.kind() == ItemWarning.Kind.UNPRICED_BLUEPRINT);
         if (complete) {
             costPerUnit = cost.deliveredCost().divide(BigDecimal.valueOf(units), SCALE, RoundingMode.HALF_UP);
             if (sale != null) {
@@ -140,13 +142,16 @@ public final class ItemEvaluation {
         return new ProjectBuild.Typed(terms(type, kind), offer(type, kind).costPerRun());
     }
 
-    /** The rule about blueprints that cannot be bought looks at level one only: invented ones are copies by nature. */
+    /**
+     * The rule about blueprints from NPCs and contracts does not look at invented ones, which are copies by nature, or at
+     * tier three.
+     */
     private BlueprintOffer offer(TypeId type, ProductKind kind) {
-        return kind.techLevel() == TechLevel.ONE ? inputs.blueprints().apply(type) : BlueprintOffer.MARKET;
+        return ItemRules.fromNpcsOrContracts(kind) ? inputs.blueprints().apply(type) : BlueprintOffer.MARKET;
     }
 
     private JobTerms terms(TypeId type, ProductKind kind) {
-        var efficiency = ItemRules.efficiency(kind, offer(type, kind).source());
+        var efficiency = ItemRules.efficiency(kind, offer(type, kind));
         var builder = settings.builder();
         var skills = inputs.timeSkills().apply(type).stream()
                 .map(skill -> new ProductSkill(builder.level(skill.skill()), skill.percentPerLevel())).toList();

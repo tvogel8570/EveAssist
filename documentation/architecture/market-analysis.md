@@ -252,9 +252,12 @@ for a part of a day (loads from 03:30 on). A full day of 48 has not been timed t
   meta group, is level one.
 - **Tech II components are level one** by this rule: Advanced Components and Advanced Capital Components have no meta
   group, and are ranked and built as parts already ([checked](../requirements/market-analysis.md#tech-ii-blueprints)).
-- **Proposed** (2026-12-02, for step 6): `MarketProduct` or `ProductKind` also says whether a Tech II product's
-  blueprint **can be invented**, that is, whether an invention job (`industryActivityProducts`, activity 8) makes it.
-  Of 1,068 published Tech II products, 20 cannot be (the Polarized weapons and 8 ships).
+- **Built** (2026-12-02, the first part of step 6): `ProductKind.invented` says whether a product's blueprint **is
+  invented**, that is, whether an invention job (`industryActivityProducts`, activity 8) makes it. Of 1,068 published
+  Tech II products, 20 cannot be (the Polarized weapons and 8 ships). `MarketProduct` does not carry it.
+- `ProductClass.POLARIZED_WEAPON`: the SDE has no mark for them (they are in the ordinary weapon groups), so
+  `ProductKinds` lists the 12 products by id (34272 to 34294, even ids), as it lists the capital groups. **A new
+  Polarized weapon has to be added there.**
 
 ## Running an analysis
 
@@ -264,9 +267,10 @@ for a part of a day (loads from 03:30 on). A full day of 48 has not been timed t
 One use case, synchronous:
 
 1. Load the analysis; take the level one items under its branches from `sde`, leaving out
-   [recipes that need their own product](https://github.com/tvogel8570/EveAssist/issues/76). Tech II comes in step 6:
-   **proposed**, an inventable one with the typed cost of its branch, one that cannot be invented by the blueprint rule
-   below.
+   [recipes that need their own product](https://github.com/tvogel8570/EveAssist/issues/76), and the **Tech II items that
+   cannot be invented** (built 2026-12-02, `ItemRules.fromNpcsOrContracts`), which follow the blueprint rule below.
+   Invented Tech II is not ranked yet: it waits for invention, which takes the place of the typed cost per branch
+   (the developer, 2026-12-02).
 2. Read the price snapshot (`PriceSnapshotService`) for the items and everything below them. With no snapshot the run is
    refused. **Refresh the adjusted prices**, as costing a project does, because nothing else keeps them current. ESI
    keeps them for an hour, and a failed refresh uses the stored ones. **This departs from the first proposal that a run
@@ -281,33 +285,34 @@ One use case, synchronous:
 - An item with an unpriced material has **no cost, profit or margin**. One that cannot be sold at the selling basis has a
   cost and no margin.
 - Jobs are cut at **least cost**, the built-in split of a project.
-- **Blueprints** (`BlueprintOffers`), for level one items and parts, and (**proposed**, step 6) Tech II ones that cannot
-  be invented ([the developer, 2026-12-02](../requirements/market-analysis.md#tech-ii-roughly)): one **NPCs sell** has no cost counted. One they
+- **Blueprints** (`BlueprintOffers`), for level one items and parts, and Tech II ones that cannot be invented (built
+  2026-12-02, [the developer's rule](../requirements/market-analysis.md#tech-ii-roughly)): one **NPCs sell** has no cost counted. One they
   do not sell is charged at its contract price per run, at ME 0 / TE 0, with a "rough" warning. One that neither
   offers marks its item **unobtainable**, and as a part it is **bought** (the developer, 2026-11-30). "NPCs sell" is
   that the SDE table `crpNPCCorporationTrades` lists the blueprint
   ([checked](../requirements/market-analysis.md#having-a-market-group-was-not-enough)). Contracts are asked for the
   copies at ME 0 / TE 0; where only better ones are offered their price is used and the item still costed at 0 / 0. A
   run asks for all those prices in **one read** before it costs anything (`MarketService.bpcPrices`).
-- **Polarized weapons** (**proposed**, step 6; the rule is the
-  [developer's, 2026-12-02](../requirements/market-analysis.md#tech-ii-roughly)): always the contract source, **never
-  unobtainable**. The SDE has no mark for them, so `ProductKinds` lists their 12 blueprints by id (34273 to 34295, odd
-  ids), as it lists the capital groups. **A new Polarized weapon has to be added there.**
-  - **The last contract price** is reused when no contract offers one (the developer, 2026-12-02). Contracts that leave
+- **Polarized weapons** (built 2026-12-02; the rule is the
+  [developer's](../requirements/market-analysis.md#tech-ii-roughly)): always the contract source, **never
+  unobtainable**. With no contract the offer is `NO_CONTRACT_PRICE`: the item has an `UNPRICED_BLUEPRINT` warning and
+  **no cost, profit or margin**, as with an unpriced material, it is costed as a copy at ME 0 / TE 0, and as a part it
+  is bought.
+  - **The last contract price** is reused when no contract offers one (the developer, 2026-12-02). **Not built yet**,
+    so until then the item has no margin as above. Contracts that leave
     ESI's list are deleted (`ContractRepository`), so nothing holds an earlier price today. Proposed: a `market` table
     `bpc_price_last` (`region_id`, `type_id`, `me`, `te`, `per_run`, `match`, `offers`, `runs_offered`, `as_of`), public
     data with no owner like the other market tables. After each contract load, the loader writes the ME 0 / TE 0 quote
     of every blueprint that has one, and leaves the rows of the others as they were.
   - `MarketService` gains a read of those rows. `BlueprintOffers` asks for them only for the Polarized blueprints that
     `bpcPrices` gave nothing for. The offer carries the quote's `as_of`, and the breakdown shows it as an earlier price.
-  - A Polarized blueprint with no current and no stored quote gets an unpriced-blueprint warning and no cost, profit or
-    margin, as an unpriced material does.
+  - A Polarized blueprint with no current and no stored quote keeps the `NO_CONTRACT_PRICE` offer.
   - Kept for every blueprint, not only the 12, so that the rule can be widened without waiting for prices to build
     up (the developer, 2026-12-02). One row per blueprint, region, ME and TE, updated in place, so it needs no
     retention rule: The Forge's contracts offered copies of **2,920** blueprint types on 2026-12-02, 1,075 of them at
     exactly ME 0 / TE 0. **Not measured:** how long writing them adds to a contract load.
-- **Parts.** Tech II and III parts are **bought**, because their blueprint cost is not worked out, except capital parts,
-  which are built at ME 10 / TE 10.
+- **Parts.** Invented Tech II and Tech III parts are **bought**, because their blueprint cost is not worked out, except
+  capital parts, which are built at ME 10 / TE 10. A Tech II part that cannot be invented follows the blueprint rule.
 - **Cheapest** (`PartChoice` in `costing`, agreed as an estimate): a part's unit cost is its materials, at their
   cheapest, plus its job fee, worked out once per run for a batch of 100 runs, and compared with its price. A part with
   no price is built. A part with a price is bought when its materials cannot be priced. A recipe that leads back to itself
@@ -434,7 +439,7 @@ Each step is merged on its own, with its tests, and is useful or observable by i
 | 3. First ranking | `sde` additions, `analysis` tables, named analyses, branches, Tech I run with cheapest parts, a plain sorted list | A few items worked by hand against the result |
 | 4. Filters | Volume filters, price warning, hiding unobtainable blueprints, contract prices | Cases from the measured data (Gnosis, a thin item, a copy-only blueprint) |
 | 5. Page | Settings sections, panel, sorting, show more, CSV, breadcrumb | Browser tests; a look at 1440 px and below |
-| 6. Tech II and projects | Whether a Tech II blueprint can be invented, typed costs per branch, the blueprint rule for Tech II that cannot be invented, Start a project | An analysis item and the project started from it have the same materials and blueprint cost, and the same install cost while the adjusted prices are unchanged |
+| 6. Tech II and projects | Whether a Tech II blueprint can be invented and the blueprint rule for Tech II that cannot be (built 2026-12-02), the last contract price, invention in place of typed costs per branch (the developer, 2026-12-02), Start a project | An analysis item and the project started from it have the same materials and blueprint cost, and the same install cost while the adjusted prices are unchanged |
 
 ## Open questions
 

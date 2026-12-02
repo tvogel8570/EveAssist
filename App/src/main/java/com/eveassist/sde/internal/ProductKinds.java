@@ -17,6 +17,12 @@ final class ProductKinds {
     private static final Set<Integer> CAPITAL_SHIP_GROUPS = Set.of(30, 485, 513, 547, 659, 883, 902, 1538, 4594, 5120);
     /** Capital Construction Components and Advanced Capital Construction Components. */
     private static final Set<Integer> CAPITAL_PART_GROUPS = Set.of(873, 913);
+    /**
+     * The 12 Polarized weapons. The SDE does not mark them: they are in the ordinary weapon groups. Their blueprints come
+     * only from Sleeper Caches, so a new one has to be added here.
+     */
+    private static final Set<Integer> POLARIZED_WEAPONS =
+            Set.of(34272, 34274, 34276, 34278, 34280, 34282, 34284, 34286, 34288, 34290, 34292, 34294);
     private static final int STRUCTURE_CATEGORY = 65;
     /** Tech II, and Structure Tech II. */
     private static final Set<Integer> TECH_TWO = Set.of(2, 53);
@@ -36,7 +42,10 @@ final class ProductKinds {
         return metaGroup == TECH_THREE ? TechLevel.THREE : TechLevel.ONE;
     }
 
-    static ProductClass productClass(int group, int category) {
+    static ProductClass productClass(int type, int group, int category) {
+        if (POLARIZED_WEAPONS.contains(type)) {
+            return ProductClass.POLARIZED_WEAPON;
+        }
         if (CAPITAL_SHIP_GROUPS.contains(group)) {
             return ProductClass.CAPITAL_SHIP;
         }

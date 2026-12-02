@@ -30,6 +30,7 @@ import org.springframework.stereotype.Component;
 public class IndustryData {
 
     private static final int MANUFACTURING = 1;
+    private static final int INVENTION = 8;
     /** The dogma attribute `manufactureTimePerLevel` of a skill. */
     private static final int MANUFACTURE_TIME_PER_LEVEL = 1982;
 
@@ -101,6 +102,10 @@ public class IndustryData {
                             new Blueprint(new TypeId(rs.getInt("typeID")), rs.getBoolean("sold")));
                 });
         blueprintsByProduct = Map.copyOf(byProduct);
+        // the blueprints an invention job makes
+        var invented = Set.copyOf(jdbc.sql("""
+                SELECT DISTINCT "productTypeID" FROM sde."industryActivityProducts" WHERE "activityID" = :activity
+                """).param("activity", INVENTION).query((rs, row) -> new TypeId(rs.getInt("productTypeID"))).list());
         var allKinds = new HashMap<TypeId, ProductKind>();
         jdbc.sql("""
                 SELECT t."typeID", g."groupID", g."categoryID", m."metaGroupID"
@@ -110,9 +115,11 @@ public class IndustryData {
                 .query(rs -> {
                     var type = new TypeId(rs.getInt("typeID"));
                     if (recipes.containsKey(type)) {
+                        var blueprint = blueprintsByProduct.get(type);
                         allKinds.put(type, new ProductKind(
                                 ProductKinds.techLevel(rs.getObject("metaGroupID", Integer.class)),
-                                ProductKinds.productClass(rs.getInt("groupID"), rs.getInt("categoryID"))));
+                                ProductKinds.productClass(type.value(), rs.getInt("groupID"), rs.getInt("categoryID")),
+                                blueprint != null && invented.contains(blueprint.type())));
                     }
                 });
         kinds = Map.copyOf(allKinds);
@@ -125,7 +132,7 @@ public class IndustryData {
                 """)
                 .query((rs, row) -> new MarketProduct(new TypeId(rs.getInt("typeID")), rs.getInt("marketGroupID"),
                         ProductKinds.techLevel(rs.getObject("metaGroupID", Integer.class)),
-                        ProductKinds.productClass(rs.getInt("groupID"), rs.getInt("categoryID"))))
+                        ProductKinds.productClass(rs.getInt("typeID"), rs.getInt("groupID"), rs.getInt("categoryID"))))
                 .list().stream()
                 .filter(product -> marketProducts.contains(product.type()) && canBeCosted(recipes.get(product.type())))
                 .collect(Collectors.groupingBy(MarketProduct::marketGroup));

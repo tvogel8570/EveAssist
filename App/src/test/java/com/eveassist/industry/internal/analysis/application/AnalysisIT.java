@@ -53,6 +53,8 @@ class AnalysisIT extends IntegrationTest {
     private static final TypeId MINERAL = PILOTS_MINERAL;
     private static final TypeId DRONE = new TypeId(1022);
     private static final TypeId DRONE_BLUEPRINT = new TypeId(2022);
+    private static final TypeId POLARIZED = new TypeId(34272);
+    private static final TypeId POLARIZED_BLUEPRINT = new TypeId(34273);
     private static final Instant PRICED_AT = Instant.parse("2026-11-29T12:00:00Z");
 
     @Autowired
@@ -344,9 +346,9 @@ class AnalysisIT extends IntegrationTest {
     }
 
     @Test
-    void onlyLevelOneProductsAreRanked() {
+    void anInventedProductIsNotRankedYet() {
         var owner = owner();
-        // branch 4 holds a tech II freighter, a silo that needs itself and a level one drone
+        // branch 4 holds a tech II freighter whose blueprint is invented, a silo that needs itself and a level one drone
         var id = editing.create(owner, "Others", Set.of(4));
 
         assertThat(runs.run(owner, id)).isEqualTo(1);
@@ -356,11 +358,54 @@ class AnalysisIT extends IntegrationTest {
     }
 
     private void contracts(PublicContract... offered) {
+        contractsFor(DRONE_BLUEPRINT, offered);
+    }
+
+    /** Each contract offers a copy of the blueprint: 5 runs at ME 0 and TE 0. */
+    private void contractsFor(TypeId blueprint, PublicContract... offered) {
         for (var contract : offered) {
-            // a copy of the drone's blueprint: 5 runs at ME 0 and TE 0
-            esi.contract(contract, List.of(new PublicContractItem(1, DRONE_BLUEPRINT.value(), 1, true, true, 0, 0, 5)));
+            esi.contract(contract, List.of(new PublicContractItem(1, blueprint.value(), 1, true, true, 0, 0, 5)));
         }
         market.refreshContracts(100);
+    }
+
+    @Test
+    void aPolarizedWeaponIsRankedAndChargedForItsBlueprintFromContracts() {
+        var owner = owner();
+        // branch 5 holds the Polarized weapon, a Tech II item whose blueprint cannot be invented
+        var id = editing.create(owner, "Sleeper", Set.of(5));
+        price(POLARIZED, "1000", "900");
+        store();
+        contractsFor(POLARIZED_BLUEPRINT, new PublicContract(9_700_101, "item_exchange", new BigDecimal("1000"), 5,
+                Instant.now().minusSeconds(60), Instant.now().plusSeconds(86400), 60003760L, 0.01));
+
+        runs.run(owner, id);
+
+        // 200 a run. 10 runs at ME 0 use 100 tritanium at 5, and the copy costs 2,000: 250 a weapon
+        var weapon = row(owner, id, POLARIZED);
+        is(weapon.costPerUnit(), "250");
+        assertThat(weapon.unobtainable()).isFalse();
+        assertThat(weapon.warnings()).extracting(AnalysisRow.Warning::kind).contains(ItemWarning.Kind.CONTRACT_BLUEPRINT);
+    }
+
+    @Test
+    void aPolarizedWeaponNoContractOffersIsListedWithoutAMarginAndNotAsUnobtainable() {
+        var owner = owner();
+        var id = editing.create(owner, "Sleeper", Set.of(5));
+        price(POLARIZED, "1000", "900");
+        store();
+        contractsFor(POLARIZED_BLUEPRINT);
+
+        runs.run(owner, id);
+
+        var weapon = row(owner, id, POLARIZED);
+        assertThat(weapon.unobtainable()).isFalse();
+        assertThat(weapon.marginPercent()).isNull();
+        assertThat(weapon.costPerUnit()).isNull();
+        assertThat(weapon.warnings()).extracting(AnalysisRow.Warning::kind).contains(ItemWarning.Kind.UNPRICED_BLUEPRINT);
+        // listed, as an item without a margin is at first
+        assertThat(queries.result(owner, id).rows()).extracting(AnalysisRow::typeId).containsExactly(POLARIZED.value());
+        assertThat(queries.result(owner, id).unobtainable()).isZero();
     }
 
     @Test

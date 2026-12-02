@@ -18,6 +18,7 @@ class SdeIndustryDataIT extends IntegrationTest {
     private static final TypeId ZETA_FREIGHTER = new TypeId(1020);
     private static final TypeId ZETA_SILO = new TypeId(1021);
     private static final TypeId ZETA_DRONE = new TypeId(1022);
+    private static final TypeId POLARIZED = new TypeId(34272);
 
     @Autowired
     SdeService sde;
@@ -32,7 +33,8 @@ class SdeIndustryDataIT extends IntegrationTest {
     @Test
     void marketProductsAreWhatABlueprintMakesAndTheMarketSells() {
         // Tritanium is sold but nothing makes it, and the Second Ship is made but has no market group
-        assertThat(sde.marketProducts()).containsExactlyInAnyOrder(HAULER, COMPONENT, ZETA_FREIGHTER, ZETA_SILO, ZETA_DRONE);
+        assertThat(sde.marketProducts()).containsExactlyInAnyOrder(HAULER, COMPONENT, ZETA_FREIGHTER, ZETA_SILO, ZETA_DRONE,
+                POLARIZED);
     }
 
     @Test
@@ -59,6 +61,15 @@ class SdeIndustryDataIT extends IntegrationTest {
     }
 
     @Test
+    void aProductSaysWhetherAnInventionJobMakesItsBlueprintAndAPolarizedWeaponIsKnownByItsId() {
+        assertThat(sde.productKind(ZETA_FREIGHTER)).contains(new ProductKind(TechLevel.TWO, ProductClass.CAPITAL_SHIP, true));
+        assertThat(sde.productKind(POLARIZED)).contains(new ProductKind(TechLevel.TWO, ProductClass.POLARIZED_WEAPON, false));
+        assertThat(sde.productKind(ZETA_DRONE)).contains(new ProductKind(TechLevel.ONE, ProductClass.OTHER, false));
+        assertThat(sde.marketProductsUnder(List.of(5)))
+                .containsExactly(new MarketProduct(POLARIZED, 5, TechLevel.TWO, ProductClass.POLARIZED_WEAPON));
+    }
+
+    @Test
     void aProductsBlueprintSaysWhetherNpcsSellIt() {
         assertThat(sde.blueprintOf(HAULER)).contains(new Blueprint(new TypeId(2001), true));
         assertThat(sde.blueprintOf(ZETA_DRONE)).contains(new Blueprint(new TypeId(2022), false));
@@ -72,7 +83,7 @@ class SdeIndustryDataIT extends IntegrationTest {
     void theMarketTreeHasEveryBranchWithTheOneItIsIn() {
         assertThat(sde.marketGroups()).containsExactlyInAnyOrder(new MarketGroup(2, null, "Test Goods"),
                 new MarketGroup(1, 2, "Test Branch"), new MarketGroup(3, 2, "Empty Branch"),
-                new MarketGroup(4, null, "Other Goods"));
+                new MarketGroup(4, null, "Other Goods"), new MarketGroup(5, null, "Sleeper Goods"));
     }
 
     @Test
