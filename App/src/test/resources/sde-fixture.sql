@@ -138,3 +138,32 @@ INSERT INTO sde."invMetaTypes" VALUES (34272, NULL, 2);
 INSERT INTO sde."industryActivityProducts" VALUES (34273, 1, 34272, 1);
 INSERT INTO sde."industryActivity" VALUES (34273, 1, 600);
 INSERT INTO sde."industryActivityMaterials" VALUES (34273, 1, 34, 10);
+
+-- Invention (activity 8) and copying (activity 5). The Zeta Freighter's blueprint is invented from the drone's blueprint
+-- and from the hauler's, each with its own chance, runs and datacores. The component's blueprint also "invents" Spare
+-- Hull A's, a level one item, as Tech III's reverse engineering shares the activity: that is not a Tech II invention.
+INSERT INTO sde."industryActivityProducts" VALUES (2001, 8, 2020, 3), (2002, 8, 2011, 1);
+CREATE TABLE sde."industryActivityProbabilities" ("typeID" integer, "activityID" integer, "productTypeID" integer,
+    probability numeric(3, 2));
+INSERT INTO sde."industryActivityProbabilities" VALUES (2022, 8, 2020, 0.30), (2001, 8, 2020, 0.25), (2002, 8, 2011, 0.50);
+INSERT INTO sde."industryActivity" VALUES (2022, 8, 63900), (2022, 5, 4800), (2001, 8, 50000), (2001, 5, 3000),
+    (2002, 8, 1000), (2002, 5, 100);
+INSERT INTO sde."invGroups" VALUES (333, 17, 'Datacores'), (1304, 17, 'Generic Decryptor'), (1305, 17, 'Decryptors - Sleepers');
+INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published) VALUES
+    (4001, 333, 'Datacore - Test Science', true), (4002, 333, 'Datacore - Other Science', true),
+    (4101, 1304, 'Accelerant Decryptor', true), (4102, 1304, 'Unpublished Decryptor', false),
+    (4103, 1305, 'Sleeper Data Crystals', true);
+INSERT INTO sde."industryActivityMaterials" VALUES (2022, 8, 4001, 2), (2022, 8, 4002, 2), (2001, 8, 4001, 8),
+    (2002, 8, 4002, 1);
+-- The Accelerant's real modifiers: chance x1.2, +1 run, +2 ME, +10 TE
+INSERT INTO sde."dgmTypeAttributes" VALUES (4101, 1112, NULL, 1.2), (4101, 1124, 1, NULL), (4101, 1113, 2, NULL),
+    (4101, 1114, 10, NULL), (4102, 1112, NULL, 1.5), (4103, 1112, NULL, 1.5);
+-- A second outcome of the drone's blueprint, as the Thorax's can be invented into a Deimos or a Phobos: the Zeta
+-- Interceptor, Tech II, with no market group so that no branch changes
+INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published) VALUES (1023, 1, 'Zeta Interceptor', true),
+    (2023, 4, 'Zeta Interceptor Blueprint', true);
+INSERT INTO sde."invMetaTypes" VALUES (1023, NULL, 2);
+INSERT INTO sde."industryActivityProducts" VALUES (2023, 1, 1023, 1), (2022, 8, 2023, 2);
+INSERT INTO sde."industryActivity" VALUES (2023, 1, 600);
+INSERT INTO sde."industryActivityMaterials" VALUES (2023, 1, 34, 20);
+INSERT INTO sde."industryActivityProbabilities" VALUES (2022, 8, 2023, 0.34);

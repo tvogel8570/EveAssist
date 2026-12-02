@@ -546,6 +546,63 @@ system, and ESI's `cost_index` and `adjusted_price` read right after:
 - **Invention.** The T1 blueprint copy used (its ME, TE and runs), the **datacores** and the **decryptor** (none first, then one), the facility, the same two hovers, and the shown **chance of success**, runs and ME/TE of
   the result. Datacores and decryptors are priced from the market, so only the install cost and the time are read here.
 
+### I1. Invention of a Phobos, 2026-12-02
+
+Read by the developer in the game's industry window. Thorax Blueprint copy (15 runs left), 1 job run, outcome Phobos
+Blueprint, no decryptor, Dodenvale Azbel (no rigs). The developer's character: the invention's three skills (Gallente
+Starship Engineering, High Energy Physics, Gallente Encryption Methods) at V, Advanced Industry V.
+
+| Shown | Worked out | Agrees |
+|---|---|---|
+| 8 + 8 datacores | SDE: 8 Datacore - Gallentean Starship Engineering, 8 Datacore - High Energy Physics | Yes |
+| **37.9%** success per run | 0.26 × (1 + (5 + 5) / 30 + 5 / 40) = 37.92% | **Yes**: the community's chance formula, at V |
+| Result **ME 2, TE 4, 1 run** | 2 and 4, the SDE's 1 run | Yes |
+| Duration **1D 00:11:48** (87,108 s) | 128,100 × 0.80 (Azbel) × 0.85 (Advanced Industry V, 3% a level) = 87,108 | **Yes**: the structure's time bonus and Advanced Industry apply to invention |
+| Total job cost **214,560 ISK** | See the cost hover below | **Yes** |
+
+**The cost hover**, read the same day:
+
+| Line | Shown | Worked out |
+|---|---|---|
+| Estimated item value (EIV) | 182,846,600 | The **Phobos's** materials at adjusted prices (181,650,051 with prices of 2026-11-30, 0.65% apart). The Thorax's would be 8,714,304 |
+| Job cost base (JCB), 2.0% EIV | 3,656,932 | 182,846,600 × 0.02 |
+| System cost index, 1.95% JCB | 71,128 | 71,128 ÷ 3,656,932 = **1.9450%** (the window rounds it) |
+| Structure role bonus, −4.0% | −2,845 | 71,128 × 0.04 |
+| Total job gross cost | 68,283 | |
+| SCC surcharge, +4.00% **JCB** | 146,277 | 3,656,932 × 0.04: on the job cost base, not on the EIV |
+| Total job cost | 214,560 | 68,283 + 146,277 (no facility tax) |
+
+**Settled:** an invention job's install cost is the manufacturing rule (`JobCosting.installCostLines`) applied to a
+**job cost base of 2% of the Tech II product's estimated item value**, per run. The index, the structure bonus and the
+SCC surcharge all apply to that base. **Not read yet:** a facility tax on an invention job (this one had none) and
+copying.
+
+### I2. Phobos with an Attainment Decryptor, 2026-12-02
+
+The same job as I1 with an Attainment Decryptor (the game's tooltip: probability +80%, runs +4, ME −1, TE +4).
+
+| Shown | Worked out | Agrees |
+|---|---|---|
+| **68.3%** success per run | 37.92% × 1.8 = 68.25% | **Yes**: the decryptor **multiplies** the chance after skills |
+| Result **ME 1, TE 8, 5 runs** | 2 − 1, 4 + 4, 1 + 4 | Yes |
+| Duration **1D 00:11:48**, cost **214,560 ISK** | As I1 | **Yes**: a decryptor changes neither the time nor the job cost |
+
+### I3. Damage Control II with an Augmentation Decryptor, 2026-12-02
+
+Damage Control I Blueprint copy, outcome Damage Control II Blueprint, Augmentation Decryptor (probability −40%, runs +9,
+ME −2, TE +2), the same Azbel and character.
+
+| Shown | Worked out | Agrees |
+|---|---|---|
+| **29.8%** success per run | 0.34 × 1.4583 × 0.6 = 29.75% | Yes |
+| Result **ME 0, TE 6, 19 runs** | 2 − 2, 4 + 2, **10 + 9** | **Yes**: the decryptor's runs are **added** to the base, not multiplied; ME 2 − 2 shows as 0 |
+| Duration **02:36:24** (9,384 s) | 13,800 × 0.80 × 0.85 | Yes, as I1 |
+| Total job cost **185 ISK** | 2% of Damage Control II's value (153,706 with adjusted prices of 2026-11-30) at I1's terms: about 180 | **Close**: the gap fits two days of price movement. 2% of the Tech I item's value (5,517) would give about 6 ISK. The cost hover was not read |
+
+**Settled by I1 to I3:** the chance formula at V, the decryptor's four modifiers (chance multiplied, runs, ME and TE
+added), the time bonuses (structure and Advanced Industry) and the job cost base for invention. **Still to read:**
+copying, a facility tax on an invention job, and research rigs.
+
 ## 9. Test for rigs, when one is available
 
 Not possible with the two Azbels (no rigs). With one rig fitted, the same Cap Booster 800 copy at ME 0 / TE 0, 100 runs, in a high-sec or a wormhole structure of the same type (Azbel), should show,

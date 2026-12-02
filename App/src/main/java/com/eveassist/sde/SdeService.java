@@ -86,6 +86,16 @@ public class SdeService {
         return data.productKind(product);
     }
 
+    /** How a Tech II product's blueprint is invented, or empty for one that is not invented (or is not Tech II). */
+    public Optional<InventionRecipe> inventionOf(TypeId product) {
+        return data.inventionOf(product);
+    }
+
+    /** The 8 decryptors an invention can use, in the order of their ids. */
+    public List<Decryptor> decryptors() {
+        return data.decryptors();
+    }
+
     /** The manufacturing blueprint of a product, or empty for an item none makes. */
     public Optional<Blueprint> blueprintOf(TypeId product) {
         return data.blueprintOf(product);

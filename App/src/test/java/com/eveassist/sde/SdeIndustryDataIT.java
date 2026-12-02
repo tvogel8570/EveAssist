@@ -70,6 +70,61 @@ class SdeIndustryDataIT extends IntegrationTest {
     }
 
     @Test
+    void aTechTwoProductsInventionHasEverySourceWithItsDatacoresChanceRunsAndTimes() {
+        var recipe = sde.inventionOf(ZETA_FREIGHTER).orElseThrow();
+
+        assertThat(recipe.blueprint()).isEqualTo(new TypeId(2020));
+        assertThat(recipe.sources()).containsExactly(
+                new InventionRecipe.Source(new TypeId(2001), List.of(new RecipeMaterial(new TypeId(4001), 8)),
+                        new BigDecimal("0.25"), 3, 50000, 3000),
+                new InventionRecipe.Source(new TypeId(2022),
+                        List.of(new RecipeMaterial(new TypeId(4001), 2), new RecipeMaterial(new TypeId(4002), 2)),
+                        new BigDecimal("0.30"), 1, 63900, 4800));
+        assertThat(sde.productKind(ZETA_FREIGHTER).orElseThrow().invented()).isTrue();
+    }
+
+    @Test
+    void aTechOneBlueprintWithTwoOutcomesIsASourceOfEachWithItsOwnChanceAndRuns() {
+        // the drone's blueprint invents the freighter's and the interceptor's, as the Thorax's does the Deimos and Phobos
+        var interceptor = sde.inventionOf(new TypeId(1023)).orElseThrow();
+        var fromDrone = sde.inventionOf(ZETA_FREIGHTER).orElseThrow().sources().stream()
+                .filter(source -> source.blueprint().equals(new TypeId(2022))).findFirst().orElseThrow();
+
+        assertThat(interceptor.blueprint()).isEqualTo(new TypeId(2023));
+        assertThat(interceptor.sources()).singleElement().satisfies(source -> {
+            assertThat(source.blueprint()).isEqualTo(new TypeId(2022));
+            assertThat(source.chance()).isEqualByComparingTo("0.34");
+            assertThat(source.runs()).isEqualTo(2);
+            // the attempt's datacores and time are the blueprint's, whatever the outcome
+            assertThat(source.datacores()).isEqualTo(fromDrone.datacores());
+            assertThat(source.inventionSeconds()).isEqualTo(fromDrone.inventionSeconds());
+        });
+        assertThat(fromDrone.chance()).isEqualByComparingTo("0.30");
+        assertThat(sde.productKind(new TypeId(1023)).orElseThrow().invented()).isTrue();
+    }
+
+    @Test
+    void reverseEngineeringALevelOneItemIsNotAnInvention() {
+        // the component's blueprint makes Spare Hull A's by activity 8, as Tech III's reverse engineering does
+        var spareHull = new TypeId(1011);
+
+        assertThat(sde.inventionOf(spareHull)).isEmpty();
+        assertThat(sde.productKind(spareHull).orElseThrow().invented()).isFalse();
+        assertThat(sde.inventionOf(ZETA_DRONE)).isEmpty();
+    }
+
+    @Test
+    void theDecryptorsAreThePublishedOnesOfTheGenericGroupWithTheirModifiers() {
+        assertThat(sde.decryptors()).singleElement().satisfies(decryptor -> {
+            assertThat(decryptor.type()).isEqualTo(new TypeId(4101));
+            assertThat(decryptor.chanceMultiplier()).isEqualByComparingTo("1.2");
+            assertThat(decryptor.runs()).isEqualTo(1);
+            assertThat(decryptor.me()).isEqualTo(2);
+            assertThat(decryptor.te()).isEqualTo(10);
+        });
+    }
+
+    @Test
     void aProductsBlueprintSaysWhetherNpcsSellIt() {
         assertThat(sde.blueprintOf(HAULER)).contains(new Blueprint(new TypeId(2001), true));
         assertThat(sde.blueprintOf(ZETA_DRONE)).contains(new Blueprint(new TypeId(2022), false));

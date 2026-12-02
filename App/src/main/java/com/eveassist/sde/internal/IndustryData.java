@@ -6,6 +6,8 @@ import java.util.ArrayDeque;
 import com.eveassist.sde.Blueprint;
 import com.eveassist.sde.MarketProduct;
 import com.eveassist.sde.ProductKind;
+import com.eveassist.sde.Decryptor;
+import com.eveassist.sde.InventionRecipe;
 import com.eveassist.sde.MarketGroup;
 import com.eveassist.sde.ItemType;
 import com.eveassist.sde.Recipe;
@@ -31,6 +33,11 @@ public class IndustryData {
 
     private static final int MANUFACTURING = 1;
     private static final int INVENTION = 8;
+    private static final int COPYING = 5;
+    /** The 8 decryptors an invention can use. Other groups named after decryptors hold no invention modifiers. */
+    private static final int GENERIC_DECRYPTOR_GROUP = 1304;
+    /** Tech II and Structure Tech II: invention makes these. Activity 8 is also Tech III's reverse engineering. */
+    private static final List<Integer> TECH_TWO_META_GROUPS = List.of(2, 53);
     /** The dogma attribute `manufactureTimePerLevel` of a skill. */
     private static final int MANUFACTURE_TIME_PER_LEVEL = 1982;
 
@@ -48,6 +55,8 @@ public class IndustryData {
     private final Set<TypeId> abyssalTypes;
     private final Map<TypeId, BigDecimal> volumes;
     private final Map<TypeId, List<TimeSkill>> timeSkills;
+    private final Map<TypeId, InventionRecipe> inventions;
+    private final List<Decryptor> decryptors;
 
     IndustryData(JdbcClient jdbc) {
         version = jdbc.sql("SELECT name FROM sde.sde_version ORDER BY imported_at DESC LIMIT 1")
@@ -102,10 +111,8 @@ public class IndustryData {
                             new Blueprint(new TypeId(rs.getInt("typeID")), rs.getBoolean("sold")));
                 });
         blueprintsByProduct = Map.copyOf(byProduct);
-        // the blueprints an invention job makes
-        var invented = Set.copyOf(jdbc.sql("""
-                SELECT DISTINCT "productTypeID" FROM sde."industryActivityProducts" WHERE "activityID" = :activity
-                """).param("activity", INVENTION).query((rs, row) -> new TypeId(rs.getInt("productTypeID"))).list());
+        inventions = Map.copyOf(loadInventions(jdbc));
+        decryptors = List.copyOf(loadDecryptors(jdbc));
         var allKinds = new HashMap<TypeId, ProductKind>();
         jdbc.sql("""
                 SELECT t."typeID", g."groupID", g."categoryID", m."metaGroupID"
@@ -115,11 +122,10 @@ public class IndustryData {
                 .query(rs -> {
                     var type = new TypeId(rs.getInt("typeID"));
                     if (recipes.containsKey(type)) {
-                        var blueprint = blueprintsByProduct.get(type);
                         allKinds.put(type, new ProductKind(
                                 ProductKinds.techLevel(rs.getObject("metaGroupID", Integer.class)),
                                 ProductKinds.productClass(type.value(), rs.getInt("groupID"), rs.getInt("categoryID")),
-                                blueprint != null && invented.contains(blueprint.type())));
+                                inventions.containsKey(type)));
                     }
                 });
         kinds = Map.copyOf(allKinds);
@@ -250,6 +256,84 @@ public class IndustryData {
                 .list();
         skills.replaceAll((product, list) -> List.copyOf(list));
         return skills;
+    }
+
+    /**
+     * For each Tech II product, how its blueprint is invented, from every published Tech I blueprint that can invent it.
+     * In the SDE of 2026-12-02 every source had a chance, an invention time and a copying time.
+     */
+    private static Map<TypeId, InventionRecipe> loadInventions(JdbcClient jdbc) {
+        record Key(int product, int blueprint, int source) {
+        }
+        var sources = new java.util.LinkedHashMap<Key, InventionRecipe.Source>();
+        jdbc.sql("""
+                SELECT made."productTypeID" AS product, inv."productTypeID" AS blueprint, inv."typeID" AS source, inv.quantity AS runs,
+                    prob.probability AS chance, it.time AS invention_seconds, ct.time AS copying_seconds
+                FROM sde."industryActivityProducts" inv
+                JOIN sde."invTypes" source ON source."typeID" = inv."typeID" AND source.published
+                JOIN sde."invTypes" result ON result."typeID" = inv."productTypeID" AND result.published
+                JOIN sde."industryActivityProducts" made ON made."typeID" = inv."productTypeID" AND made."activityID" = :manufacturing
+                JOIN sde."invMetaTypes" meta ON meta."typeID" = made."productTypeID" AND meta."metaGroupID" IN (:techTwo)
+                JOIN sde."industryActivityProbabilities" prob ON prob."typeID" = inv."typeID"
+                    AND prob."activityID" = inv."activityID" AND prob."productTypeID" = inv."productTypeID"
+                JOIN sde."industryActivity" it ON it."typeID" = inv."typeID" AND it."activityID" = inv."activityID"
+                JOIN sde."industryActivity" ct ON ct."typeID" = inv."typeID" AND ct."activityID" = :copying
+                WHERE inv."activityID" = :invention
+                ORDER BY made."productTypeID", inv."typeID"
+                """)
+                .param("manufacturing", MANUFACTURING).param("invention", INVENTION).param("copying", COPYING)
+                .param("techTwo", TECH_TWO_META_GROUPS)
+                .query((rs, row) -> sources.put(
+                        new Key(rs.getInt("product"), rs.getInt("blueprint"), rs.getInt("source")),
+                        new InventionRecipe.Source(new TypeId(rs.getInt("source")), List.of(), rs.getBigDecimal("chance"),
+                                rs.getInt("runs"), rs.getInt("invention_seconds"), rs.getInt("copying_seconds"))))
+                .list();
+        var datacores = new HashMap<Integer, List<RecipeMaterial>>();
+        jdbc.sql("""
+                SELECT "typeID", "materialTypeID", quantity FROM sde."industryActivityMaterials"
+                WHERE "activityID" = :invention ORDER BY "typeID", "materialTypeID"
+                """).param("invention", INVENTION)
+                .query((rs, row) -> datacores.computeIfAbsent(rs.getInt("typeID"), key -> new ArrayList<>())
+                        .add(new RecipeMaterial(new TypeId(rs.getInt("materialTypeID")), rs.getLong("quantity"))))
+                .list();
+        var byProduct = new java.util.LinkedHashMap<Key, List<InventionRecipe.Source>>();
+        sources.forEach((key, source) -> byProduct
+                .computeIfAbsent(new Key(key.product(), key.blueprint(), 0), ignored -> new ArrayList<>())
+                .add(new InventionRecipe.Source(source.blueprint(),
+                        datacores.getOrDefault(source.blueprint().value(), List.of()), source.chance(), source.runs(),
+                        source.inventionSeconds(), source.copyingSeconds())));
+        var result = new HashMap<TypeId, InventionRecipe>();
+        byProduct.forEach((key, list) -> result.put(new TypeId(key.product()),
+                new InventionRecipe(new TypeId(key.product()), new TypeId(key.blueprint()), list)));
+        return result;
+    }
+
+    /** The decryptors of the generic group that are published, with their four invention modifiers. */
+    private static List<Decryptor> loadDecryptors(JdbcClient jdbc) {
+        return jdbc.sql("""
+                SELECT t."typeID",
+                    max(coalesce(a."valueFloat", a."valueInt")) FILTER (WHERE a."attributeID" = 1112) AS chance,
+                    max(coalesce(a."valueFloat", a."valueInt")) FILTER (WHERE a."attributeID" = 1124) AS runs,
+                    max(coalesce(a."valueFloat", a."valueInt")) FILTER (WHERE a."attributeID" = 1113) AS me,
+                    max(coalesce(a."valueFloat", a."valueInt")) FILTER (WHERE a."attributeID" = 1114) AS te
+                FROM sde."invTypes" t
+                JOIN sde."dgmTypeAttributes" a ON a."typeID" = t."typeID"
+                WHERE t."groupID" = :decryptors AND t.published
+                GROUP BY t."typeID"
+                ORDER BY t."typeID"
+                """).param("decryptors", GENERIC_DECRYPTOR_GROUP)
+                .query((rs, row) -> new Decryptor(new TypeId(rs.getInt("typeID")),
+                        BigDecimal.valueOf(rs.getDouble("chance")), (int) Math.round(rs.getDouble("runs")),
+                        (int) Math.round(rs.getDouble("me")), (int) Math.round(rs.getDouble("te"))))
+                .list();
+    }
+
+    public Optional<InventionRecipe> inventionOf(TypeId product) {
+        return Optional.ofNullable(inventions.get(product));
+    }
+
+    public List<Decryptor> decryptors() {
+        return decryptors;
     }
 
     private static Map<TypeId, Recipe> loadBlueprintRecipes(JdbcClient jdbc, Map<TypeId, Recipe> recipes) {

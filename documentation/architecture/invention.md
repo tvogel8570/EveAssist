@@ -1,6 +1,6 @@
 # Invention: design and build order
 
-Status: **proposed**, drafted 2026-12-02. Nothing here is built. The requirements are in
+Status: **proposed**, drafted 2026-12-02. **Step 1 (the SDE) is built**; the rest is not. The requirements are in
 [Market analysis, Invention](../requirements/market-analysis.md#invention), with the facts they rest on in
 [What invention would need](../requirements/market-analysis.md#what-invention-would-need). The first user is the
 [market analysis](market-analysis.md); a [project](projects.md) is meant to use the same domain code later.
@@ -22,29 +22,33 @@ attempts        = runs the item needs / (chance × runs per copy)      (an expec
   invention's skills are science and which encryption does not matter at V. Inventions require 2 to 4 skills in the SDE
   (6, 1,015 and 95 blueprints with 2, 3 and 4), and which ones the formula reads only matters once a character's skills
   are applied ([#71](https://github.com/tvogel8570/EveAssist/issues/71)).
-- **The formula is the community's**, and every invented item carries a warning that its cost is estimated until the
+- **The formula is the community's**. The readings agree with it at V, with and without a decryptor. The first reading ([I1](../requirements/costing-detail.md#i1-invention-of-a-phobos-2026-12-02))
+  agrees with it at V (37.9% for a base of 26%). Every invented item carries a warning that its cost is estimated until the
   [readings](../requirements/costing-detail.md#8-invention-and-copy-readings) check it (agreed).
 - **One run of a Tech I copy**: the install cost of one copying run, from the Tech I original, which costs nothing when
   NPCs sell it. When no NPC sells it (29 products, the Triglavian and EDENCOM lines), one run of a contract copy at its
   price per run, by the rule of `BlueprintOffers`; with no offer the invented item is **unobtainable** (agreed). Every
   Tech I blueprint that starts a Tech II invention has a copying activity in the SDE (checked 2026-12-02).
 - **Install costs of copying and invention** are `JobCosting.installCostLines` on a base of **2% of the estimated item
-  value** of the Tech I product's manufacturing materials (adjusted prices × base quantities), per run, with the
-  research facility's terms for that activity. **To be read in the game**: whether invention's 2% is of the Tech I or
-  the Tech II product's value; the readings say which.
-- **Time** of an attempt: the SDE's copying time for one run and invention time, less the structure's time bonus.
-  Skills that may shorten them (Advanced Industry, for example) and research rigs are **not modelled**, and the readings
-  decide whether they should be.
+  value** (adjusted prices × base quantities of a product's manufacturing materials), per run, with the research
+  facility's terms for that activity, which take the index, the structure bonus, the tax and the SCC surcharge all
+  from that 2% base. For **invention** the product is the **Tech II** one, read in the game
+  ([I1](../requirements/costing-detail.md#i1-invention-of-a-phobos-2026-12-02): 2% of 182,846,600, 214,560 ISK in all).
+  For **copying** it is taken to be the Tech I one, not yet read.
+- **Time** of an attempt: the SDE's copying time for one run and invention time, less the structure's time bonus and
+  **Advanced Industry** (3% a level), as the first reading showed for invention
+  ([I1](../requirements/costing-detail.md#i1-invention-of-a-phobos-2026-12-02): 128,100 × 0.80 × 0.85 = 87,108 s).
+  Copying is taken to follow the same rule until read. Research rigs are **not modelled**.
 - **Several sources.** 7 Tech II blueprints can be invented from 2 or 3 Tech I blueprints (1,041 from one, checked
   2026-12-02). Each source is costed and the cheapest per run is used.
 - **Tech III is left out**: the SDE keeps reverse engineering as the same activity (8). Only blueprints whose product is
-  in the Tech II meta groups count as invented.
+  in the Tech II meta groups count as invented, and `ProductKind.invented` is read from the same recipes.
 
 ## Where the code lives
 
 | Module | Adds |
 |---|---|
-| `sde` | `InventionRecipe` for each invented Tech II blueprint: its Tech I source blueprints, each with its datacores and quantities, base chance, runs of the result and invention seconds, and the Tech I blueprint's copying seconds. `Decryptor` for each of the 8 in group 1304 (*Generic Decryptor*): chance multiplier, runs, ME and TE (attributes 1112, 1124, 1113, 1114). In memory, as the other industry data. |
+| `sde` | **Built** (2026-12-02): `SdeService.inventionOf` and `decryptors`. `InventionRecipe` for each invented Tech II blueprint: its Tech I source blueprints, each with its datacores and quantities, base chance, runs of the result and invention seconds, and the Tech I blueprint's copying seconds. `Decryptor` for each of the 8 in group 1304 (*Generic Decryptor*): chance multiplier, runs, ME and TE (attributes 1112, 1124, 1113, 1114). In memory, as the other industry data. |
 | `industry.internal.costing` | `InventionCosting`, pure domain code: for an invention recipe, a decryptor (or none), prices, adjusted prices and the research facility's two sets of terms, the `InventedCopy`: cost per run, ME, TE, runs per copy, chance, seconds per attempt and the lines of its cost. `PartChoice` learns to choose among several ways of building a part. |
 | `industry.internal.facility` | A copying and an invention cost index on a facility. Terms per activity. |
 | `industry.internal.project` | The default research facility in the project defaults. |
@@ -139,7 +143,7 @@ Each step is merged on its own, with its tests.
 
 | Step | Delivers | Checked by |
 |---|---|---|
-| 1. SDE | `InventionRecipe`, `Decryptor`, Tech II only | The Ishkur's recipe and the 8 decryptors against the SDE; the 7 with several sources |
+| 1. SDE (**built** 2026-12-02) | `InventionRecipe`, `Decryptor`, Tech II only | The loader's queries on the development SDE: **1,048** products from 1,056 sources, 7 with several, none missing a chance or a time; the **8** decryptors with the modifiers of [the requirements](../requirements/market-analysis.md#what-invention-would-need). Tests on the test SDE for several sources, reverse engineering left out, and unpublished and other groups' decryptors left out |
 | 2. Invention costing | `InventionCosting` and `InventedCopy`, pure | An Ishkur worked by hand, with and without a decryptor |
 | 3. Facilities | Copying and invention indices, terms per activity, the default research facility | Pages and storage tests |
 | 4. Analysis | Invented items ranked, decryptor choice, one copy a job, research facility setting, warnings, breakdown, invention time | An invented item worked by hand against the result; a run of every branch timed |
@@ -148,6 +152,12 @@ Each step is merged on its own, with its tests.
 
 ## Open questions
 
-1. **Invention's 2%**: of the Tech I or the Tech II product's estimated value? Settled by the readings (step 6).
-2. **Time skills and research rigs** for copying and invention: not modelled until the readings show them.
+1. ~~Invention's 2%~~: **settled** by [I1](../requirements/costing-detail.md#i1-invention-of-a-phobos-2026-12-02),
+   the Tech II product's value, with the SCC surcharge on the 2% base too.
+2. **Research rigs** for copying and invention: not modelled until a reading shows them. Copying's time and cost are not
+   read yet.
+
+Decryptors were read in [I2 and I3](../requirements/costing-detail.md#i2-phobos-with-an-attainment-decryptor-2026-12-02)
+(2026-12-02): the chance is multiplied after skills, runs, ME and TE are added (an ME of 2 − 2 is 0), and a decryptor
+changes neither the job's time nor its cost. The design above already assumed all four.
 3. **Speed** of 9 costings per invented item: measured in step 4.
