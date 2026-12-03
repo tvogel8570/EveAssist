@@ -45,9 +45,9 @@ public final class ItemRules {
         return kind.techLevel() == TechLevel.ONE || kind.techLevel() == TechLevel.TWO && !kind.invented();
     }
 
-    /** Whether the item is ranked: invention and tech III are not costed yet. */
+    /** Whether the item is ranked: tier three is not costed yet. An invented item is, from the copies the user invents. */
     public static boolean ranked(ProductKind kind) {
-        return fromNpcsOrContracts(kind);
+        return fromNpcsOrContracts(kind) || kind.invented();
     }
 
     /**

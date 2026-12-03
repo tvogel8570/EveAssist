@@ -248,7 +248,8 @@ class AnalysisPagesIT extends IntegrationTest {
 
         var html = page(sub, id);
         assertThat(html).contains("id=\"filter-form\"", "name=\"minDaysTraded\"", "value=\"10\"", "value=\"10000000\"",
-                "no history yet", "Showing 2 of 2 listed, from 3 items", "1 with unobtainable blueprints")
+                // branch 4's invented freighter has no sale price here, so it is listed without a margin
+                "no history yet", "Showing 3 of 3 listed, from 4 items", "1 with unobtainable blueprints")
                 .doesNotContain("id=\"item-1022\"");
 
         var list = mvc.perform(filters(sub, id, "0", "0").param("showUnobtainable", "true")).andExpect(status().isOk())
@@ -256,7 +257,8 @@ class AnalysisPagesIT extends IntegrationTest {
 
         // the list alone, without the page around it
         assertThat(list).contains("id=\"result-list\"", "id=\"item-1022\"", "Blueprint not obtainable: Zeta Drone",
-                "Showing 3 of 3 listed").doesNotContain("??", "<html", "id=\"filter-form\"");
+                // the freighter without a margin is now left out: that box is not ticked
+                "Showing 3 of 3 listed", "1 without a margin").doesNotContain("??", "<html", "id=\"filter-form\"");
         var kept = queries.get(viewer, id).analysis().filters();
         assertThat(kept.minDaysTraded()).isZero();
         assertThat(kept.showUnobtainable()).isTrue();
@@ -291,6 +293,44 @@ class AnalysisPagesIT extends IntegrationTest {
         assertThat(first).contains("Showing 1 of 2 listed, from 2 items", "id=\"show-more\"", "show=201", "id=\"item-1001\"")
                 .doesNotContain("id=\"item-1002\"");
         assertThat(page(sub, address(id) + "?show=-5")).contains("Showing 0 of 2 listed, from 2 items");
+    }
+
+    /**
+     * The developer ran every branch with a research facility that had no copying or invention index (2026-12-03): every
+     * invented item was without a cost, said only at the end of the list in each row. It is said once above the list now,
+     * with the fix.
+     */
+    @Test
+    void whatTheResearchFacilityLacksIsSaidOnceAboveTheListWithWhereToFixIt() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var id = analysisOf(viewer, 4);
+        prices(Map.of(TRITANIUM, price("5"), new TypeId(4001), price("100"), new TypeId(4002), price("50"),
+                new TypeId(1020), price("100000")));
+
+        mvc.perform(posting(sub, address(id) + "/run"));
+        var noResearch = page(sub, id);
+        assertThat(noResearch).contains("id=\"research-notice\"",
+                "1 invented item was run with no research facility").doesNotContain("id=\"research-fix\"");
+
+        // a research facility that copies and invents, with no index typed for either
+        var lab = UUID.randomUUID();
+        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Test Lab') RETURNING id) "
+                        + "INSERT INTO facility_service (facility_id, service) SELECT id, s FROM f, unnest(ARRAY['research_lab', 'invention_lab']) s")
+                .param("id", lab).param("owner", viewer.accountId().value()).update();
+        var was = queries.get(viewer, id).analysis();
+        editing.configure(viewer, id, was.version(), new com.eveassist.industry.internal.analysis.domain.AnalysisSettings(null,
+                new com.eveassist.industry.FacilityId(lab), was.settings().builder(), was.settings().haulingPerCubicMeter(),
+                was.settings().materialPrice(), was.settings().parts(), was.settings().selling(), was.settings().fees()), was.branches());
+        mvc.perform(posting(sub, address(id) + "/run"));
+
+        var gaps = page(sub, id);
+        assertThat(gaps).contains("1 invented item has no cost: Test Lab has no invention cost index.",
+                "1 invented item has no cost: Test Lab has no copying cost index.",
+                "href=\"/facilities/" + lab + "\"", "Fix it on Test Lab")
+                // the row has one short marker for both
+                .contains("No cost: research facility, see above").doesNotContain("run with no research facility");
+        assertThat(gaps.split("No cost: research facility, see above", -1)).hasSize(2);
     }
 
     @Test

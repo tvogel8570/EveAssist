@@ -16,11 +16,14 @@ import org.jmolecules.ddd.annotation.ValueObject;
  * @param marginPercent profit after fees as a part of the sale price, or null
  * @param seconds the time of all the jobs one after another
  * @param cost the costing of the runs, kept so that the result can be explained
+ * @param invented the invented copy the item is built from, the cheapest of its decryptor options, or null for an item
+ *        whose blueprint is not invented or has no option
  */
 @ValueObject
 public record ItemResult(
         TypeId type, int runs, long units, BigDecimal salePrice, BigDecimal costPerUnit, BigDecimal profitPerUnit,
-        BigDecimal marginPercent, long seconds, List<ItemWarning> warnings, ProjectCost cost, PartChoice.Parts parts) {
+        BigDecimal marginPercent, long seconds, List<ItemWarning> warnings, ProjectCost cost, PartChoice.Parts parts,
+        com.eveassist.industry.internal.costing.domain.InventedCopy invented) {
 
     public ItemResult {
         warnings = List.copyOf(warnings);

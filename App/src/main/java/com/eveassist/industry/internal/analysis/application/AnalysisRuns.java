@@ -16,6 +16,7 @@ import com.eveassist.industry.internal.facility.application.FacilityNotFoundExce
 import com.eveassist.industry.internal.facility.application.ActivityTerms;
 import com.eveassist.industry.internal.facility.application.FacilityJobTerms;
 import com.eveassist.industry.internal.analysis.domain.FacilityAnswer;
+import com.eveassist.industry.internal.analysis.domain.ResearchAnswers;
 import com.eveassist.sde.IndustryActivity;
 import com.eveassist.industry.internal.project.domain.PriceSide;
 import com.eveassist.market.AdjustedPriceService;
@@ -87,10 +88,13 @@ public class AnalysisRuns {
             // the result is of this time: a facility changed from here on may not be in it
             var asAt = clock.instant();
             var facility = facilityAnswers(viewer, settings);
+            var research = researchAnswers(viewer, settings);
             var products = sde.marketProductsUnder(analysis.branches()).stream()
                     .filter(product -> sde.productKind(product.type()).filter(ItemRules::ranked).isPresent())
                     .map(MarketProduct::type).toList();
-            var needed = everythingNeeded(products);
+            var inventions = products.stream().flatMap(product -> sde.inventionOf(product).stream()).toList();
+            var needed = new java.util.HashSet<>(everythingNeeded(products));
+            needed.addAll(inventionNeeds(inventions));
             var snapshot = prices.jita(needed);
             if (snapshot.asOf() == null) {
                 throw new MarketDataNotReadyException();
@@ -99,7 +103,10 @@ public class AnalysisRuns {
             var adjusted = adjustedPrices.of(needed);
             var started = System.nanoTime();
             var offers = blueprints.forOneRun();
-            var evaluation = new ItemEvaluation(settings, facility, inputs(settings, snapshot, adjusted, offers));
+            var techOneCopies = blueprints.techOneCopies(inventions.stream()
+                    .flatMap(invention -> invention.sources().stream().map(source -> source.blueprint())).collect(Collectors.toSet()));
+            var evaluation = new ItemEvaluation(settings, facility, research,
+                    inputs(settings, snapshot, adjusted, offers, techOneCopies));
             var traded = history.figures(products);
             var items = products.stream().map(evaluation::evaluate)
                     .map(result -> stored(result, settings, traded.get(result.type()), offers)).toList();
@@ -108,7 +115,8 @@ public class AnalysisRuns {
             if (!analyses.saveResult(viewer, id, run, items)) {
                 throw new AnalysisChangedException();
             }
-            log.info("Analysis {} ran: {} items in {} ms", id.value(), items.size(), (System.nanoTime() - started) / 1_000_000);
+            log.info("Analysis {} ran: {} items, {} of them invented, in {} ms", id.value(), items.size(), inventions.size(),
+                    (System.nanoTime() - started) / 1_000_000);
             return items.size();
         } finally {
             running.remove(id);
@@ -133,6 +141,48 @@ public class AnalysisRuns {
         });
     }
 
+    /**
+     * What the research facility gives copying and invention, read once for the run and kept for each product, or null
+     * when none is chosen.
+     */
+    private ResearchAnswers researchAnswers(Viewer viewer, AnalysisSettings settings) {
+        if (settings.researchFacility() == null) {
+            return null;
+        }
+        return new ResearchAnswers(answers(viewer, settings.researchFacility(), IndustryActivity.COPYING),
+                answers(viewer, settings.researchFacility(), IndustryActivity.INVENTION));
+    }
+
+    private Function<TypeId, FacilityAnswer> answers(Viewer viewer, com.eveassist.industry.FacilityId id, IndustryActivity activity) {
+        var terms = facilities.forActivity(viewer, id, activity).orElseThrow(FacilityNotFoundException::new);
+        var answers = new java.util.HashMap<TypeId, FacilityAnswer>();
+        return type -> answers.computeIfAbsent(type, key -> switch (terms.apply(key)) {
+            case ActivityTerms.Ready ready -> new FacilityAnswer.Terms(ready.terms());
+            case ActivityTerms.MissingIndex ignored -> new FacilityAnswer.MissingIndex();
+            case ActivityTerms.NotOffered ignored -> new FacilityAnswer.NotOffered();
+        });
+    }
+
+    /**
+     * What inventing reads prices for: the datacores and decryptors, at the material side, and the materials of each Tech I
+     * product, whose adjusted prices give the copying job's fee.
+     */
+    private Set<TypeId> inventionNeeds(List<com.eveassist.sde.InventionRecipe> inventions) {
+        var needs = new java.util.HashSet<TypeId>();
+        if (inventions.isEmpty()) {
+            return needs;
+        }
+        sde.decryptors().forEach(decryptor -> needs.add(decryptor.type()));
+        for (var invention : inventions) {
+            for (var source : invention.sources()) {
+                source.datacores().forEach(datacore -> needs.add(datacore.material()));
+                sde.recipeOfBlueprint(source.blueprint())
+                        .ifPresent(recipe -> recipe.materials().forEach(material -> needs.add(material.material())));
+            }
+        }
+        return needs;
+    }
+
     /** The products and everything below them, bought or built, since which is chosen as they are costed. */
     private Set<TypeId> everythingNeeded(List<TypeId> products) {
         if (products.isEmpty()) {
@@ -144,11 +194,13 @@ public class AnalysisRuns {
     }
 
     private ItemEvaluation.Inputs inputs(AnalysisSettings settings, SnapshotQuotes snapshot,
-            Map<TypeId, BigDecimal> adjusted, Function<TypeId, BlueprintOffer> offers) {
+            Map<TypeId, BigDecimal> adjusted, Function<TypeId, BlueprintOffer> offers,
+            Function<TypeId, Optional<com.eveassist.industry.internal.costing.domain.InventionCosting.TechOneCopy>> techOneCopies) {
         return new ItemEvaluation.Inputs(sde::recipeFor, sde::productKind, sde::timeSkillsOf,
                 type -> price(snapshot, type, settings.materialPrice()),
                 type -> price(snapshot, type, settings.selling().side()),
-                type -> Optional.ofNullable(adjusted.get(type)), sde::unitVolume, offers);
+                type -> Optional.ofNullable(adjusted.get(type)), sde::unitVolume, offers,
+                new ItemEvaluation.Inventions(sde::inventionOf, sde.decryptors(), sde::recipeOfBlueprint, techOneCopies));
     }
 
     private static Optional<BigDecimal> price(SnapshotQuotes snapshot, TypeId type, PriceSide side) {
@@ -167,7 +219,9 @@ public class AnalysisRuns {
                 result.costPerUnit(), result.profitPerUnit(), result.marginPercent(), result.seconds(),
                 figures == null ? null
                         : new AnalysisRow.Traded(figures.daysTraded(), figures.unitsPerDay(), figures.iskPerDay()),
-                offers.apply(result.type()).source() == BlueprintOffer.Source.UNOBTAINABLE,
+                // the item's own blueprint, offered by no one or, for an invented one, from a Tech I copy no one offers
+                result.warnings().stream().anyMatch(warning -> warning.kind() == ItemWarning.Kind.UNOBTAINABLE_BLUEPRINT
+                        && warning.type().equals(result.type())),
                 warnings.stream()
                         .map(warning -> new AnalysisRow.Warning(warning.kind(), warning.type().value(), name(warning.type())))
                         .toList());

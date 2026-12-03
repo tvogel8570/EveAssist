@@ -17,7 +17,11 @@ class ResultFiltering {
         int unobtainable = 0;
         int noMarginHidden = 0;
         int withoutMargin = 0;
+        var researchGaps = new java.util.EnumMap<com.eveassist.industry.internal.analysis.domain.ItemWarning.Kind, Integer>(
+                com.eveassist.industry.internal.analysis.domain.ItemWarning.Kind.class);
         for (var row : all) {
+            row.warnings().stream().map(AnalysisRow.Warning::kind).filter(ResultList.RESEARCH_GAPS::contains).distinct()
+                    .forEach(kind -> researchGaps.merge(kind, 1, Integer::sum));
             var noMargin = row.marginPercent() == null;
             if (noMargin) {
                 withoutMargin++;
@@ -32,7 +36,7 @@ class ResultFiltering {
                 shown.add(row);
             }
         }
-        return new ResultList(shown, all.size(), belowVolume, unobtainable, noMarginHidden, withoutMargin);
+        return new ResultList(shown, all.size(), belowVolume, unobtainable, noMarginHidden, withoutMargin, researchGaps);
     }
 
     /** History that has not been collected says nothing, so it hides nothing. */

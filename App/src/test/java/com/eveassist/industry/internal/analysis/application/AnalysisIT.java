@@ -53,6 +53,9 @@ class AnalysisIT extends IntegrationTest {
     private static final TypeId MINERAL = PILOTS_MINERAL;
     private static final TypeId DRONE = new TypeId(1022);
     private static final TypeId DRONE_BLUEPRINT = new TypeId(2022);
+    private static final TypeId FREIGHTER = new TypeId(1020);
+    private static final TypeId TEST_SCIENCE = new TypeId(4001);
+    private static final TypeId OTHER_SCIENCE = new TypeId(4002);
     private static final TypeId POLARIZED = new TypeId(34272);
     private static final TypeId POLARIZED_BLUEPRINT = new TypeId(34273);
     private static final Instant PRICED_AT = Instant.parse("2026-11-29T12:00:00Z");
@@ -443,15 +446,34 @@ class AnalysisIT extends IntegrationTest {
     }
 
     @Test
-    void anInventedProductIsNotRankedYet() {
+    void anInventedProductIsRankedFromCopiesInventedFromItsCheapestSource() {
         var owner = owner();
         // branch 4 holds a tech II freighter whose blueprint is invented, a silo that needs itself and a level one drone
         var id = editing.create(owner, "Others", Set.of(4));
+        price(FREIGHTER, "100000", "100000");
+        price(TEST_SCIENCE, "100", "100");
+        price(OTHER_SCIENCE, "50", "50");
+        store();
 
-        assertThat(runs.run(owner, id)).isEqualTo(1);
+        assertThat(runs.run(owner, id)).isEqualTo(2);
 
-        assertThat(queries.rows(owner, id)).extracting(AnalysisRow::typeId).containsExactly(DRONE.value());
-        assertThat(queries.get(owner, id).lastRun()).isNotNull();
+        // from the hauler's blueprint, which NPCs sell: 8 datacores, 800, at 25% x 1.4583 = 36.46% for 3 runs is 731.43
+        // a run; the drone's, which no NPC sells and no contract offers, is no source. One run of 5 tritanium at 5 is 25
+        var freighter = row(owner, id, FREIGHTER);
+        assertThat(freighter.costPerUnit()).isCloseTo(new BigDecimal("756.43"), org.assertj.core.data.Offset.offset(new BigDecimal("0.5")));
+        assertThat(freighter.unobtainable()).isFalse();
+        assertThat(freighter.warnings()).extracting(AnalysisRow.Warning::kind)
+                .contains(ItemWarning.Kind.INVENTION_ESTIMATED, ItemWarning.Kind.NO_RESEARCH_FACILITY)
+                .doesNotContain(ItemWarning.Kind.CONTRACT_BLUEPRINT);
+
+        // a copy of the drone's blueprint at 10 a run: 300 of datacores and 10, at 43.75% for 1 run, is 708.57 a run
+        contracts(new PublicContract(9_700_101, "item_exchange", new BigDecimal("50"), 5, Instant.now().minusSeconds(60),
+                Instant.now().plusSeconds(86400), 60003760L, 0.01));
+        runs.run(owner, id);
+
+        var fromContract = row(owner, id, FREIGHTER);
+        assertThat(fromContract.costPerUnit()).isCloseTo(new BigDecimal("733.57"), org.assertj.core.data.Offset.offset(new BigDecimal("0.5")));
+        assertThat(fromContract.warnings()).contains(new AnalysisRow.Warning(ItemWarning.Kind.CONTRACT_BLUEPRINT, DRONE.value(), "Zeta Drone"));
     }
 
     private void contracts(PublicContract... offered) {
@@ -579,12 +601,13 @@ class AnalysisIT extends IntegrationTest {
         runs.run(owner, id);
 
         assertThat(row(owner, id, DRONE).unobtainable()).isTrue();
-        assertThat(queries.result(owner, id).rows()).isEmpty();
+        // the invented freighter beside it has no sale price here: it is listed, without a margin
+        assertThat(queries.result(owner, id).rows()).extracting(AnalysisRow::typeId).containsExactly(FREIGHTER.value());
         assertThat(queries.result(owner, id).unobtainable()).isEqualTo(1);
 
         editing.filter(owner, id, new ResultFilters(10, new BigDecimal("10000000"), true, true));
 
-        assertThat(queries.result(owner, id).rows()).extracting(AnalysisRow::typeId).containsExactly(DRONE.value());
+        assertThat(queries.result(owner, id).rows()).extracting(AnalysisRow::typeId).contains(DRONE.value());
     }
 
     private void traded(TypeId type, String average, long volume, int days) {

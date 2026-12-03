@@ -32,6 +32,21 @@ public record ItemWarning(Kind kind, TypeId type) {
         UNPRICED_BLUEPRINT,
         /** The item's blueprint is neither on the market nor on contracts, so no cost for it is counted. */
         UNOBTAINABLE_BLUEPRINT,
+        /**
+         * The item's blueprint is invented, whose cost rests on the community's chance formula and fees not yet read in the
+         * game, so it is an estimate (agreed, until the readings confirm it).
+         */
+        INVENTION_ESTIMATED,
+        /** No research facility is chosen, so copying and invention have no install cost and the cost is too low. */
+        NO_RESEARCH_FACILITY,
+        /** The research facility has no copying cost index, so the item has no cost. */
+        COPYING_MISSING_INDEX,
+        /** None of the research facility's services copies, so the item has no cost. */
+        COPYING_NOT_OFFERED,
+        /** The research facility has no invention cost index, so the item has no cost. */
+        INVENTION_MISSING_INDEX,
+        /** None of the research facility's services invents, so the item has no cost. */
+        INVENTION_NOT_OFFERED,
         /** The price the item is sold at is far above what it has traded at. */
         PRICE_ABOVE_TRADED
     }

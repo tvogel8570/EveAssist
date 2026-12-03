@@ -104,7 +104,11 @@ class AnalysisController {
         model.addAttribute("chosenNames", chosen.stream().filter(names::containsKey).map(names::get).sorted().toList());
         // chosen, and no longer offered: the market tree has changed with a new SDE
         model.addAttribute("missing", chosen.stream().filter(branch -> !names.containsKey(branch)).sorted().toList());
-        model.addAttribute("facilities", facilities.list(viewer).stream().map(FacilityListing::facility).toList());
+        var listed = facilities.list(viewer).stream().map(FacilityListing::facility).toList();
+        model.addAttribute("facilities", listed);
+        var research = overview.analysis().settings().researchFacility();
+        model.addAttribute("researchFacility", research == null ? null
+                : listed.stream().filter(facility -> facility.id().equals(research)).findFirst().orElse(null));
         result(viewer, analysisId, show, model);
         return "analyses/page";
     }
@@ -114,6 +118,7 @@ class AnalysisController {
         var list = queries.result(viewer, id);
         var shown = Math.max(0, Math.min(show, list.rows().size()));
         model.addAttribute("list", list);
+        model.addAttribute("researchGapKinds", com.eveassist.industry.internal.analysis.application.ResultList.RESEARCH_GAPS);
         model.addAttribute("rows", list.rows().subList(0, shown).stream().map(ResultRow::of).toList());
         model.addAttribute("more", shown < list.rows().size() ? shown + ROWS_AT_A_TIME : null);
     }

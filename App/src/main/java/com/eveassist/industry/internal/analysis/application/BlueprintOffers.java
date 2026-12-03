@@ -32,6 +32,26 @@ class BlueprintOffers {
         return sde.productKind(product).filter(kind -> kind.productClass() == ProductClass.POLARIZED_WEAPON).isPresent();
     }
 
+    /**
+     * How a copy of each of these Tech I blueprints is had, for invention: copied from the original when NPCs sell it,
+     * otherwise bought from contracts at the price per run of an ME 0 / TE 0 copy (the Triglavian and EDENCOM lines come
+     * from loyalty point stores as such copies, the developer, 2026-12-02), and not at all when no contract offers one.
+     */
+    java.util.function.Function<TypeId, java.util.Optional<com.eveassist.industry.internal.costing.domain.InventionCosting.TechOneCopy>> techOneCopies(
+            java.util.Collection<TypeId> techOneBlueprints) {
+        var npcSold = sde.blueprints().values().stream().filter(blueprint -> blueprint.soldByNpcs())
+                .map(blueprint -> blueprint.type()).collect(Collectors.toUnmodifiableSet());
+        var quotes = market.bpcPrices(techOneBlueprints.stream().filter(blueprint -> !npcSold.contains(blueprint)).toList(), 0, 0);
+        return blueprint -> {
+            if (npcSold.contains(blueprint)) {
+                return java.util.Optional.of(new com.eveassist.industry.internal.costing.domain.InventionCosting.TechOneCopy.Copied());
+            }
+            var quote = quotes.get(blueprint);
+            return quote == null ? java.util.Optional.empty()
+                    : java.util.Optional.of(new com.eveassist.industry.internal.costing.domain.InventionCosting.TechOneCopy.Bought(quote.perRun()));
+        };
+    }
+
     /** A look-up for one run, with the contracts as they are when it is made. */
     Function<TypeId, BlueprintOffer> forOneRun() {
         // by product: the blueprint to look for on contracts

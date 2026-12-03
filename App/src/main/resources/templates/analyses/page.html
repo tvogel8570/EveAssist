@@ -123,6 +123,16 @@
 
     <section id="result" class="mt-4" th:if="${run != null}">
         <p id="no-facility" class="alert alert-warning mb-2" th:if="${!run.withFacility}" th:text="#{analysis.ranWithoutFacility}">No install cost.</p>
+        <!--/* what the research facility lacks, said once with its fix, for the whole result and not only what is listed */-->
+        <div id="research-notice" class="alert alert-warning mb-2 flex flex-col items-start gap-1" role="alert" th:if="${!list.researchGaps.isEmpty()}"
+             th:with="name=${researchFacility != null} ? ${researchFacility.name} : #{analysis.research.theFacility}">
+            <p th:each="kind : ${researchGapKinds}" th:if="${list.researchGaps.containsKey(kind)}"
+               th:id="'research-' + ${kind}" th:text="#{'analysis.research.' + ${kind}(${list.researchGaps.get(kind)}, ${name})}">1,045 invented items have no cost.</p>
+            <p th:if="${researchFacility != null}" class="text-sm">
+                <a id="research-fix" class="link font-semibold" th:href="@{/facilities/{id}(id=${researchFacility.id.value})}"
+                   th:text="#{analysis.research.open(${researchFacility.name})}">Open the facility</a>
+                <span th:text="#{analysis.research.thenRun}">, then run again.</span></p>
+        </div>
         <!--/* the filters stand outside what a change draws again, so the box being typed in is never replaced */-->
         <form id="filter-form" class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-box bg-base-200 px-4 py-3 mb-2 text-sm"
               th:with="f=${analysis.filters}" th:attr="hx-post=@{/analyses/{id}/filters(id=${analysis.id.value})}"
