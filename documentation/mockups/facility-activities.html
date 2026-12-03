@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Facilities by activity</title>
+<style>
+:root{--bg:#1d232a;--panel:#232a33;--panel2:#2a323d;--line:#38424f;--text:#e6ebf2;--dim:#9aa7b8;--pri:#6d78f0;--ok:#35c28d;--warn:#e8b64a;--err:#ee6b7e;--r:8px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+.bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:#3a2f12;border-bottom:1px solid #6b5518;color:#f3d98a}
+.bar button{background:#2a2410;color:#f3d98a;border:1px solid #6b5518;border-radius:6px;padding:4px 10px;cursor:pointer}
+.bar button.on{background:#f3d98a;color:#2a2410}
+.bar .gap{width:14px}
+main{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 2px}h2{font-size:15px;margin:0}h3{font-size:12px;margin:0 0 6px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+.dim{color:var(--dim)}.sub{color:var(--dim);margin-bottom:12px}.crumb{color:var(--dim);margin-bottom:6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-bottom:12px;padding:14px;min-width:0}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.badge.warn{color:var(--warn);border-color:var(--warn)}.badge.pri{color:#aab2ff;border-color:var(--pri)}.badge.ok{color:var(--ok);border-color:var(--ok)}.badge.err{color:var(--err);border-color:var(--err)}
+.fgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+label{display:block;color:var(--dim);font-size:12px;margin-bottom:2px}
+select,input{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:inherit;width:100%}
+input[type=number]{text-align:right}
+button.b{background:var(--pri);color:#fff;border:0;border-radius:6px;padding:7px 14px;cursor:pointer;font:inherit}
+button.b.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+button.b.sm{padding:3px 9px;font-size:12px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.note{border-left:3px solid var(--warn);padding:4px 10px;color:var(--dim);margin:8px 0}
+.info{border-left:3px solid var(--pri);padding:4px 10px;color:var(--dim);margin:8px 0}
+table{width:100%;border-collapse:collapse}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td input{width:110px}
+.scroll{overflow-x:auto}
+.na{color:#5d6878}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.tabs button{background:transparent;border:0;border-bottom:2px solid transparent;color:var(--dim);padding:8px 12px;cursor:pointer;font:inherit}
+.tabs button.on{color:var(--text);border-bottom-color:var(--pri)}
+.rig{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
+.rig select{flex:1;min-width:220px}
+.rig .eff{font-size:12px;color:var(--dim);flex-basis:100%}
+.about{max-width:1100px;margin:0 auto;padding:0 16px 24px;color:var(--dim)}
+.about li{margin-bottom:4px}
+.sys{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Mockup, fake data</b>
+  <span class="gap"></span><span>Layout:</span>
+  <button data-k="layout" data-v="a">A One form</button>
+  <button data-k="layout" data-v="b">B Facilities + Systems</button>
+  <button data-k="layout" data-v="c">C Tabs</button>
+  <span class="gap"></span><span>Facility:</span>
+  <button data-k="fac" data-v="dod">Dodenvale Azbel</button>
+  <button data-k="fac" data-v="remy">J100640 Azbel</button>
+  <button data-k="fac" data-v="tat">J100640 Tatara</button>
+</div>
+<main id="app"></main>
+<div class="about">
+  <h3>About this mockup</h3>
+  <ul>
+    <li>Decided 2026-12-02 (requirements, Projects, "Activities, systems, rigs and taxes"): six activities, the cost index per <b>system</b> and activity, rigs picked from the SDE with EveAssist working out their bonuses and security scaling, and taxes in the eight categories of the game's structure profile.</li>
+    <li><b>The system is optional</b> (the developer, 2026-12-02). A facility with no system has its own indices, shared with none, and a security band chosen instead (high, low, null-sec and wormhole) for the rigs' scaling. Not drawn here.</li>
+    <li><b>Chosen: A</b> (the developer, 2026-12-02). Indices typed on one facility update every other facility in the system and are the starting values of a new one there. Nice to have: a system list that filters as you type.</li>
+    <li><b>A</b> puts everything on one facility form, the system's indices included (changing them changes every facility in that system). <b>B</b> keeps indices out of the facility: they are typed on a separate Systems list. <b>C</b> is one facility page in tabs.</li>
+    <li>The summary table is what EveAssist works out, not typed. That ME and TE research get the structure's bonuses is in the SDE (<code>indModifierSources</code>); that copying is under the Research tax is assumed.</li>
+    <li>The rig bonuses shown are the SDE's (attributes 2593 to 2595, 2713, 2714) times the rig's own security factor (2355 to 2357). Fake facilities, real rule.</li>
+  </ul>
+</div>
+<script>
+const ACT=[
+  {k:"man",n:"Manufacturing",esi:"manufacturing",tax:"Manufacturing (by product class)",eng:true},
+  {k:"me",n:"ME research",esi:"researching_material_efficiency",tax:"Research",eng:true},
+  {k:"te",n:"TE research",esi:"researching_time_efficiency",tax:"Research",eng:true},
+  {k:"copy",n:"Copying",esi:"copying",tax:"Research (assumed)",eng:true},
+  {k:"inv",n:"Invention",esi:"invention",tax:"Invention",eng:true},
+  {k:"rea",n:"Reactions",esi:"reaction",tax:"Biochemical / Hybrid / Composite",ref:true}];
+const TAX=["Biochemical Reactions","Hybrid Reactions","Composite Reactions","Manufacturing","Manufacturing – Capitals","Manufacturing – Super Capitals","Research","Invention"];
+// structure bonuses: time share off and job fee off, per activity group
+const STRUCT={
+  raitaru:{n:"Raitaru",kind:"eng",time:15,cost:3,mat:1},
+  azbel:{n:"Azbel",kind:"eng",time:20,cost:4,mat:1},
+  sotiyo:{n:"Sotiyo",kind:"eng",time:30,cost:5,mat:1},
+  athanor:{n:"Athanor",kind:"ref",time:0,cost:0,mat:0},
+  tatara:{n:"Tatara",kind:"ref",time:25,cost:0,mat:0}};
+// rigs: activity, time/material/cost bonus, security factors (high, low, null and wormhole); null factor = not allowed
+const RIGS={
+  "":{n:"(empty slot)"},
+  copyL1:{n:"Standup L-Set Blueprint Copy Optimization I",a:"copy",t:20,c:10,f:[1,1.9,2.1]},
+  meL1:{n:"Standup L-Set ME Research Optimization I",a:"me",t:20,c:10,f:[1,1.9,2.1]},
+  teL1:{n:"Standup L-Set TE Research Optimization I",a:"te",t:20,c:10,f:[1,1.9,2.1]},
+  invL1:{n:"Standup L-Set Invention Optimization I",a:"inv",t:20,c:10,f:[1,1.9,2.1]},
+  shipM1:{n:"Standup M-Set Basic Medium Ship Material Efficiency I",a:"man",m:2,to:"basic medium ships",f:[1,1.9,2.1]},
+  reaL1:{n:"Standup L-Set Reactor Efficiency I",a:"rea",t:20,m:2,to:"all reactions",f:[null,1,1.1]},
+  compM1:{n:"Standup M-Set Composite Reactor Time Efficiency I",a:"rea",t:20,to:"composite reactions",f:[null,1,1.1]}};
+const SYS={
+  "Dodenvale":{band:"High-sec",bi:0,typed:"2026-12-02",idx:{man:"2.16",me:"",te:"",copy:"3.7285",inv:"1.945",rea:null}},
+  "J100640":{band:"Wormhole",bi:2,typed:"2026-12-02",idx:{man:"0.13895",me:"",te:"",copy:"",inv:"",rea:"0.13914"}}};
+const FAC={
+  dod:{name:"Dodenvale – AZBEL",sys:"Dodenvale",st:"azbel",rigs:["copyL1","meL1",""],tax:[0,0,0,0,0,0,0,0]},
+  remy:{name:"J100640 – Remy Martin",sys:"J100640",st:"azbel",rigs:["","",""],tax:[0,0,0,0,0,0,0,0]},
+  tat:{name:"J100640 – Martell Cordon Bleu",sys:"J100640",st:"tatara",rigs:["reaL1","",""],tax:[0,0,0,0,0,0,0,0]}};
+const S={layout:"a",fac:"dod",tab:"rigs"};
+
+const fmt=x=>(Math.round(x*100)/100).toString();
+function offers(st,a){const k=STRUCT[st].kind;return a.ref?k==="ref":k==="eng"}
+function rigEffect(id,bi){const r=RIGS[id];if(!r||!r.a)return null;const f=r.f[bi];
+  if(f===null)return {bad:true,r};return {r,f,t:(r.t||0)*f,m:(r.m||0)*f,c:(r.c||0)*f}}
+function rigLine(id,bi){const e=rigEffect(id,bi);if(!e)return "";const act=ACT.find(a=>a.k===e.r.a).n;
+  if(e.bad)return `<span class="badge err">not allowed in ${["high-sec","low-sec","this system"][bi]}</span>`;
+  const p=[];if(e.t)p.push(`time −${fmt(e.t)}%`);if(e.m)p.push(`material −${fmt(e.m)}%`);if(e.c)p.push(`job fee −${fmt(e.c)}%`);
+  return `${act}${e.r.to?" ("+e.r.to+")":""}: ${p.join(", ")} <span class="dim">(SDE × ${e.f} for ${SYS[FAC[S.fac].sys].band.toLowerCase()})</span>`}
+
+function sysBlock(f,editable){const s=SYS[f.sys];const others=Object.values(FAC).filter(x=>x.sys===f.sys).length-1;
+  return `<div class="sys"><b>${f.sys}</b><span class="badge">${s.band}</span>
+   <span class="dim">indices typed ${s.typed}${others?`, shared with ${others} other facilit${others>1?"ies":"y"}`:""}</span></div>
+   <div class="scroll"><table><tr><th>Activity</th><th>ESI name</th><th class="n">Cost index %</th></tr>
+   ${ACT.map(a=>{const v=s.idx[a.k];return `<tr><td>${a.n}</td><td class="dim">${a.esi}</td><td class="n">${v===null?'<span class="na">not in high-sec</span>':
+     editable?`<input type="number" step="any" value="${v}" placeholder="not typed">`:(v||'<span class="badge warn">not typed</span>')}</td></tr>`}).join("")}</table></div>
+   ${editable&&others?`<p class="note">Changing an index here changes it for every facility in ${f.sys}.</p>`:""}
+   <p class="info">Typed for now. Issue #103 will read known-space indices from ESI; wormhole systems stay typed.</p>`}
+
+function headBlock(f,withSys){return `<div class="fgrid">
+  <div><label>Name</label><input value="${f.name}"></div>
+  <div><label>Structure</label><select>${Object.entries(STRUCT).map(([k,v])=>`<option ${k===f.st?"selected":""}>${v.n}</option>`).join("")}</select></div>
+  <div><label>Solar system</label><input value="${f.sys}" placeholder="Type a system">${withSys?"":`<span class="dim" style="font-size:12px">${SYS[f.sys].band}</span>`}</div></div>`}
+
+function rigsBlock(f){const bi=SYS[f.sys].bi;return f.rigs.map((id,i)=>`<div class="rig"><span class="dim">Rig ${i+1}</span>
+  <select>${Object.entries(RIGS).map(([k,v])=>`<option ${k===id?"selected":""}>${v.n}</option>`).join("")}</select>
+  <div class="eff">${rigLine(id,bi)||"&nbsp;"}</div></div>`).join("")+
+  `<p class="dim" style="font-size:12px;margin-top:8px">The list is the SDE's rigs that fit a ${STRUCT[f.st].n}. EveAssist works out each one's bonus from the system's security.</p>`}
+
+function taxBlock(f){return `<p class="dim" style="margin-top:0">As your structure profile sets them for your access list. Leave 0 where there is no tax.</p>
+  <div class="fgrid">${TAX.map((t,i)=>{const ref=i<3,man=i>=3&&i<6;const dis=ref?STRUCT[f.st].kind!=="ref":STRUCT[f.st].kind!=="eng";
+   return `<div><label>${t}${i===6?' <span class="dim">(ME, TE, copying)</span>':""}</label><input type="number" step="any" value="${f.tax[i]}" ${dis?'disabled title="This structure does not offer it"':""}></div>`}).join("")}</div>`}
+
+function summary(f){const s=SYS[f.sys],st=STRUCT[f.st],bi=s.bi;
+  return `<div class="scroll"><table><tr><th>Activity</th><th class="n">Index</th><th class="n">Structure time</th><th class="n">Structure fee</th><th class="n">Rig time</th><th class="n">Rig material</th><th class="n">Rig fee</th><th>Tax</th></tr>
+  ${ACT.map(a=>{if(!offers(f.st,a))return `<tr><td>${a.n}</td><td colspan="7" class="na">not offered by a ${st.n}</td></tr>`;
+    const effs=f.rigs.map(id=>rigEffect(id,bi)).filter(e=>e&&!e.bad&&e.r.a===a.k);
+    const sum=k=>effs.length?effs.map(e=>`−${fmt(e[k])}%${e.r.to&&e.r.to!=="all reactions"?" ("+e.r.to+")":""}`).filter(x=>!x.startsWith("−0%")).join(", ")||"—":"—";
+    const v=s.idx[a.k];const idx=v===null?'<span class="na">n/a</span>':v?v+"%":'<span class="badge warn">not typed</span>';
+    const time=st.time?`−${st.time}%`:"—";const fee=st.cost?`−${st.cost}%`:"—";
+    return `<tr><td>${a.n}${a.assumed?' <span class="badge pri">assumed</span>':""}</td><td class="n">${idx}</td><td class="n">${time}</td><td class="n">${fee}</td>
+     <td class="n">${sum("t")}</td><td class="n">${sum("m")}</td><td class="n">${sum("c")}</td><td class="dim">${a.tax}</td></tr>`}).join("")}</table></div>
+   <p class="dim" style="font-size:12px">Worked out, not typed. A missing index is a gap: a job of that activity here cannot be costed and says so. Bonuses multiply, as read in the game.</p>`}
+
+function saveRow(){return `<div class="row" style="margin-top:4px"><button class="b">Save facility</button><button class="b ghost">Cancel</button></div>`}
+
+function render(){const f=FAC[S.fac];let h=`<div class="crumb">Projects › Facilities</div><h1>${f.name}</h1><div class="sub">${STRUCT[f.st].n} in ${f.sys}</div>`;
+  if(S.layout==="a"){
+    h+=`<div class="card">${headBlock(f,true)}</div>
+      <div class="card"><h2>System cost indices</h2><div style="margin-top:8px">${sysBlock(f,true)}</div></div>
+      <div class="card"><h2>Rigs</h2>${rigsBlock(f)}</div>
+      <div class="card"><h2>Taxes</h2><div style="margin-top:8px">${taxBlock(f)}</div></div>
+      <div class="card"><h2>What a job here gets</h2><div style="margin-top:8px">${summary(f)}</div></div>${saveRow()}`;
+  }else if(S.layout==="b"){
+    h=`<div class="tabs"><button class="${S.tab!=="systems"?"on":""}" data-tab="fac">Facilities</button><button class="${S.tab==="systems"?"on":""}" data-tab="systems">Systems</button></div>`;
+    if(S.tab==="systems"){
+      h+=`<h1>Systems</h1><div class="sub">Cost indices by system and activity, shared by every facility in the system</div>
+       <div class="card"><div class="scroll"><table><tr><th>System</th><th>Security</th>${ACT.map(a=>`<th class="n">${a.n}</th>`).join("")}<th>Facilities</th></tr>
+       ${Object.entries(SYS).map(([n,s])=>`<tr><td><b>${n}</b><div class="dim" style="font-size:12px">typed ${s.typed}</div></td><td>${s.band}</td>
+         ${ACT.map(a=>{const v=s.idx[a.k];return `<td class="n">${v===null?'<span class="na">—</span>':`<input type="number" step="any" value="${v}" placeholder="—" style="width:90px">`}</td>`}).join("")}
+         <td>${Object.values(FAC).filter(x=>x.sys===n).map(x=>x.name).join("<br>")}</td></tr>`).join("")}</table></div>
+         <p class="info">Typed for now; #103 will read known-space systems from ESI.</p><div class="row"><button class="b">Save indices</button></div></div>`;
+    }else{
+      h+=`<div class="crumb">Projects › Facilities</div><h1>${f.name}</h1><div class="sub">${STRUCT[f.st].n} in ${f.sys}</div>
+       <div class="card">${headBlock(f,false)}<p class="dim" style="font-size:12px;margin-bottom:0">Cost indices: ${Object.values(SYS[f.sys].idx).filter(v=>v).length} of ${ACT.length} typed for ${f.sys}. <a href="#" data-tab="systems" style="color:#aab2ff">Edit on Systems</a></p></div>
+       <div class="card"><h2>Rigs</h2>${rigsBlock(f)}</div>
+       <div class="card"><h2>Taxes</h2><div style="margin-top:8px">${taxBlock(f)}</div></div>
+       <div class="card"><h2>What a job here gets</h2><div style="margin-top:8px">${summary(f)}</div></div>${saveRow()}`;
+    }
+  }else{
+    const tabs=[["rigs","Structure & rigs"],["tax","Taxes"],["idx","System indices"],["sum","What a job gets"]];
+    const t=tabs.some(x=>x[0]===S.tab)?S.tab:"rigs";
+    h+=`<div class="tabs">${tabs.map(([k,n])=>`<button class="${k===t?"on":""}" data-tab="${k}">${n}</button>`).join("")}</div><div class="card">`;
+    h+=t==="rigs"?headBlock(f,true)+`<h3 style="margin-top:14px">Rigs</h3>`+rigsBlock(f):t==="tax"?taxBlock(f):t==="idx"?sysBlock(f,true):summary(f);
+    h+=`</div>${saveRow()}<p class="dim" style="font-size:12px">Unsaved changes in any tab are kept until Save or Cancel, and the tab shows a dot.</p>`;
+  }
+  document.getElementById("app").innerHTML=h;
+  document.querySelectorAll(".bar button").forEach(b=>b.classList.toggle("on",S[b.dataset.k]===b.dataset.v));
+}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-k],[data-tab]");if(!b)return;e.preventDefault();
+  if(b.dataset.k){S[b.dataset.k]=b.dataset.v;if(b.dataset.k==="layout")S.tab=b.dataset.v==="c"?"rigs":"fac"}else S.tab=b.dataset.tab;render()});
+render();
+</script>
+</body>
+</html>

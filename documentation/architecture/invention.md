@@ -53,7 +53,7 @@ attempts        = runs the item needs / (chance × runs per copy)      (an expec
 |---|---|
 | `sde` | **Built** (2026-12-02): `SdeService.inventionOf` and `decryptors`. `InventionRecipe` for each invented Tech II blueprint: its Tech I source blueprints, each with its datacores and quantities, base chance, runs of the result and invention seconds, and the Tech I blueprint's copying seconds. `Decryptor` for each of the 8 in group 1304 (*Generic Decryptor*): chance multiplier, runs, ME and TE (attributes 1112, 1124, 1113, 1114). In memory, as the other industry data. |
 | `industry.internal.costing` | **Built** (2026-12-02, step 2): `InventionCosting`, pure domain code: for an invention recipe, a decryptor (or none), prices, adjusted prices and the research facility's two sets of terms, the `InventedCopy`: cost per run, ME, TE, runs per copy, chance, seconds per attempt and the lines of its cost. `PartChoice` learns to choose among several ways of building a part. |
-| `industry.internal.facility` | A copying and an invention cost index on a facility. Terms per activity. |
+| `industry.internal.facility` | Indices per system and activity, rigs, taxes by category, terms per activity and product. See [below](#facilities-by-activity-and-the-research-facility). |
 | `industry.internal.project` | The default research facility in the project defaults. |
 | `industry.internal.analysis` | Ranking invented items, the decryptor choice, one copy a job, the research facility setting, the invention time column, warnings and breakdown. |
 
@@ -92,21 +92,115 @@ be built, and *cheapest* compares the cheapest way with the price:
 - The 12 Polarized weapons each need their Tech II counterpart, and 93 faction and 9 officer items need one too, so this
   is reached from ordinary branches.
 
-## Research facility and cost indices
+## Facilities by activity, and the research facility
 
-- **Facility:** two nullable columns, `copying_cost_index_percent` and `invention_cost_index_percent` (`numeric(10, 6)`,
-  as manufacturing's), typed on the facility page (agreed; [#103](https://github.com/tvogel8570/EveAssist/issues/103)
-  is moving known space to ESI later). A facility that has none for an activity is a **gap**: an item that needs that
-  job has no cost and says which index is missing, as `projects.md` requires for a missing index.
-- **Terms per activity.** `FacilityTermsLookup` gives the terms of an activity: the structure's cost bonus, tax and SCC
-  surcharge as for manufacturing, that activity's index, and the structure's time bonus. The material bonuses do not
-  apply. Research rigs are not stored, so they are not counted.
-- **Project defaults:** `project_default.default_research_facility_id`, `ON DELETE SET NULL`, on the defaults page
-  beside the default facility (agreed).
+**Proposed** (2026-12-02), from the requirements decided that day
+([Activities, systems, rigs and taxes](../requirements/projects.md#activities-systems-rigs-and-taxes)) and layout A of
+[the mockup](../mockups/facility-activities.html). It also serves reactions, which come soon, and ME and TE research.
+
+```mermaid
+erDiagram
+    facility ||--o{ facility_rig : "up to 3"
+    facility }o--o| system_index : "solar_system_id, owner"
+    facility ||--o{ facility_index : "only with no system"
+    facility {
+        bigint id
+        text structure_type
+        int solar_system_id "optional"
+        text security_band "only with no system"
+    }
+    facility_index {
+        bigint facility_id
+        text activity
+        numeric index_percent
+        timestamptz entered_at
+    }
+    facility_rig {
+        bigint facility_id
+        smallint slot
+        int rig_type_id
+    }
+    system_index {
+        uuid owner_account_id
+        int solar_system_id
+        text activity
+        numeric index_percent
+        timestamptz entered_at
+    }
+    facility_tax {
+        bigint facility_id
+        text category
+        numeric tax_percent
+    }
+    facility ||--o{ facility_tax : "8 categories"
+```
+
+- **Indices per system, per account.** `system_index` (`owner_account_id`, `solar_system_id`, `activity`,
+  `index_percent`, `entered_at`): typed by the user, so account-owned (`ON DELETE CASCADE`, in the export), with
+  `activity` one of ESI's names (`manufacturing`, `researching_material_efficiency`, `researching_time_efficiency`,
+  `copying`, `invention`, `reaction`). The facility form writes them, so typing them on one facility changes them for
+  every facility of the account in that system, and a new facility in the system starts with them (agreed). #103 adds
+  ESI's values beside these later.
+- **A facility may have a solar system** (`solar_system_id`, nullable: optional by the developer's decision, so that a
+  user need not say where they do industry). The SDE's systems and their security are read into memory (`sde`: a
+  system's name, region and security status; today only names of a few are read).
+- **A facility with no system** has its own indices in `facility_index` (`facility_id`, `activity`, `index_percent`,
+  `entered_at`), shared with nothing, and a `security_band` (`high`, `low`, `null_or_wormhole`) for the rigs' scaling,
+  required when it lists a rig. The migration moves today's `system_cost_index_percent` into `facility_index` as the
+  manufacturing index of every existing facility, which has no system yet, so no cost changes. Choosing a system later
+  offers the facility's indices as the system's where the system has none, and then drops them.
+- **Rigs as rigs.** `facility_rig` (`facility_id`, `slot` 1 to 3, `rig_type_id`). `sde` gives each rig's bonuses: the
+  activity, time, material and cost (attributes 2593 to 2595, reactor rigs 2713 and 2714), its security factors (2355 to
+  2357), and the product groups or reaction kinds it applies to.
+- **What the SDE says about a rig** (checked 2026-12-02): each of its dogma effects (`dgmEffects.modifierInfo`) modifies
+  one **structure attribute**, a bucket of jobs, and takes its value from 2593 to 2595 or 2713 and 2714. There are 44
+  buckets: material and time for Equipment, Ammo, Drone, Basic and Advanced Small, Medium and Large Ship, All Ships,
+  Capital Ship, Advanced Components, Basic and Advanced Capital Components and Structures (2538 to 2562, 2575, 2576,
+  2591, 2592, 2658, 2659); cost and time for Invention, ME research, TE research and Copying (2563 to 2570); time and
+  material for Hybrid, Composite and Biochemical reactions (2715 to 2720). An L-Set rig has several effects, one per
+  bucket it covers. **So which bucket a rig acts on is data.**
+- **Which products a bucket covers is in the SDE too**, in tables found on 2026-12-02 (the developer's lead): CCP's
+  `industryModifierSources` and `industryTargetFilters` ([sde.evetech.net](https://sde.evetech.net/), release
+  20261202T110648Z), which Fuzzwork's dump we load already has as `indModifierSources` (`typeID`, `activityName`,
+  `modifierType`, `dogmaAttributeID`, `filterID`; 744 rows), `indTargetFilters` (18), `indTargetFilterCategories` (14)
+  and `indTargetFilterGroups` (63), the same data. For each structure and rig they say, per activity (`manufacturing`,
+  `researchMaterial`, `researchTime`, `copying`, `invention`, `reaction`), which kind of bonus (`material`, `time`,
+  `cost`) it gives and to which **target filter**, a list of product categories and groups. No filter means the whole
+  activity. Checked against the readings and the SDE:
+  - the copy rig (43729): copying cost and time, no filter, as C1 and C2 showed; the ME research rig (43724): ME
+    research only; the Advanced Medium Ship material rig (43858): filter 8, *Medium T2 Ships*;
+  - the L-Set Reactor Efficiency I (46496): reaction time and material for filters 16 *Hybrid*, 17 *Biochemical* and 18
+    *Composite Reactions*; every reaction product group is in one of them (Molecular-Forged Materials under
+    Biochemical, Hybrid Polymers under Hybrid);
+  - the Tatara (35836): reaction time (2721); the Athanor has no row, so no bonus;
+  - the engineering complexes (Raitaru 35825, Azbel 35826): their cost (2601) and time (2602) bonuses for
+    manufacturing, **ME and TE research**, copying and invention, and material (2600) for manufacturing only.
+- **So a rig's bonus is worked out from data alone**: which activity, kind and filter from `indModifierSources`, the
+  size from the rig's own attribute (2593 time, 2594 material, 2595 cost; 2713 and 2714 for reactor rigs) times its
+  security factor, and whether a product is covered from its category and group against the filter.
+- **Today's typed rig percents** (`rig_material_percent`, `rig_time_percent`) stay as a typed manufacturing rig bonus,
+  used only while a facility lists no rigs, so that no existing cost changes on its own. The form offers to replace them
+  by rigs.
+- **Taxes:** `facility_tax` (`facility_id`, `category`, `tax_percent`) for the 8 categories of a structure profile;
+  today's `tax_percent` becomes the Manufacturing category's value. A product's class picks Manufacturing, Capitals or
+  Super Capitals (`ProductKinds` lists capitals; super capitals, Titan and Supercarrier, are a new list). Copying is
+  under Research (assumed).
+- **Structure types** gain `athanor` and `tatara`, and their bonuses per activity: an engineering complex's time and
+  cost bonus for manufacturing, research, copying and invention (read for manufacturing, copying and invention; assumed
+  for research); a Tatara's ×0.75 for reactions.
+- **Terms per activity.** `FacilityTermsLookup.termsOf(viewer, facility, activity, product)` gives the `FacilityTerms` of
+  one job: the structure's bonuses for the activity, the rigs that apply to the product (scaled for the system), the
+  index of the system and activity, and the tax of the product's category. A missing index is a **gap**: the job has
+  no cost and says which index is missing.
+- **Project defaults:** `project_default.default_research_facility_id`, `ON DELETE SET NULL`, beside the default
+  facility (agreed).
 - **Analysis:** `analysis.research_facility_id`, copied from the defaults when an analysis is created, `ON DELETE SET
-  NULL`, in **Costing and selling**. With none chosen, copying and invention have no install cost and the item says so,
-  as with no build facility. A change of the research facility, or of its values after the run, makes the result out of
-  date, as the build facility does.
+  NULL`, in **Costing and selling** (step 4). With none, copying and invention have no install cost and the item says
+  so. A change of it, or of its values after the run, makes the result out of date.
+- **Page:** layout A: name, structure, system (nice to have: a list that filters as the user types, see
+  [UI conventions](ui-conventions.md#search-boxes-that-refresh-a-list)); the system's indices with a note when other
+  facilities share them; up to three rigs, each with its scaled bonus; the 8 taxes; and a table of what a job gets for
+  each activity. Pasting the game's hovers ([#104](https://github.com/tvogel8570/EveAssist/issues/104)) would start here.
 
 ## Result and page
 
@@ -148,12 +242,14 @@ Each step is merged on its own, with its tests.
 |---|---|---|
 | 1. SDE (**built** 2026-12-02) | `InventionRecipe`, `Decryptor`, Tech II only | The loader's queries on the development SDE: **1,048** products from 1,056 sources, 7 with several, none missing a chance or a time; the **8** decryptors with the modifiers of [the requirements](../requirements/market-analysis.md#what-invention-would-need). Tests on the test SDE for several sources, reverse engineering left out, and unpublished and other groups' decryptors left out |
 | 2. Invention costing (**built** 2026-12-02) | `InventionCosting` and `InventedCopy`, pure; `JobCosting.estimatedItemValue` taken out of `JobCosting.cost`; `FacilityTerms.rigCostPercent`; the Science skill | The game readings I1 to I3, C1 and C2 instead of a hand-worked Ishkur: chance, ME, TE, runs, times and every line of three cost hovers. A Phobos attempt and run worked by hand. Five mutations (fee on the Tech I product, decryptor runs multiplied, Advanced Industry left out, rig and structure bonuses added, Science left out) each fail the tests |
-| 3. Facilities | Copying and invention indices, terms per activity, the default research facility | Pages and storage tests |
+| 3. Facilities | Indices per system and activity, solar systems and security from the SDE, rigs as rigs with their bonuses, taxes by category, refineries, terms per activity, the default research facility, the facility page (layout A) | The game readings: each of I1 to I3, C1, C2, R1 and M1 rebuilt from a facility's stored values; storage, migration and page tests |
 | 4. Analysis | Invented items ranked, decryptor choice, one copy a job, research facility setting, warnings, breakdown, invention time | An invented item worked by hand against the result; a run of every branch timed |
 | 5. Invented parts | `PartChoice` with several ways | A Polarized weapon whose counterpart is cheaper to invent |
 | 6. Readings | The game readings of [costing-detail §8](../requirements/costing-detail.md#8-invention-and-copy-readings); the formulas corrected; the estimate warning removed | The readings |
 
 ## Open questions
+
+- ~~Which products a rig covers~~: **settled**, in the SDE's `indModifierSources` and `indTargetFilters` (above).
 
 1. ~~Invention's 2%~~: **settled** by [I1](../requirements/costing-detail.md#i1-invention-of-a-phobos-2026-12-02),
    the Tech II product's value, with the SCC surcharge on the 2% base too.

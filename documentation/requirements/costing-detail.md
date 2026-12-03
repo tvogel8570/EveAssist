@@ -634,6 +634,40 @@ invention jobs did not.
 added), the time bonuses (structure and Advanced Industry) and the job cost base for invention. **Still to read:**
 copying, a facility tax on an invention job, and research rigs.
 
+### R1 and M1. A reaction and a manufacturing job in one wormhole system, 2026-12-02
+
+Read by the developer in J100640: a Tatara (rigs Standup L-Set Reactor Efficiency I and L-Set Reprocessing Monitor I)
+and an Azbel with no rigs ("Remy Martin").
+
+| | R1: Ceramic Powder reaction, 1 run, Tatara | M1: Nitrogen Fuel Block, 200 runs at TE 20, Azbel |
+|---|---|---|
+| Value line | "**Base item cost**" 121,461 (the inputs at adjusted prices; 117,608 with prices of 2026-11-30) | Estimated items value 91,072,413 |
+| Charged on | **100%** of it, no job cost base line | 100% |
+| System cost index | 0.14% → 169 | 0.14% → 126,545 (exactly **0.13895%**) |
+| Structure bonus | **None shown**: the Tatara has no job cost bonus (SDE) | −4.0% → −5,062 |
+| SCC surcharge | +4.00% → 4,858 | +4.00% EIV → 3,642,897 |
+| Facility tax | None shown | **None shown** |
+| Total | **5,027** | **3,764,380** |
+| Duration | 01:24:14 (5,054 s) = 10,800 × **0.75** (Tatara, `strReactionTimeMultiplier`) × 0.80 (Reactions V, −4% a level, assumed V) × **0.78** (the rig's −20% × 1.1 in a wormhole) | 21:45:36 (78,336 s) = 900 × 200 × 0.80 × 0.80 × 0.68 |
+
+- Both structures show the same index, 0.14%: **the index belongs to the system and the activity**, not the structure.
+  The reaction's 169 fits M1's 0.13895% within rounding.
+- **Found:** EveAssist's stored facility "J100640 - Remy Martin" had an index of **3.94%** and a tax of **0.25%**
+  (typed 2026-11-25), where the game showed 0.139% and no tax.
+- Reaction rig bonuses are scaled **×1.1** in null-sec and wormholes (×1 in low-sec, not allowed in high-sec), where the
+  copy rig's are ×2.1: the scaling is the rig's own (SDE attributes 2355 to 2357).
+
+### Reactions, from the SDE (2026-12-02)
+
+- Reactions run only in **refineries** (the reactor services fit group Refinery): the **Tatara** shortens them ×0.75
+  (attribute 2721), the **Athanor** not at all. Neither has a job cost or material bonus for them.
+- Reaction rigs (attributes 2713 time, 2714 material) are **per reaction kind**: M-Set Biochemical, Composite and Hybrid
+  Reactor rigs give time (−20%, Tech II −24%) or material (−2%, −2.4%) for that kind only; the L-Set Reactor Efficiency
+  rigs give both for every kind.
+- ESI's `GET /industry/systems` gives an index for each of: copying, duplicating, invention, manufacturing, none,
+  reaction, researching_material_efficiency, researching_technology, researching_time_efficiency, reverse_engineering
+  (OpenAPI spec, read 2026-12-02).
+
 ## 9. Test for rigs, when one is available
 
 Not possible with the two Azbels (no rigs). With one rig fitted, the same Cap Booster 800 copy at ME 0 / TE 0, 100 runs, in a high-sec or a wormhole structure of the same type (Azbel), should show,
