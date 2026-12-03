@@ -50,7 +50,7 @@ public final class QuoteInputs {
      */
     public record FacilityState(
             FacilityTerms terms, List<Integer> rigs, String securityBand, boolean manufactures, BigDecimal capitalsTax,
-            BigDecimal superCapitalsTax) {
+            BigDecimal superCapitalsTax, boolean indexMissing) {
 
         public FacilityState {
             rigs = List.copyOf(rigs);
@@ -58,14 +58,14 @@ public final class QuoteInputs {
 
         /** A facility as one was before facilities by activity: no rigs, it manufactures, and no category taxes. */
         public static FacilityState of(FacilityTerms terms) {
-            return new FacilityState(terms, List.of(), null, true, BigDecimal.ZERO, BigDecimal.ZERO);
+            return new FacilityState(terms, List.of(), null, true, BigDecimal.ZERO, BigDecimal.ZERO, false);
         }
 
         boolean same(FacilityState other) {
             return sameValues(terms, other.terms) && rigs.equals(other.rigs)
                     && (rigs.isEmpty() || java.util.Objects.equals(securityBand, other.securityBand))
                     && manufactures == other.manufactures && capitalsTax.compareTo(other.capitalsTax) == 0
-                    && superCapitalsTax.compareTo(other.superCapitalsTax) == 0;
+                    && superCapitalsTax.compareTo(other.superCapitalsTax) == 0 && indexMissing == other.indexMissing;
         }
     }
 
@@ -101,7 +101,7 @@ public final class QuoteInputs {
             facilities.add(new QuoteInputsV1.FacilityValues(entry.getKey().value().toString(), terms.structureMaterialPercent(),
                     terms.rigMaterialPercent(), terms.structureTimePercent(), terms.rigTimePercent(), terms.structureCostPercent(),
                     terms.systemCostIndexPercent(), terms.taxPercent(), terms.sccSurchargePercent(), state.rigs(),
-                    state.securityBand(), state.manufactures(), state.capitalsTax(), state.superCapitalsTax()));
+                    state.securityBand(), state.manufactures(), state.capitalsTax(), state.superCapitalsTax(), state.indexMissing()));
         });
         return new QuoteInputsV1(
                 project.products().stream().map(product -> new QuoteInputsV1.Product(product.type().value(), product.quantity())).toList(),
@@ -207,7 +207,7 @@ public final class QuoteInputs {
         return new FacilityState(new FacilityTerms(values.structureMaterialPercent(), values.rigMaterialPercent(),
                 values.structureTimePercent(), values.rigTimePercent(), values.structureCostPercent(), values.systemCostIndexPercent(),
                 values.taxPercent(), values.sccSurchargePercent()), values.rigTypeIds(), values.securityBand(), values.manufactures(),
-                values.capitalsTaxPercent(), values.superCapitalsTaxPercent());
+                values.capitalsTaxPercent(), values.superCapitalsTaxPercent(), values.manufacturingIndexMissing());
     }
 
     private static QuoteInputsV1.Policy policy(SplitPolicy policy) {

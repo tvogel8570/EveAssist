@@ -53,8 +53,8 @@ class ActivityTermsRulesTest {
             List.of(bonus(IndustryActivity.MANUFACTURING, IndustryBonus.Kind.MATERIAL, 13, "3.7")));
 
     /** As the facility form types an Azbel's manufacturing values: the structure's, the SCC's 4%, and no rig. */
-    private static final FacilityTerms TYPED = new FacilityTerms(BigDecimal.ONE, ZERO, new BigDecimal("20"), ZERO,
-            new BigDecimal("4"), new BigDecimal("2.16"), ZERO, new BigDecimal("4"));
+    private static final TypedValues TYPED = new TypedValues(BigDecimal.ONE, ZERO, new BigDecimal("20"), ZERO,
+            new BigDecimal("4"), new BigDecimal("4"));
 
     private static long whole(BigDecimal amount) {
         return amount.setScale(0, RoundingMode.HALF_UP).longValueExact();
@@ -62,7 +62,7 @@ class ActivityTermsRulesTest {
 
     @Test
     void copyingAThoraxInTheDodenvaleAzbelIsAsC2() {
-        var terms = ActivityTermsRules.terms(IndustryActivity.COPYING, TYPED, AZBEL, List.of(COPY_RIG), SecurityBand.HIGH,
+        var terms = ActivityTermsRules.terms(IndustryActivity.COPYING, TYPED, true, AZBEL, List.of(COPY_RIG), SecurityBand.HIGH,
                 EVERYTHING, new BigDecimal("3.72851"), ZERO);
 
         assertThat(terms.structureTimePercent()).isEqualByComparingTo("20");
@@ -79,7 +79,7 @@ class ActivityTermsRulesTest {
 
     @Test
     void inventingAPhobosThereIsAsI1AndTheCopyRigGivesNothing() {
-        var terms = ActivityTermsRules.terms(IndustryActivity.INVENTION, TYPED, AZBEL, List.of(COPY_RIG), SecurityBand.HIGH,
+        var terms = ActivityTermsRules.terms(IndustryActivity.INVENTION, TYPED, true, AZBEL, List.of(COPY_RIG), SecurityBand.HIGH,
                 EVERYTHING, new BigDecimal("1.94502"), ZERO);
 
         assertThat(terms.rigTimePercent()).isEqualByComparingTo("0");
@@ -90,7 +90,7 @@ class ActivityTermsRulesTest {
 
     @Test
     void aReactionInTheTataraIsAsR1() {
-        var terms = ActivityTermsRules.terms(IndustryActivity.REACTION, TYPED, TATARA, List.of(), SecurityBand.NULL_OR_WORMHOLE,
+        var terms = ActivityTermsRules.terms(IndustryActivity.REACTION, TYPED, true, TATARA, List.of(), SecurityBand.NULL_OR_WORMHOLE,
                 EVERYTHING, new BigDecimal("0.13914"), ZERO);
 
         // the Tatara shortens it and gives no job cost bonus: 169 + 4,858 on a base of 121,461
@@ -103,9 +103,9 @@ class ActivityTermsRulesTest {
 
     @Test
     void aReactorRigInAWormholeIsScaledAndCoversOnlyItsReactions() {
-        var hybrid = ActivityTermsRules.terms(IndustryActivity.REACTION, TYPED, TATARA, List.of(REACTOR_RIG),
+        var hybrid = ActivityTermsRules.terms(IndustryActivity.REACTION, TYPED, true, TATARA, List.of(REACTOR_RIG),
                 SecurityBand.NULL_OR_WORMHOLE, filter -> filter == null || filter == 16, BigDecimal.ONE, ZERO);
-        var other = ActivityTermsRules.terms(IndustryActivity.REACTION, TYPED, TATARA, List.of(REACTOR_RIG),
+        var other = ActivityTermsRules.terms(IndustryActivity.REACTION, TYPED, true, TATARA, List.of(REACTOR_RIG),
                 SecurityBand.NULL_OR_WORMHOLE, filter -> filter == null, BigDecimal.ONE, ZERO);
 
         assertThat(hybrid.rigTimePercent()).isEqualByComparingTo("22");
@@ -115,9 +115,9 @@ class ActivityTermsRulesTest {
 
     @Test
     void aRigThatCannotBeFittedInTheBandGivesNothingAndTwoRigsMultiply() {
-        var highSec = ActivityTermsRules.terms(IndustryActivity.REACTION, TYPED, TATARA, List.of(REACTOR_RIG), SecurityBand.HIGH,
+        var highSec = ActivityTermsRules.terms(IndustryActivity.REACTION, TYPED, true, TATARA, List.of(REACTOR_RIG), SecurityBand.HIGH,
                 EVERYTHING, BigDecimal.ONE, ZERO);
-        var twoRigs = ActivityTermsRules.terms(IndustryActivity.COPYING, TYPED, AZBEL, List.of(COPY_RIG, COPY_RIG),
+        var twoRigs = ActivityTermsRules.terms(IndustryActivity.COPYING, TYPED, true, AZBEL, List.of(COPY_RIG, COPY_RIG),
                 SecurityBand.HIGH, EVERYTHING, BigDecimal.ONE, ZERO);
 
         assertThat(highSec.rigTimePercent()).isEqualByComparingTo("0");
@@ -127,12 +127,12 @@ class ActivityTermsRulesTest {
 
     @Test
     void manufacturingKeepsTheTypedValuesAndTheTypedRigUntilARigIsListed() {
-        var typedRig = new FacilityTerms(BigDecimal.ONE, new BigDecimal("2"), new BigDecimal("20"), new BigDecimal("20"),
-                new BigDecimal("4"), new BigDecimal("2.16"), ZERO, new BigDecimal("4"));
+        var typedRig = new TypedValues(BigDecimal.ONE, new BigDecimal("2"), new BigDecimal("20"), new BigDecimal("20"),
+                new BigDecimal("4"), new BigDecimal("4"));
 
-        var noRigs = ActivityTermsRules.terms(IndustryActivity.MANUFACTURING, typedRig, AZBEL, List.of(), null, EVERYTHING,
+        var noRigs = ActivityTermsRules.terms(IndustryActivity.MANUFACTURING, typedRig, true, AZBEL, List.of(), null, EVERYTHING,
                 new BigDecimal("2.16"), new BigDecimal("0.25"));
-        var thukkerInLowSec = ActivityTermsRules.terms(IndustryActivity.MANUFACTURING, typedRig, AZBEL, List.of(THUKKER_RIG),
+        var thukkerInLowSec = ActivityTermsRules.terms(IndustryActivity.MANUFACTURING, typedRig, true, AZBEL, List.of(THUKKER_RIG),
                 SecurityBand.LOW, EVERYTHING, new BigDecimal("2.16"), ZERO);
 
         assertThat(noRigs.structureMaterialPercent()).isEqualByComparingTo("1");
@@ -146,7 +146,7 @@ class ActivityTermsRulesTest {
 
     @Test
     void aStructureTheSdeGivesNothingForGivesNoBonusBesidesManufacturing() {
-        var terms = ActivityTermsRules.terms(IndustryActivity.COPYING, TYPED, null, List.of(), null, EVERYTHING, BigDecimal.ONE, ZERO);
+        var terms = ActivityTermsRules.terms(IndustryActivity.COPYING, TYPED, true, null, List.of(), null, EVERYTHING, BigDecimal.ONE, ZERO);
 
         assertThat(terms.structureTimePercent()).isEqualByComparingTo("0");
         assertThat(terms.structureCostPercent()).isEqualByComparingTo("0");

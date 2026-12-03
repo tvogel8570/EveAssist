@@ -41,17 +41,19 @@ public class ProjectQuoting {
     private final ProjectQuoteRepository quotes;
     private final FacilityQueries facilities;
     private final SdeService sde;
+    private final com.eveassist.industry.internal.facility.application.FacilityJobTerms jobTerms;
     private final CostingFreshness freshness;
     private final QuoteLines quoteLines;
     private final Clock clock;
 
     ProjectQuoting(ProjectRepository projects, ProjectCostingRepository costings, ProjectQuoteRepository quotes,
-            FacilityQueries facilities, SdeService sde, CostingFreshness freshness, QuoteLines quoteLines, Clock clock) {
+            FacilityQueries facilities, SdeService sde, com.eveassist.industry.internal.facility.application.FacilityJobTerms jobTerms, CostingFreshness freshness, QuoteLines quoteLines, Clock clock) {
         this.projects = projects;
         this.costings = costings;
         this.quotes = quotes;
         this.facilities = facilities;
         this.sde = sde;
+        this.jobTerms = jobTerms;
         this.freshness = freshness;
         this.quoteLines = quoteLines;
         this.clock = clock;
@@ -158,17 +160,19 @@ public class ProjectQuoting {
     /** What each facility of the viewer's that is asked for does now. A facility that is not the viewer's, or is gone, is not in it. */
     private Map<FacilityId, QuoteInputs.FacilityState> termsOf(Viewer viewer, Set<FacilityId> ids) {
         Map<FacilityId, QuoteInputs.FacilityState> states = new HashMap<>();
-        facilities.overviews(viewer, ids).forEach((id, facility) -> states.put(id, state(facility)));
+        facilities.overviews(viewer, ids).forEach((id, facility) -> states.put(id, state(facility,
+                jobTerms.manufacturingBasis(viewer, id).orElseThrow())));
         return states;
     }
 
-    private QuoteInputs.FacilityState state(FacilityOverview facility) {
+    private QuoteInputs.FacilityState state(FacilityOverview facility, FacilityTerms basis) {
         var band = facility.solarSystemId() == null ? facility.securityBand()
                 : sde.solarSystem(facility.solarSystemId()).map(system -> system.band()).orElse(null);
-        return new QuoteInputs.FacilityState(facility.terms(), facility.rigs().stream().map(rig -> rig.value()).toList(),
+        return new QuoteInputs.FacilityState(basis, facility.rigs().stream().map(rig -> rig.value()).toList(),
                 band == null ? null : band.name().toLowerCase(java.util.Locale.ROOT),
                 facility.services().stream().anyMatch(service -> service.runs(IndustryActivity.MANUFACTURING)),
                 facility.taxes().getOrDefault(TaxCategory.MANUFACTURING_CAPITALS, java.math.BigDecimal.ZERO),
-                facility.taxes().getOrDefault(TaxCategory.MANUFACTURING_SUPER_CAPITALS, java.math.BigDecimal.ZERO));
+                facility.taxes().getOrDefault(TaxCategory.MANUFACTURING_SUPER_CAPITALS, java.math.BigDecimal.ZERO),
+                !facility.indices().containsKey(IndustryActivity.MANUFACTURING));
     }
 }

@@ -26,7 +26,7 @@ class FacilitiesAccountData implements AccountDataSource {
     @Override
     public Map<String, List<Map<String, Object>>> sections(AccountId account) {
         var rows = jdbc.sql("""
-                SELECT id, public_id, name, structure_type, structure_type_id, structure_material_percent, rig_material_percent, structure_time_percent,
+                SELECT id, public_id, name, structure_type, structure_type_id, structure_bonuses_typed, structure_material_percent, rig_material_percent, structure_time_percent,
                     rig_time_percent, structure_cost_percent, scc_surcharge_percent, solar_system_id, security_band, created_at,
                     updated_at
                 FROM facility WHERE owner_account_id = :owner ORDER BY name, public_id
@@ -39,6 +39,7 @@ class FacilitiesAccountData implements AccountDataSource {
                     line.put("name", rs.getString("name"));
                     line.put("structureType", rs.getString("structure_type"));
                     line.put("structureTypeId", rs.getObject("structure_type_id", Integer.class));
+                    line.put("structureBonusesTyped", rs.getBoolean("structure_bonuses_typed"));
                     line.put("structureMaterialPercent", rs.getBigDecimal("structure_material_percent"));
                     line.put("rigMaterialPercent", rs.getBigDecimal("rig_material_percent"));
                     line.put("structureTimePercent", rs.getBigDecimal("structure_time_percent"));

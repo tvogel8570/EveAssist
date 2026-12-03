@@ -8,6 +8,7 @@ import com.eveassist.industry.internal.facility.application.FacilityRepository;
 import com.eveassist.industry.internal.facility.application.FacilityValues;
 import com.eveassist.industry.internal.facility.domain.FacilityService;
 import com.eveassist.industry.internal.facility.domain.FacilityStructure;
+import com.eveassist.industry.internal.facility.domain.TypedValues;
 import com.eveassist.industry.internal.facility.domain.TaxCategory;
 import com.eveassist.sde.IndustryActivity;
 import com.eveassist.sde.SecurityBand;
@@ -38,7 +39,8 @@ class JdbcFacilityRepository implements FacilityRepository {
 
     private static final String COLUMNS = """
             id, public_id, name, structure_type, structure_type_id, structure_material_percent, rig_material_percent, structure_time_percent,
-            rig_time_percent, structure_cost_percent, scc_surcharge_percent, updated_at, solar_system_id, security_band
+            rig_time_percent, structure_cost_percent, scc_surcharge_percent, updated_at, solar_system_id, security_band,
+            structure_bonuses_typed
             """;
 
     private final JdbcClient jdbc;
@@ -50,7 +52,7 @@ class JdbcFacilityRepository implements FacilityRepository {
     /** A facility row before its indices, rigs and taxes are read. */
     private record Row(long id, FacilityId publicId, String name, FacilityStructure type, BigDecimal structureMaterial,
                        BigDecimal rigMaterial, BigDecimal structureTime, BigDecimal rigTime, BigDecimal structureCost,
-                       BigDecimal scc, Instant updatedAt, Integer system, SecurityBand band) {
+                       BigDecimal scc, Instant updatedAt, Integer system, SecurityBand band, boolean structureBonusesTyped) {
     }
 
     /** An index with when it was typed. */
@@ -65,7 +67,7 @@ class JdbcFacilityRepository implements FacilityRepository {
                 rs.getBigDecimal("structure_time_percent"), rs.getBigDecimal("rig_time_percent"),
                 rs.getBigDecimal("structure_cost_percent"), rs.getBigDecimal("scc_surcharge_percent"),
                 rs.getTimestamp("updated_at").toInstant(), rs.getObject("solar_system_id", Integer.class),
-                band == null ? null : SecurityBand.valueOf(band.toUpperCase(Locale.ROOT)));
+                band == null ? null : SecurityBand.valueOf(band.toUpperCase(Locale.ROOT)), rs.getBoolean("structure_bonuses_typed"));
     }
 
     private static FacilityStructure structure(String key, Integer type) {
@@ -114,24 +116,19 @@ class JdbcFacilityRepository implements FacilityRepository {
                 .query((rs, n) -> row(rs)).optional();
     }
 
-    /**
-     * Until the facility page lets the manufacturing index be left out (step 3d), every facility has one: the form refuses
-     * a facility without, and the migration gave every existing one its own.
-     */
+    /** Any activity's index may be missing, manufacturing's too: a job of it there is then a gap. */
     private FacilityOverview overview(Viewer viewer, Row row) {
         var indices = indicesOf(viewer, row);
-        var manufacturing = indices.remove(IndustryActivity.MANUFACTURING);
-        if (manufacturing == null) {
-            throw new IllegalStateException("Facility " + row.publicId().value() + " has no manufacturing cost index");
-        }
-        var taxes = taxesOf(row.id());
-        var manufacturingTax = Objects.requireNonNullElse(taxes.remove(TaxCategory.MANUFACTURING), BigDecimal.ZERO);
-        var terms = new FacilityTerms(row.structureMaterial(), row.rigMaterial(), row.structureTime(), row.rigTime(),
-                row.structureCost(), manufacturing.percent(), manufacturingTax, row.scc());
-        var others = new EnumMap<IndustryActivity, BigDecimal>(IndustryActivity.class);
-        indices.forEach((activity, index) -> others.put(activity, index.percent()));
-        return new FacilityOverview(row.publicId(), row.name(), row.type(), terms, row.updatedAt(), manufacturing.enteredAt(),
-                row.system(), row.band(), others, rigsOf(row.id()), taxes, servicesOf(row.id()));
+        var percents = new EnumMap<IndustryActivity, BigDecimal>(IndustryActivity.class);
+        var entered = new EnumMap<IndustryActivity, Instant>(IndustryActivity.class);
+        indices.forEach((activity, index) -> {
+            percents.put(activity, index.percent());
+            entered.put(activity, index.enteredAt());
+        });
+        var typed = new TypedValues(row.structureMaterial(), row.rigMaterial(), row.structureTime(), row.rigTime(),
+                row.structureCost(), row.scc());
+        return new FacilityOverview(row.publicId(), row.name(), row.type(), typed, row.structureBonusesTyped(), row.updatedAt(),
+                entered, row.system(), row.band(), percents, rigsOf(row.id()), taxesOf(row.id()), servicesOf(row.id()));
     }
 
     private Map<IndustryActivity, Index> indicesOf(Viewer viewer, Row row) {
@@ -207,12 +204,12 @@ class JdbcFacilityRepository implements FacilityRepository {
     @Override
     public FacilityId insert(Viewer viewer, FacilityValues values) {
         var id = UUID.randomUUID();
-        var terms = values.terms();
+        var terms = values.typed();
         long key = jdbc.sql("""
                 INSERT INTO facility (public_id, owner_account_id, name, structure_type, structure_type_id, structure_material_percent,
                     rig_material_percent, structure_time_percent, rig_time_percent, structure_cost_percent, scc_surcharge_percent,
-                    solar_system_id, security_band)
-                VALUES (:id, :owner, :name, :type, :typeId, :sm, :rm, :st, :rt, :sc, :scc, :system, :band)
+                    solar_system_id, security_band, structure_bonuses_typed)
+                VALUES (:id, :owner, :name, :type, :typeId, :sm, :rm, :st, :rt, :sc, :scc, :system, :band, :typed)
                 RETURNING id
                 """)
                 .param("id", id).param("owner", viewer.accountId().value()).param("name", values.name())
@@ -222,6 +219,7 @@ class JdbcFacilityRepository implements FacilityRepository {
                 .param("st", terms.structureTimePercent()).param("rt", terms.rigTimePercent())
                 .param("sc", terms.structureCostPercent()).param("scc", terms.sccSurchargePercent())
                 .param("system", values.solarSystemId(), Types.INTEGER).param("band", band(values), Types.VARCHAR)
+                .param("typed", values.structureBonusesTyped())
                 .query(Long.class).single();
         writeDetails(viewer, key, values);
         return new FacilityId(id);
@@ -235,12 +233,13 @@ class JdbcFacilityRepository implements FacilityRepository {
         }
         var key = before.get().id();
         boolean changed = !same(overview(viewer, before.get()).values(), values);
-        var terms = values.terms();
+        var terms = values.typed();
         jdbc.sql("""
                 UPDATE facility SET name = :name, structure_type = CAST(:type AS text), structure_type_id = CAST(:typeId AS integer),
                     structure_material_percent = :sm,
                     rig_material_percent = :rm, structure_time_percent = :st, rig_time_percent = :rt, structure_cost_percent = :sc,
                     scc_surcharge_percent = :scc, solar_system_id = :system, security_band = CAST(:band AS text),
+                    structure_bonuses_typed = :typed,
                     updated_at = CASE WHEN :changed THEN now() ELSE updated_at END
                 WHERE id = :key
                 """)
@@ -251,7 +250,7 @@ class JdbcFacilityRepository implements FacilityRepository {
                 .param("st", terms.structureTimePercent()).param("rt", terms.rigTimePercent())
                 .param("sc", terms.structureCostPercent()).param("scc", terms.sccSurchargePercent())
                 .param("system", values.solarSystemId(), Types.INTEGER).param("band", band(values), Types.VARCHAR)
-                .param("changed", changed)
+                .param("changed", changed).param("typed", values.structureBonusesTyped())
                 .update();
         writeDetails(viewer, key, values);
         return true;
@@ -265,7 +264,6 @@ class JdbcFacilityRepository implements FacilityRepository {
     private void writeDetails(Viewer viewer, long facility, FacilityValues values) {
         var indices = new EnumMap<IndustryActivity, BigDecimal>(IndustryActivity.class);
         indices.putAll(values.indices());
-        indices.put(IndustryActivity.MANUFACTURING, values.terms().systemCostIndexPercent());
         if (values.solarSystemId() == null) {
             jdbc.sql("DELETE FROM facility_index WHERE facility_id = :id AND NOT (activity = ANY (:kept))")
                     .param("id", facility).param("kept", indices.keySet().stream().map(IndustryActivity::esiName).toArray(String[]::new))
@@ -308,7 +306,6 @@ class JdbcFacilityRepository implements FacilityRepository {
         jdbc.sql("DELETE FROM facility_tax WHERE facility_id = :id").param("id", facility).update();
         var taxes = new EnumMap<TaxCategory, BigDecimal>(TaxCategory.class);
         taxes.putAll(values.taxes());
-        taxes.put(TaxCategory.MANUFACTURING, values.terms().taxPercent());
         taxes.forEach((category, percent) -> {
             if (percent.signum() != 0) {
                 jdbc.sql("INSERT INTO facility_tax (facility_id, category, tax_percent) VALUES (:id, :category, :percent)")
@@ -325,18 +322,17 @@ class JdbcFacilityRepository implements FacilityRepository {
     private static boolean same(FacilityValues one, FacilityValues other) {
         return one.name().equals(other.name()) && Objects.equals(one.structure(), other.structure())
                 && one.services().equals(other.services())
-                && sameTerms(one.terms(), other.terms()) && Objects.equals(one.solarSystemId(), other.solarSystemId())
+                && sameTyped(one.typed(), other.typed()) && one.structureBonusesTyped() == other.structureBonusesTyped()
+                && Objects.equals(one.solarSystemId(), other.solarSystemId())
                 && one.securityBand() == other.securityBand() && one.rigs().equals(other.rigs())
                 && samePercents(one.indices(), other.indices()) && samePercents(nonZero(one.taxes()), nonZero(other.taxes()));
     }
 
-    private static boolean sameTerms(FacilityTerms one, FacilityTerms other) {
+    private static boolean sameTyped(TypedValues one, TypedValues other) {
         var a = List.of(one.structureMaterialPercent(), one.rigMaterialPercent(), one.structureTimePercent(), one.rigTimePercent(),
-                one.structureCostPercent(), one.systemCostIndexPercent(), one.taxPercent(), one.sccSurchargePercent(),
-                one.rigCostPercent());
+                one.structureCostPercent(), one.sccSurchargePercent());
         var b = List.of(other.structureMaterialPercent(), other.rigMaterialPercent(), other.structureTimePercent(),
-                other.rigTimePercent(), other.structureCostPercent(), other.systemCostIndexPercent(), other.taxPercent(),
-                other.sccSurchargePercent(), other.rigCostPercent());
+                other.rigTimePercent(), other.structureCostPercent(), other.sccSurchargePercent());
         for (int i = 0; i < a.size(); i++) {
             if (a.get(i).compareTo(b.get(i)) != 0) {
                 return false;

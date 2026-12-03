@@ -135,7 +135,7 @@ class QuoteInputsTest {
     /** A facility as it is with facilities by activity: these rigs in this band, and its capital taxes. */
     private static QuoteInputs.FacilityState withRigs(String index, List<Integer> rigs, String band, boolean manufactures,
             String capitalsTax) {
-        return new QuoteInputs.FacilityState(terms(index), rigs, band, manufactures, new BigDecimal(capitalsTax), BigDecimal.ZERO);
+        return new QuoteInputs.FacilityState(terms(index), rigs, band, manufactures, new BigDecimal(capitalsTax), BigDecimal.ZERO, false);
     }
 
     @Test
@@ -152,6 +152,15 @@ class QuoteInputsTest {
         var noRigs = QuoteInputs.snapshot(project(), Map.of(AZBEL, withRigs("2.002122", List.of(), "low", true, "0"), OTHER, state("0")));
         assertThat(QuoteInputs.restore(noRigs, Map.of(AZBEL, withRigs("2.002122", List.of(), "high", true, "0"), OTHER, state("0")))
                 .changedFacilities()).isEmpty();
+    }
+
+    @Test
+    void aFacilityThatHasLostItsManufacturingIndexSinceTheQuoteHasChanged() {
+        var snapshot = QuoteInputs.snapshot(project(), both());
+        var lost = new QuoteInputs.FacilityState(terms("0"), List.of(), null, true, BigDecimal.ZERO, BigDecimal.ZERO, true);
+
+        assertThat(QuoteInputs.restore(snapshot, Map.of(AZBEL, state("2.002122"), OTHER, lost)).changedFacilities())
+                .containsExactly(OTHER);
     }
 
     @Test

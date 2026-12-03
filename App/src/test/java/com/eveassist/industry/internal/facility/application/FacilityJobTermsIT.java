@@ -126,6 +126,40 @@ class FacilityJobTermsIT extends IntegrationTest {
         assertThat(ready(owner, factoryOnly, IndustryActivity.MANUFACTURING, COMPONENT).taxPercent()).isEqualByComparingTo("0.25");
     }
 
+    /** An Azbel typed 9, 9 and 9 for its structure, with no rig, a manufacturing index or none. */
+    private FacilityId typedAzbel(Viewer owner, boolean structureBonusesTyped, boolean withIndex) {
+        var nine = new BigDecimal("9");
+        return editing.add(owner, new FacilityValues("Azbel", StructureType.AZBEL.structure(),
+                new com.eveassist.industry.internal.facility.domain.TypedValues(nine, BigDecimal.ZERO, nine, BigDecimal.ZERO, nine,
+                        new BigDecimal("4")), structureBonusesTyped, null, null,
+                withIndex ? Map.of(IndustryActivity.MANUFACTURING, new BigDecimal("2")) : Map.of(), List.of(), Map.of(),
+                Set.of(FacilityService.MANUFACTURING_PLANT)));
+    }
+
+    @Test
+    void aStructureTheSdeKnowsGivesItsOwnManufacturingBonusesUnlessKeptTyped() {
+        var owner = viewerFor(newSub());
+
+        var fromSde = ready(owner, typedAzbel(owner, false, true), IndustryActivity.MANUFACTURING, COMPONENT);
+        var keptTyped = ready(owner, typedAzbel(owner, true, true), IndustryActivity.MANUFACTURING, COMPONENT);
+
+        // the Azbel's 1%, 20% and 4%, whatever is typed
+        assertThat(fromSde.structureMaterialPercent()).isEqualByComparingTo("1");
+        assertThat(fromSde.structureTimePercent()).isEqualByComparingTo("20");
+        assertThat(fromSde.structureCostPercent()).isEqualByComparingTo("4");
+        assertThat(keptTyped.structureTimePercent()).isEqualByComparingTo("9");
+        assertThat(keptTyped.structureCostPercent()).isEqualByComparingTo("9");
+    }
+
+    @Test
+    void aFacilityWithNoManufacturingIndexIsAGapAndNotRefused() {
+        var owner = viewerFor(newSub());
+        var id = typedAzbel(owner, false, false);
+
+        assertThat(jobTerms.termsOf(owner, id, IndustryActivity.MANUFACTURING, COMPONENT))
+                .contains(new ActivityTerms.MissingIndex(IndustryActivity.MANUFACTURING));
+    }
+
     @Test
     void anotherAccountsFacilityHasNoTerms() {
         var id = dodenvale(viewerFor(newSub()));

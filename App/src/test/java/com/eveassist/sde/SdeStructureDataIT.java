@@ -34,6 +34,8 @@ class SdeStructureDataIT extends IntegrationTest {
                 bonus(IndustryActivity.INVENTION, IndustryBonus.Kind.COST, null, "4"),
                 bonus(IndustryActivity.INVENTION, IndustryBonus.Kind.TIME, null, "20"),
                 bonus(IndustryActivity.MANUFACTURING, IndustryBonus.Kind.MATERIAL, null, "1"),
+                bonus(IndustryActivity.MANUFACTURING, IndustryBonus.Kind.TIME, null, "20"),
+                bonus(IndustryActivity.MANUFACTURING, IndustryBonus.Kind.COST, null, "4"),
                 bonus(IndustryActivity.RESEARCH_MATERIAL, IndustryBonus.Kind.TIME, null, "20"));
         assertThat(sde.industryStructure(TATARA).orElseThrow().bonuses())
                 .containsExactly(bonus(IndustryActivity.REACTION, IndustryBonus.Kind.TIME, null, "25"));

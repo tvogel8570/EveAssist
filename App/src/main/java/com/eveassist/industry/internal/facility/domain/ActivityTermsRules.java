@@ -15,9 +15,11 @@ import java.util.function.Predicate;
  * rigs arrive already read.
  *
  * <ul>
- * <li><b>The structure's bonuses.</b> Manufacturing keeps the facility's typed values, which the form proposes from the
- * structure, so that no cost made before changes. The other activities take the SDE's bonuses of the structure type: an
- * engineering complex's time and cost for research, copying and invention, a Tatara's time for reactions.</li>
+ * <li><b>The structure's bonuses</b> are the SDE's for the structure type, for every activity: an engineering complex's
+ * material, time and cost for manufacturing and its time and cost for research, copying and invention, a Tatara's time for
+ * reactions. Manufacturing takes the typed ones instead where the bonuses are typed: a structure the SDE does not know, or
+ * a facility the migration of 2026-12-03 found typed differently from its structure, so that no cost made before
+ * changed.</li>
  * <li><b>The rigs' bonuses.</b> Each rig whose bonus is for the activity and covers the product, scaled by its factor for
  * the security band; a rig that cannot be fitted in the band gives nothing. Several rigs multiply, as the game multiplies
  * a rig's and the structure's (reading C1 and C2). A facility that lists no rigs keeps its typed manufacturing rig
@@ -33,19 +35,21 @@ public final class ActivityTermsRules {
     }
 
     /**
-     * @param typed the facility's manufacturing terms as typed: its structure and rig percents and SCC surcharge
+     * @param typed what the facility has typed: its structure and rig percents and SCC surcharge
+     * @param structureTyped whether manufacturing takes the typed structure bonuses rather than the SDE's
      * @param structure the SDE's structure of the facility's type, or null when it has none
      * @param band the security band for the rigs' scaling, or null when the facility has no rigs
      * @param covers whether a bonus's target filter covers the job's product; a null filter covers everything
      * @param index the activity's cost index
      * @param tax the tax of the job's category
      */
-    public static FacilityTerms terms(IndustryActivity activity, FacilityTerms typed, UpwellStructure structure,
-            List<StructureRig> rigs, SecurityBand band, Predicate<Integer> covers, BigDecimal index, BigDecimal tax) {
+    public static FacilityTerms terms(IndustryActivity activity, TypedValues typed, boolean structureTyped,
+            UpwellStructure structure, List<StructureRig> rigs, SecurityBand band, Predicate<Integer> covers, BigDecimal index,
+            BigDecimal tax) {
         BigDecimal structureMaterial;
         BigDecimal structureTime;
         BigDecimal structureCost;
-        if (activity == IndustryActivity.MANUFACTURING) {
+        if (activity == IndustryActivity.MANUFACTURING && structureTyped) {
             structureMaterial = typed.structureMaterialPercent();
             structureTime = typed.structureTimePercent();
             structureCost = typed.structureCostPercent();

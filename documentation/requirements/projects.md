@@ -243,6 +243,14 @@ too, which has not been read.
   - **Nice to have:** the solar system chosen from a list that **filters as the user types**.
   - **Pasting the industry window's hovers** ([#104](https://github.com/tvogel8570/EveAssist/issues/104)), if it is
     built, starts from this screen.
+  - **Where it lives** (the developer, 2026-12-03): `/facilities` lists the facilities, one line each (structure,
+    system, services, how old the indices are), and **Add** and **Edit** open the facility's own page,
+    `/facilities/{id}`, with the whole form.
+  - **The structure's bonuses come from the SDE** for any structure it knows, shown and not typed. Typed bonuses stay
+    only for "another Upwell structure, no bonus" and a structure not said. A facility whose typed bonuses differ from
+    its structure's keeps them, so that no cost changes.
+  - **The solar system** is found by a search that lists matches as the user types (ui-conventions' search box).
+  - **"What a job here gets"** is worked out again as the form changes, before it is saved, with the costing's rules.
 - **Skills:** a reaction takes the Reactions skill (−4% a level); an analysis takes it at V, as the others.
 
 #### Services: what a facility offers

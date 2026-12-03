@@ -2,7 +2,9 @@ package com.eveassist.industry.internal.facility.application;
 
 import com.eveassist.identity.Viewer;
 import com.eveassist.industry.FacilityId;
+import com.eveassist.industry.internal.costing.domain.FacilityTerms;
 import com.eveassist.industry.internal.facility.domain.ActivityTermsRules;
+import java.util.List;
 import com.eveassist.industry.internal.facility.domain.FacilityStructure;
 import com.eveassist.industry.internal.facility.domain.TaxCategory;
 import com.eveassist.sde.IndustryActivity;
@@ -67,22 +69,48 @@ public class FacilityJobTerms {
             if (facility.services().stream().noneMatch(service -> service.enables(activity, reaction))) {
                 return new ActivityTerms.NotOffered(activity);
             }
-            var index = activity == IndustryActivity.MANUFACTURING
-                    ? facility.terms().systemCostIndexPercent() : facility.indices().get(activity);
+            var index = facility.indices().get(activity);
             if (index == null) {
                 return new ActivityTerms.MissingIndex(activity);
             }
             var category = TaxCategory.of(activity, manufacturingClass(product), reaction);
-            var tax = category == TaxCategory.MANUFACTURING
-                    ? facility.terms().taxPercent() : facility.taxes().getOrDefault(category, BigDecimal.ZERO);
-            var structure = facility.structure() instanceof FacilityStructure.Upwell upwell
-                    ? sde.industryStructure(upwell.type()).orElse(null) : null;
+            var tax = facility.taxes().getOrDefault(category, BigDecimal.ZERO);
+            var structure = structureOf(facility);
             var rigs = facility.rigs().stream().flatMap(rig -> sde.rig(rig).stream()).toList();
             var band = facility.solarSystemId() == null ? facility.securityBand()
                     : sde.solarSystem(facility.solarSystemId()).map(system -> system.band()).orElse(null);
-            return new ActivityTerms.Ready(ActivityTermsRules.terms(activity, facility.terms(), structure, rigs, band,
-                    filter -> sde.covers(filter, product), index, tax));
+            return new ActivityTerms.Ready(ActivityTermsRules.terms(activity, facility.typed(), structureTyped(facility, structure),
+                    structure, rigs, band, filter -> sde.covers(filter, product), index, tax));
         });
+    }
+
+    private com.eveassist.sde.UpwellStructure structureOf(FacilityOverview facility) {
+        return facility.structure() instanceof FacilityStructure.Upwell upwell ? sde.industryStructure(upwell.type()).orElse(null)
+                : null;
+    }
+
+    /** Typed where the SDE does not know the structure, or the migration kept the facility typed. */
+    private static boolean structureTyped(FacilityOverview facility, com.eveassist.sde.UpwellStructure structure) {
+        return structure == null || facility.structureBonusesTyped();
+    }
+
+    /**
+     * What a manufacturing job at the facility gets whatever the product, for telling a quote that the facility has changed:
+     * the structure's bonuses as the costing takes them, the typed rig values, the manufacturing index (0 where there is
+     * none, which {@code indexMissing} says), the Manufacturing tax and the SCC surcharge. A rig's bonus depends on the
+     * product, so the rigs are compared apart. Empty when the viewer has no such facility.
+     */
+    public Optional<FacilityTerms> manufacturingBasis(Viewer viewer, FacilityId id) {
+        return facilities.find(viewer, id).map(this::manufacturingBasis);
+    }
+
+    private FacilityTerms manufacturingBasis(FacilityOverview facility) {
+        var structure = structureOf(facility);
+        var terms = ActivityTermsRules.terms(IndustryActivity.MANUFACTURING, facility.typed(), structureTyped(facility, structure),
+                structure, List.of(), null, filter -> filter == null,
+                facility.indices().getOrDefault(IndustryActivity.MANUFACTURING, BigDecimal.ZERO),
+                facility.taxes().getOrDefault(TaxCategory.MANUFACTURING, BigDecimal.ZERO));
+        return terms;
     }
 
     private TaxCategory.ManufacturingClass manufacturingClass(TypeId product) {

@@ -104,14 +104,17 @@ public record QuoteInputsV1(
      * @param manufactures whether one of its services ran manufacturing
      * @param capitalsTaxPercent its Manufacturing – Capitals tax
      * @param superCapitalsTaxPercent its Manufacturing – Super Capitals tax
+     * @param manufacturingIndexMissing it had no manufacturing cost index (came 2026-12-03, step 3f-1; a quote stored before
+     *        had one)
      */
     public record FacilityValues(
             String id, BigDecimal structureMaterialPercent, BigDecimal rigMaterialPercent, BigDecimal structureTimePercent,
             BigDecimal rigTimePercent, BigDecimal structureCostPercent, BigDecimal systemCostIndexPercent, BigDecimal taxPercent,
             BigDecimal sccSurchargePercent, List<Integer> rigTypeIds, String securityBand, Boolean manufactures,
-            BigDecimal capitalsTaxPercent, BigDecimal superCapitalsTaxPercent) {
+            BigDecimal capitalsTaxPercent, BigDecimal superCapitalsTaxPercent, Boolean manufacturingIndexMissing) {
 
         public FacilityValues {
+            manufacturingIndexMissing = manufacturingIndexMissing != null && manufacturingIndexMissing;
             rigTypeIds = rigTypeIds == null ? List.of() : List.copyOf(rigTypeIds);
             manufactures = manufactures == null || manufactures;
             capitalsTaxPercent = capitalsTaxPercent == null ? BigDecimal.ZERO : capitalsTaxPercent;

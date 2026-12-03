@@ -178,7 +178,7 @@ class FacilityEditingIT extends IntegrationTest {
         assertThat(queries.systemIndices(owner, J100640)).containsOnlyKeys(IndustryActivity.MANUFACTURING, IndustryActivity.REACTION);
         var tatara = editing.add(owner, inSystem("Martell Cordon Bleu", "0.13895", Map.of(IndustryActivity.REACTION, new BigDecimal("0.13914"))));
         var remyBefore = facility(owner, remy);
-        assertThat(facility(owner, tatara).indices()).containsOnlyKeys(IndustryActivity.REACTION);
+        assertThat(facility(owner, tatara).indices()).containsOnlyKeys(IndustryActivity.MANUFACTURING, IndustryActivity.REACTION);
 
         // typing a new manufacturing index on the Tatara changes it for the Azbel too
         editing.change(owner, tatara, inSystem("Martell Cordon Bleu", "0.2", Map.of(IndustryActivity.REACTION, new BigDecimal("0.13914"))));
@@ -207,12 +207,13 @@ class FacilityEditingIT extends IntegrationTest {
         assertThat(found.securityBand()).isEqualTo(SecurityBand.LOW);
         assertThat(found.terms().systemCostIndexPercent()).isEqualByComparingTo("1.5");
         assertThat(found.terms().taxPercent()).isEqualByComparingTo("0.5");
-        assertThat(found.indices()).containsOnlyKeys(IndustryActivity.COPYING, IndustryActivity.INVENTION);
+        // every activity's index alike, manufacturing's among them
+        assertThat(found.indices()).containsOnlyKeys(IndustryActivity.MANUFACTURING, IndustryActivity.COPYING, IndustryActivity.INVENTION);
         assertThat(found.indices().get(IndustryActivity.COPYING)).isEqualByComparingTo("3.7285");
         assertThat(found.rigs()).containsExactly(new TypeId(43729), new TypeId(45640));
         assertThat(found.services()).containsExactlyInAnyOrder(FacilityService.MANUFACTURING_PLANT, FacilityService.RESEARCH_LAB,
                 FacilityService.INVENTION_LAB);
-        assertThat(found.taxes()).containsOnlyKeys(TaxCategory.RESEARCH, TaxCategory.INVENTION);
+        assertThat(found.taxes()).containsOnlyKeys(TaxCategory.MANUFACTURING, TaxCategory.RESEARCH, TaxCategory.INVENTION);
 
         // saved again as it was read, with the numbers as stored, nothing moves
         editing.change(owner, id, found.values());
@@ -224,8 +225,8 @@ class FacilityEditingIT extends IntegrationTest {
                 Set.of(FacilityService.MANUFACTURING_PLANT)));
         var changed = facility(owner, id);
         assertThat(changed.rigs()).containsExactly(new TypeId(43729));
-        assertThat(changed.indices()).containsOnlyKeys(IndustryActivity.COPYING);
-        assertThat(changed.taxes()).isEmpty();
+        assertThat(changed.indices()).containsOnlyKeys(IndustryActivity.MANUFACTURING, IndustryActivity.COPYING);
+        assertThat(changed.taxes()).containsOnlyKeys(TaxCategory.MANUFACTURING);
         assertThat(changed.updatedAt()).isAfter(found.updatedAt());
         // its own indices are not a system's
         assertThat(jdbc.sql("SELECT count(*) FROM system_index WHERE owner_account_id = :owner")
@@ -299,9 +300,6 @@ class FacilityEditingIT extends IntegrationTest {
                 Set.of())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new FacilityValues("X", null, terms("0", "1"), null, SecurityBand.LOW, Map.of(),
                 List.of(new TypeId(1), new TypeId(2), new TypeId(3), new TypeId(4)), Map.of(), Set.of()))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new FacilityValues("X", null, terms("0", "1"), null, null,
-                Map.of(IndustryActivity.MANUFACTURING, BigDecimal.ONE), List.of(), Map.of(), Set.of()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
