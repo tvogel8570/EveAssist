@@ -3,6 +3,7 @@ package com.eveassist.industry.internal.facility.application;
 import com.eveassist.identity.Viewer;
 import com.eveassist.industry.FacilityId;
 import com.eveassist.industry.internal.facility.domain.ActivityTermsRules;
+import com.eveassist.industry.internal.facility.domain.FacilityStructure;
 import com.eveassist.industry.internal.facility.domain.TaxCategory;
 import com.eveassist.sde.IndustryActivity;
 import com.eveassist.sde.ProductClass;
@@ -17,7 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The terms of one job at one of the viewer's facilities, for any activity and product ({@link ActivityTermsRules}): the
+ * The terms of one job at one of the viewer's facilities, for any activity and product ({@link ActivityTermsRules}), when
+ * one of its services runs it: the
  * structure's and the rigs' bonuses from the SDE, the activity's cost index (the system's when the facility has one, its
  * own otherwise), and the tax of the job's category.
  */
@@ -48,16 +50,24 @@ public class FacilityJobTerms {
      */
     public Optional<ActivityTerms> termsOf(Viewer viewer, FacilityId id, IndustryActivity activity, TypeId product) {
         return facilities.find(viewer, id).map(facility -> {
+            // a facility that runs no job of the activity does not, whatever the product
+            if (facility.services().stream().noneMatch(service -> service.runs(activity))) {
+                return new ActivityTerms.NotOffered(activity);
+            }
+            var reaction = reactionKind(activity, product);
+            if (facility.services().stream().noneMatch(service -> service.enables(activity, reaction))) {
+                return new ActivityTerms.NotOffered(activity);
+            }
             var index = activity == IndustryActivity.MANUFACTURING
                     ? facility.terms().systemCostIndexPercent() : facility.indices().get(activity);
             if (index == null) {
                 return new ActivityTerms.MissingIndex(activity);
             }
-            var category = TaxCategory.of(activity, manufacturingClass(product), reactionKind(activity, product));
+            var category = TaxCategory.of(activity, manufacturingClass(product), reaction);
             var tax = category == TaxCategory.MANUFACTURING
                     ? facility.terms().taxPercent() : facility.taxes().getOrDefault(category, BigDecimal.ZERO);
-            var structure = facility.structureType() == null || facility.structureType().sdeType() == null ? null
-                    : sde.industryStructure(new TypeId(facility.structureType().sdeType())).orElse(null);
+            var structure = facility.structure() instanceof FacilityStructure.Upwell upwell
+                    ? sde.industryStructure(upwell.type()).orElse(null) : null;
             var rigs = facility.rigs().stream().flatMap(rig -> sde.rig(rig).stream()).toList();
             var band = facility.solarSystemId() == null ? facility.securityBand()
                     : sde.solarSystem(facility.solarSystemId()).map(system -> system.band()).orElse(null);

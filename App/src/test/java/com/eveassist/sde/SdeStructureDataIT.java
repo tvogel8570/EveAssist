@@ -40,7 +40,7 @@ class SdeStructureDataIT extends IntegrationTest {
         // an Athanor and an Astrahus run jobs and give no bonus
         assertThat(sde.industryStructure(ATHANOR).orElseThrow().bonuses()).isEmpty();
         assertThat(sde.industryStructures()).extracting(UpwellStructure::name)
-                .containsExactly("Astrahus", "Athanor", "Azbel", "Tatara");
+                .containsExactly("Astrahus", "Athanor", "Azbel", "Raitaru", "Sotiyo", "Tatara");
     }
 
     @Test
@@ -91,6 +91,19 @@ class SdeStructureDataIT extends IntegrationTest {
         assertThat(sde.covers(null, COMPONENT)).isTrue();
         assertThat(sde.covers(999, HAULER)).isFalse();
         assertThat(sde.targetFilter(16)).hasValueSatisfying(filter -> assertThat(filter.name()).isEqualTo("Hybrid Reactions"));
+    }
+
+    @Test
+    void aServiceModuleFitsTheGroupsAndTypesTheSdeNamesAndKnowsWhereItMayBeOnlined() {
+        var plant = sde.serviceModule(new TypeId(35878)).orElseThrow();
+        var shipyard = sde.serviceModule(new TypeId(35881)).orElseThrow();
+
+        assertThat(plant.fits(new TypeId(35832), 1657)).isTrue();
+        assertThat(plant.allowedIn(SecurityBand.HIGH)).isTrue();
+        assertThat(shipyard.fits(AZBEL, 1404)).isTrue();
+        assertThat(shipyard.fits(new TypeId(35825), 1404)).isFalse();
+        assertThat(shipyard.allowedIn(SecurityBand.HIGH)).isFalse();
+        assertThat(shipyard.allowedIn(SecurityBand.LOW)).isTrue();
     }
 
     @Test

@@ -35,6 +35,7 @@ class AccountDataCoverageIT extends IntegrationTest {
         EXPORTED.put("facility_index", "facilities");
         EXPORTED.put("facility_rig", "facilities");
         EXPORTED.put("facility_tax", "facilities");
+        EXPORTED.put("facility_service", "facilities");
         EXPORTED.put("system_index", "systemCostIndices");
         EXPORTED.put("project", "projects");
         EXPORTED.put("project_product", "projects");

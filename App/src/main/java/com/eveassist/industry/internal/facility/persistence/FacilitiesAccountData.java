@@ -26,7 +26,7 @@ class FacilitiesAccountData implements AccountDataSource {
     @Override
     public Map<String, List<Map<String, Object>>> sections(AccountId account) {
         var rows = jdbc.sql("""
-                SELECT id, public_id, name, structure_type, structure_material_percent, rig_material_percent, structure_time_percent,
+                SELECT id, public_id, name, structure_type, structure_type_id, structure_material_percent, rig_material_percent, structure_time_percent,
                     rig_time_percent, structure_cost_percent, scc_surcharge_percent, solar_system_id, security_band, created_at,
                     updated_at
                 FROM facility WHERE owner_account_id = :owner ORDER BY name, public_id
@@ -38,6 +38,7 @@ class FacilitiesAccountData implements AccountDataSource {
                     line.put("id", rs.getString("public_id"));
                     line.put("name", rs.getString("name"));
                     line.put("structureType", rs.getString("structure_type"));
+                    line.put("structureTypeId", rs.getObject("structure_type_id", Integer.class));
                     line.put("structureMaterialPercent", rs.getBigDecimal("structure_material_percent"));
                     line.put("rigMaterialPercent", rs.getBigDecimal("rig_material_percent"));
                     line.put("structureTimePercent", rs.getBigDecimal("structure_time_percent"));
@@ -62,6 +63,8 @@ class FacilitiesAccountData implements AccountDataSource {
                         index.put("enteredAt", time(rs, "entered_at"));
                         return (Map<String, Object>) index;
                     }).list());
+            line.put("services", jdbc.sql("SELECT service FROM facility_service WHERE facility_id = :id ORDER BY service")
+                    .param("id", id).query(String.class).list());
             line.put("rigTypeIds", jdbc.sql("SELECT rig_type_id FROM facility_rig WHERE facility_id = :id ORDER BY slot")
                     .param("id", id).query(Integer.class).list());
             line.put("taxes", jdbc.sql("SELECT category, tax_percent FROM facility_tax WHERE facility_id = :id ORDER BY category")

@@ -5,7 +5,8 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * A structure a facility can be, and what the structure itself gives a manufacturing job, as whole percents: the material bonus, the time
+ * A structure the current facility form lists (until step 3f chooses it from the SDE), and what it gives a manufacturing
+ * job, as whole percents: the material bonus, the time
  * bonus and the job fee bonus. The facility form proposes these when a type is chosen, and the user can type over them.
  *
  * <p>The values are the structures' own bonuses and not the rigs': SDE attributes 2600 (materials), 2602 (time) and 2601 (job fee) of
@@ -56,6 +57,28 @@ public enum StructureType {
 
     public BigDecimal costPercent() {
         return costPercent;
+    }
+
+    /** The structure this choice of the current form is. */
+    public FacilityStructure structure() {
+        return switch (this) {
+            case NPC_STATION -> FacilityStructure.NPC_STATION;
+            case UPWELL_NO_BONUS -> FacilityStructure.OTHER_UPWELL;
+            default -> new FacilityStructure.Upwell(new com.eveassist.sde.TypeId(sdeType));
+        };
+    }
+
+    /** The choice of the current form for a structure, empty for one it does not list (a citadel). */
+    public static Optional<StructureType> of(FacilityStructure structure) {
+        if (structure == null) {
+            return Optional.empty();
+        }
+        return switch (structure) {
+            case FacilityStructure.NpcStation ignored -> Optional.of(NPC_STATION);
+            case FacilityStructure.OtherUpwell ignored -> Optional.of(UPWELL_NO_BONUS);
+            case FacilityStructure.Upwell upwell -> java.util.Arrays.stream(values())
+                    .filter(type -> type.sdeType != null && type.sdeType == upwell.type().value()).findFirst();
+        };
     }
 
     /** The name the database and the form use: lower case, such as {@code azbel} and {@code npc_station}. */

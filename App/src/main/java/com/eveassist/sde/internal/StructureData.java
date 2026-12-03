@@ -3,6 +3,7 @@ package com.eveassist.sde.internal;
 import com.eveassist.sde.IndustryActivity;
 import com.eveassist.sde.IndustryBonus;
 import com.eveassist.sde.SecurityFactors;
+import com.eveassist.sde.ServiceModule;
 import com.eveassist.sde.SolarSystem;
 import com.eveassist.sde.StructureRig;
 import com.eveassist.sde.TargetFilter;
@@ -52,11 +53,19 @@ public class StructureData {
     private static final List<Integer> CAN_FIT_GROUP = List.of(1298, 1299, 1300, 1301, 1872, 1879, 1880, 1881, 2065, 2396,
             2476, 2477, 2478, 2479, 2480, 2481, 2482, 2483, 2484, 2485);
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    /** canFitShipType1 to 12. */
+    private static final List<Integer> CAN_FIT_TYPE = List.of(1302, 1303, 1304, 1305, 1944, 2103, 2463, 2486, 2487, 2488,
+            2758, 5948);
+    private static final int DISALLOW_IN_HIGH_SEC = 1970;
+    private static final int DISALLOW_IN_EMPIRE = 1074;
+    /** Structure Engineering Service Module and Structure Resource Processing Service Module (the reactors). */
+    private static final List<Integer> SERVICE_MODULE_GROUPS = List.of(1415, 1322);
 
     private final Map<TypeId, UpwellStructure> structures;
     private final Map<TypeId, StructureRig> rigs;
     private final Map<Integer, TargetFilter> filters;
     private final Map<Integer, SolarSystem> systems;
+    private final Map<TypeId, ServiceModule> serviceModules;
     /** The group and category of every published type, for telling whether a filter covers a product. */
     private final Map<TypeId, int[]> groupAndCategory;
 
@@ -72,6 +81,7 @@ public class StructureData {
                         rs.getString("solarSystemName"), rs.getInt("regionID"), rs.getBigDecimal("security"))))
                 .list();
         systems = Map.copyOf(systemsById);
+        serviceModules = Map.copyOf(loadServiceModules(jdbc));
         var types = new HashMap<TypeId, int[]>();
         jdbc.sql("""
                 SELECT t."typeID", t."groupID", g."categoryID" FROM sde."invTypes" t
@@ -201,6 +211,48 @@ public class StructureData {
                     bonuses.getOrDefault(type, List.of())));
         });
         return result;
+    }
+
+    /** The published service modules of the two groups, with their fitting rules. */
+    private static Map<TypeId, ServiceModule> loadServiceModules(JdbcClient jdbc) {
+        var names = new LinkedHashMap<Integer, String>();
+        jdbc.sql("""
+                SELECT "typeID", "typeName" FROM sde."invTypes" WHERE published AND "groupID" IN (:groups) ORDER BY "typeID"
+                """).param("groups", SERVICE_MODULE_GROUPS)
+                .query((rs, row) -> names.put(rs.getInt("typeID"), rs.getString("typeName"))).list();
+        if (names.isEmpty()) {
+            return Map.of();
+        }
+        var wanted = new ArrayList<Integer>(CAN_FIT_GROUP);
+        wanted.addAll(CAN_FIT_TYPE);
+        wanted.addAll(List.of(DISALLOW_IN_HIGH_SEC, DISALLOW_IN_EMPIRE));
+        var attributes = new HashMap<Integer, Map<Integer, BigDecimal>>();
+        jdbc.sql("""
+                SELECT "typeID", "attributeID", coalesce("valueFloat", "valueInt")::numeric AS value FROM sde."dgmTypeAttributes"
+                WHERE "typeID" IN (:types) AND "attributeID" IN (:attributes)
+                """).param("types", names.keySet()).param("attributes", wanted)
+                .query((rs, row) -> attributes.computeIfAbsent(rs.getInt("typeID"), key -> new HashMap<>())
+                        .put(rs.getInt("attributeID"), rs.getBigDecimal("value")))
+                .list();
+        var result = new HashMap<TypeId, ServiceModule>();
+        names.forEach((type, name) -> {
+            var own = attributes.getOrDefault(type, Map.of());
+            var groups = new HashSet<Integer>();
+            CAN_FIT_GROUP.forEach(attribute -> Optional.ofNullable(own.get(attribute)).ifPresent(value -> groups.add(value.intValue())));
+            var types = new HashSet<Integer>();
+            CAN_FIT_TYPE.forEach(attribute -> Optional.ofNullable(own.get(attribute)).ifPresent(value -> types.add(value.intValue())));
+            result.put(new TypeId(type), new ServiceModule(new TypeId(type), name, groups, types,
+                    flag(own.get(DISALLOW_IN_HIGH_SEC)), flag(own.get(DISALLOW_IN_EMPIRE))));
+        });
+        return result;
+    }
+
+    private static boolean flag(BigDecimal value) {
+        return value != null && value.signum() != 0;
+    }
+
+    public Optional<ServiceModule> serviceModule(TypeId type) {
+        return Optional.ofNullable(serviceModules.get(type));
     }
 
     public List<UpwellStructure> structures() {

@@ -8,6 +8,9 @@ import com.eveassist.industry.FacilityId;
 import com.eveassist.industry.internal.costing.domain.FacilityTerms;
 import com.eveassist.industry.internal.facility.domain.StructureType;
 import com.eveassist.industry.internal.facility.domain.TaxCategory;
+import com.eveassist.industry.internal.facility.domain.FacilityService;
+import com.eveassist.industry.internal.facility.domain.FacilityStructure;
+import java.util.Set;
 import com.eveassist.sde.IndustryActivity;
 import com.eveassist.sde.TypeId;
 import java.math.BigDecimal;
@@ -37,10 +40,11 @@ class FacilityJobTermsIT extends IntegrationTest {
     private FacilityId dodenvale(Viewer owner) {
         var typed = new FacilityTerms(BigDecimal.ONE, BigDecimal.ZERO, new BigDecimal("20"), BigDecimal.ZERO, new BigDecimal("4"),
                 new BigDecimal("2.16"), BigDecimal.ZERO, new BigDecimal("4"));
-        return editing.add(owner, new FacilityValues("Dodenvale - AZBEL", StructureType.AZBEL, typed, DODENVALE, null,
+        return editing.add(owner, new FacilityValues("Dodenvale - AZBEL", StructureType.AZBEL.structure(), typed, DODENVALE, null,
                 Map.of(IndustryActivity.COPYING, new BigDecimal("3.72851"), IndustryActivity.INVENTION, new BigDecimal("1.94502")),
                 List.of(new TypeId(43729)),
-                Map.of(TaxCategory.RESEARCH, BigDecimal.ONE, TaxCategory.MANUFACTURING_CAPITALS, new BigDecimal("2"))));
+                Map.of(TaxCategory.RESEARCH, BigDecimal.ONE, TaxCategory.MANUFACTURING_CAPITALS, new BigDecimal("2")),
+                Set.of(FacilityService.MANUFACTURING_PLANT, FacilityService.RESEARCH_LAB, FacilityService.INVENTION_LAB)));
     }
 
     private FacilityTerms ready(Viewer owner, FacilityId id, IndustryActivity activity, TypeId product) {
@@ -95,6 +99,32 @@ class FacilityJobTermsIT extends IntegrationTest {
                 .isEqualTo(manufacturing.termsOf(owner, id).orElseThrow());
         assertThat(component.taxPercent()).isEqualByComparingTo("0");
         assertThat(freighter.taxPercent()).isEqualByComparingTo("2");
+    }
+
+    @Test
+    void aJobNoServiceRunsIsNotOfferedAsN2() {
+        var owner = viewerFor(newSub());
+        var azbel = dodenvale(owner);
+        var typed = new FacilityTerms(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                new BigDecimal("2.21344"), new BigDecimal("0.25"), new BigDecimal("4"));
+        Map<IndustryActivity, BigDecimal> invention = Map.of(IndustryActivity.INVENTION, new BigDecimal("1.99"));
+        // the Federal Navy Academy has a Factory and no Laboratory (N2); Duvolle Laboratories has both (N3)
+        var factoryOnly = editing.add(owner, new FacilityValues("Federal Navy Academy", FacilityStructure.NPC_STATION, typed,
+                DODENVALE, null, invention, List.of(), Map.of(), Set.of(FacilityService.NPC_FACTORY)));
+        var withLaboratory = editing.add(owner, new FacilityValues("Duvolle Laboratories", FacilityStructure.NPC_STATION, typed,
+                null, null, invention, List.of(), Map.of(TaxCategory.INVENTION, new BigDecimal("0.25")),
+                Set.of(FacilityService.NPC_FACTORY, FacilityService.NPC_LABORATORY)));
+
+        assertThat(jobTerms.termsOf(owner, azbel, IndustryActivity.REACTION, COMPONENT))
+                .contains(new ActivityTerms.NotOffered(IndustryActivity.REACTION));
+        assertThat(jobTerms.termsOf(owner, factoryOnly, IndustryActivity.INVENTION, COMPONENT))
+                .contains(new ActivityTerms.NotOffered(IndustryActivity.INVENTION));
+        var invented = ready(owner, withLaboratory, IndustryActivity.INVENTION, COMPONENT);
+        // an NPC station gives no bonus, and its 0.25% tax applies to invention too (N3)
+        assertThat(invented.structureTimePercent()).isEqualByComparingTo("0");
+        assertThat(invented.structureCostPercent()).isEqualByComparingTo("0");
+        assertThat(invented.taxPercent()).isEqualByComparingTo("0.25");
+        assertThat(ready(owner, factoryOnly, IndustryActivity.MANUFACTURING, COMPONENT).taxPercent()).isEqualByComparingTo("0.25");
     }
 
     @Test

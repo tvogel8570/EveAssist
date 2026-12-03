@@ -235,3 +235,24 @@ INSERT INTO sde."indTargetFilterCategories" VALUES (3, 6), (3, 32);
 CREATE TABLE sde."indTargetFilterGroups" ("targetFilterID" integer, "groupID" integer);
 -- here the test component's group stands for the capital components
 INSERT INTO sde."indTargetFilterGroups" VALUES (13, 2), (16, 974), (17, 712), (17, 4096);
+
+-- The other engineering complexes, and the service modules with where they fit (SDE of 2026-12-03): the plant and the labs
+-- fit citadels, engineering complexes and refineries; a reactor refineries only and not in high-sec; the Capital Shipyard
+-- some structures by type, not in high-sec.
+INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published) VALUES
+    (35825, 1404, 'Raitaru', true), (35827, 1404, 'Sotiyo', true);
+INSERT INTO sde."dgmTypeAttributes" VALUES (35825, 2600, NULL, 0.99), (35825, 2601, NULL, 0.97), (35825, 2602, NULL, 0.85),
+    (35827, 2600, NULL, 0.99), (35827, 2601, NULL, 0.95), (35827, 2602, NULL, 0.7);
+INSERT INTO sde."indModifierSources" VALUES (35825, 'manufacturing', 'material', 2600, NULL), (35827, 'manufacturing', 'material', 2600, NULL);
+INSERT INTO sde."invGroups" VALUES (1415, 66, 'Structure Engineering Service Module'),
+    (1322, 66, 'Structure Resource Processing Service Module');
+INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published) VALUES
+    (35878, 1415, 'Standup Manufacturing Plant I', true), (35891, 1415, 'Standup Research Lab I', true),
+    (35886, 1415, 'Standup Invention Lab I', true), (35881, 1415, 'Standup Capital Shipyard I', true),
+    (45539, 1322, 'Standup Biochemical Reactor I', true);
+INSERT INTO sde."dgmTypeAttributes" VALUES
+    (35878, 1298, 1657, NULL), (35878, 1299, 1404, NULL), (35878, 1300, 1406, NULL),
+    (35891, 1298, 1657, NULL), (35891, 1299, 1404, NULL), (35891, 1300, 1406, NULL),
+    (35886, 1298, 1657, NULL), (35886, 1299, 1404, NULL), (35886, 1300, 1406, NULL),
+    (35881, 1302, 35827, NULL), (35881, 1303, 35826, NULL), (35881, 1970, 1, NULL),
+    (45539, 1298, 1406, NULL), (45539, 1970, 1, NULL);

@@ -18,6 +18,9 @@ import com.eveassist.industry.internal.project.application.TwoHaulers;
 import com.eveassist.industry.internal.costing.domain.FacilityTerms;
 import com.eveassist.industry.internal.facility.domain.StructureType;
 import com.eveassist.industry.internal.facility.domain.TaxCategory;
+import com.eveassist.industry.internal.facility.domain.FacilityService;
+import com.eveassist.industry.internal.facility.domain.FacilityStructure;
+import java.util.Set;
 import com.eveassist.sde.IndustryActivity;
 import com.eveassist.sde.SecurityBand;
 import com.eveassist.sde.TypeId;
@@ -163,7 +166,8 @@ class FacilityEditingIT extends IntegrationTest {
     private static final int J100640 = 31002357;
 
     private static FacilityValues inSystem(String name, String index, Map<IndustryActivity, BigDecimal> others) {
-        return new FacilityValues(name, StructureType.AZBEL, terms("0", index), J100640, null, others, List.of(), Map.of());
+        return new FacilityValues(name, StructureType.AZBEL.structure(), terms("0", index), J100640, null, others, List.of(), Map.of(),
+                Set.of(FacilityService.MANUFACTURING_PLANT));
     }
 
     @Test
@@ -190,10 +194,11 @@ class FacilityEditingIT extends IntegrationTest {
     @Test
     void aFacilityWithNoSystemKeepsItsOwnIndicesWithItsBandRigsAndTaxes() {
         var owner = viewerFor(newSub());
-        var values = new FacilityValues("Secret Sotiyo", StructureType.SOTIYO, terms("0.5", "1.5"), null, SecurityBand.LOW,
+        var values = new FacilityValues("Secret Sotiyo", StructureType.SOTIYO.structure(), terms("0.5", "1.5"), null, SecurityBand.LOW,
                 Map.of(IndustryActivity.COPYING, new BigDecimal("3.7285"), IndustryActivity.INVENTION, new BigDecimal("1.945")),
-                List.of(new TypeId(43729), new TypeId(43724)),
-                Map.of(TaxCategory.RESEARCH, new BigDecimal("1"), TaxCategory.INVENTION, new BigDecimal("2")));
+                List.of(new TypeId(43729), new TypeId(45640)),
+                Map.of(TaxCategory.RESEARCH, new BigDecimal("1"), TaxCategory.INVENTION, new BigDecimal("2")),
+                Set.of(FacilityService.MANUFACTURING_PLANT, FacilityService.RESEARCH_LAB, FacilityService.INVENTION_LAB));
 
         var id = editing.add(owner, values);
 
@@ -204,7 +209,9 @@ class FacilityEditingIT extends IntegrationTest {
         assertThat(found.terms().taxPercent()).isEqualByComparingTo("0.5");
         assertThat(found.indices()).containsOnlyKeys(IndustryActivity.COPYING, IndustryActivity.INVENTION);
         assertThat(found.indices().get(IndustryActivity.COPYING)).isEqualByComparingTo("3.7285");
-        assertThat(found.rigs()).containsExactly(new TypeId(43729), new TypeId(43724));
+        assertThat(found.rigs()).containsExactly(new TypeId(43729), new TypeId(45640));
+        assertThat(found.services()).containsExactlyInAnyOrder(FacilityService.MANUFACTURING_PLANT, FacilityService.RESEARCH_LAB,
+                FacilityService.INVENTION_LAB);
         assertThat(found.taxes()).containsOnlyKeys(TaxCategory.RESEARCH, TaxCategory.INVENTION);
 
         // saved again as it was read, with the numbers as stored, nothing moves
@@ -212,8 +219,9 @@ class FacilityEditingIT extends IntegrationTest {
         assertThat(facility(owner, id).updatedAt()).isEqualTo(found.updatedAt());
 
         // a rig taken off is gone, and an index left out is a gap
-        editing.change(owner, id, new FacilityValues("Secret Sotiyo", StructureType.SOTIYO, terms("0.5", "1.5"), null,
-                SecurityBand.LOW, Map.of(IndustryActivity.COPYING, new BigDecimal("3.7285")), List.of(new TypeId(43729)), Map.of()));
+        editing.change(owner, id, new FacilityValues("Secret Sotiyo", StructureType.SOTIYO.structure(), terms("0.5", "1.5"), null,
+                SecurityBand.LOW, Map.of(IndustryActivity.COPYING, new BigDecimal("3.7285")), List.of(new TypeId(43729)), Map.of(),
+                Set.of(FacilityService.MANUFACTURING_PLANT)));
         var changed = facility(owner, id);
         assertThat(changed.rigs()).containsExactly(new TypeId(43729));
         assertThat(changed.indices()).containsOnlyKeys(IndustryActivity.COPYING);
@@ -224,15 +232,76 @@ class FacilityEditingIT extends IntegrationTest {
                 .param("owner", owner.accountId().value()).query(Integer.class).single()).isZero();
     }
 
+    private static final int DODENVALE = 30003814;
+
+    private static FacilityValues upwell(int type, Integer system, SecurityBand band, List<TypeId> rigs, Set<FacilityService> services) {
+        return new FacilityValues("Structure", new FacilityStructure.Upwell(new TypeId(type)), terms("0", "1"), system, band, Map.of(),
+                rigs, Map.of(), services);
+    }
+
+    @Test
+    void anyIndustryStructureOfTheSdeIsStoredByTypeACitadelIncluded() {
+        var owner = viewerFor(newSub());
+        // an Astrahus, which the old list of structures could not name
+        var id = editing.add(owner, upwell(35832, null, null, List.of(), Set.of(FacilityService.MANUFACTURING_PLANT)));
+
+        var found = facility(owner, id);
+        assertThat(found.structure()).isEqualTo(new FacilityStructure.Upwell(new TypeId(35832)));
+        assertThat(found.structureType()).isNull();
+        assertThat(found.services()).containsExactly(FacilityService.MANUFACTURING_PLANT);
+        // no such structure
+        assertThatThrownBy(() -> editing.add(owner, upwell(999, null, null, List.of(), Set.of())))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void whatTheSdeSaysCannotBeFittedIsRefused() {
+        var owner = viewerFor(newSub());
+        // a Capital Shipyard fits the Azbel and Sotiyo by type, not the Raitaru
+        assertThatThrownBy(() -> editing.add(owner, upwell(35825, null, SecurityBand.NULL_OR_WORMHOLE, List.of(),
+                Set.of(FacilityService.CAPITAL_SHIPYARD)))).isInstanceOf(IllegalArgumentException.class);
+        editing.add(owner, upwell(35826, null, SecurityBand.NULL_OR_WORMHOLE, List.of(), Set.of(FacilityService.CAPITAL_SHIPYARD)));
+        // and cannot be onlined in high-sec, nor can a reactor; Dodenvale is high-sec
+        assertThatThrownBy(() -> editing.add(owner, upwell(35826, DODENVALE, null, List.of(),
+                Set.of(FacilityService.CAPITAL_SHIPYARD)))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> editing.add(owner, upwell(35836, DODENVALE, null, List.of(),
+                Set.of(FacilityService.BIOCHEMICAL_REACTOR)))).isInstanceOf(IllegalArgumentException.class);
+        // a reactor does not fit an engineering complex, nor a reactor rig
+        assertThatThrownBy(() -> editing.add(owner, upwell(35826, null, SecurityBand.LOW, List.of(),
+                Set.of(FacilityService.BIOCHEMICAL_REACTOR)))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> editing.add(owner, upwell(35826, null, SecurityBand.LOW, List.of(new TypeId(46496)),
+                Set.of()))).isInstanceOf(IllegalArgumentException.class);
+        // a reactor rig cannot be fitted in high-sec either
+        assertThatThrownBy(() -> editing.add(owner, upwell(35836, null, SecurityBand.HIGH, List.of(new TypeId(46496)),
+                Set.of()))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void anNpcStationHasAFactoryOrALaboratoryAndNoRigs() {
+        var owner = viewerFor(newSub());
+        var station = new FacilityValues("Dodenvale VIII - Federal Navy Academy", FacilityStructure.NPC_STATION, terms("0.25", "2.21344"),
+                DODENVALE, null, Map.of(), List.of(), Map.of(), Set.of(FacilityService.NPC_FACTORY));
+
+        var id = editing.add(owner, station);
+
+        assertThat(facility(owner, id).services()).containsExactly(FacilityService.NPC_FACTORY);
+        assertThatThrownBy(() -> new FacilityValues("S", FacilityStructure.NPC_STATION, terms("0", "1"), DODENVALE, null, Map.of(),
+                List.of(new TypeId(43729)), Map.of(), Set.of())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new FacilityValues("S", FacilityStructure.NPC_STATION, terms("0", "1"), DODENVALE, null, Map.of(),
+                List.of(), Map.of(), Set.of(FacilityService.MANUFACTURING_PLANT))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new FacilityValues("S", FacilityStructure.OTHER_UPWELL, terms("0", "1"), DODENVALE, null, Map.of(),
+                List.of(), Map.of(), Set.of(FacilityService.NPC_LABORATORY))).isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test
     void aFacilityTakesItsBandFromItsSystemAndHasAtMostThreeRigs() {
-        assertThatThrownBy(() -> new FacilityValues("X", null, terms("0", "1"), J100640, SecurityBand.HIGH, Map.of(), List.of(), Map.of()))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new FacilityValues("X", null, terms("0", "1"), null, null, Map.of(),
-                List.of(new TypeId(1), new TypeId(2), new TypeId(3), new TypeId(4)), Map.of()))
+        assertThatThrownBy(() -> new FacilityValues("X", null, terms("0", "1"), J100640, SecurityBand.HIGH, Map.of(), List.of(), Map.of(),
+                Set.of())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new FacilityValues("X", null, terms("0", "1"), null, SecurityBand.LOW, Map.of(),
+                List.of(new TypeId(1), new TypeId(2), new TypeId(3), new TypeId(4)), Map.of(), Set.of()))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new FacilityValues("X", null, terms("0", "1"), null, null,
-                Map.of(IndustryActivity.MANUFACTURING, BigDecimal.ONE), List.of(), Map.of()))
+                Map.of(IndustryActivity.MANUFACTURING, BigDecimal.ONE), List.of(), Map.of(), Set.of()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

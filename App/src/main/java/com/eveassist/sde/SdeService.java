@@ -53,6 +53,11 @@ public class SdeService {
         return structures.groupOf(type);
     }
 
+    /** A structure service module that runs industry jobs, with where it can be fitted. */
+    public Optional<ServiceModule> serviceModule(TypeId type) {
+        return structures.serviceModule(type);
+    }
+
     public Optional<SolarSystem> solarSystem(int id) {
         return structures.solarSystem(id);
     }
