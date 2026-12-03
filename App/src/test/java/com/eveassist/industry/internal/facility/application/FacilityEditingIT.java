@@ -17,6 +17,12 @@ import com.eveassist.industry.internal.project.application.ProjectRepository;
 import com.eveassist.industry.internal.project.application.TwoHaulers;
 import com.eveassist.industry.internal.costing.domain.FacilityTerms;
 import com.eveassist.industry.internal.facility.domain.StructureType;
+import com.eveassist.industry.internal.facility.domain.TaxCategory;
+import com.eveassist.sde.IndustryActivity;
+import com.eveassist.sde.SecurityBand;
+import com.eveassist.sde.TypeId;
+import java.util.List;
+import java.util.Map;
 import com.eveassist.market.AdjustedPriceService;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -152,6 +158,82 @@ class FacilityEditingIT extends IntegrationTest {
         assertThat(renamed.name()).isEqualTo("Renamed");
         assertThat(renamed.structureType()).isNull();
         assertThat(renamed.indexEnteredAt()).isEqualTo(indexChanged.indexEnteredAt());
+    }
+
+    private static final int J100640 = 31002357;
+
+    private static FacilityValues inSystem(String name, String index, Map<IndustryActivity, BigDecimal> others) {
+        return new FacilityValues(name, StructureType.AZBEL, terms("0", index), J100640, null, others, List.of(), Map.of());
+    }
+
+    @Test
+    void indicesTypedForASystemAreSharedByTheAccountsFacilitiesThereAndChangingThemMarksEachChanged() {
+        var owner = viewerFor(newSub());
+        var remy = editing.add(owner, inSystem("Remy Martin", "0.13895", Map.of(IndustryActivity.REACTION, new BigDecimal("0.13914"))));
+        // a second structure in the system starts from what is there, and saving it leaves the indices as they were
+        assertThat(queries.systemIndices(owner, J100640)).containsOnlyKeys(IndustryActivity.MANUFACTURING, IndustryActivity.REACTION);
+        var tatara = editing.add(owner, inSystem("Martell Cordon Bleu", "0.13895", Map.of(IndustryActivity.REACTION, new BigDecimal("0.13914"))));
+        var remyBefore = facility(owner, remy);
+        assertThat(facility(owner, tatara).indices()).containsOnlyKeys(IndustryActivity.REACTION);
+
+        // typing a new manufacturing index on the Tatara changes it for the Azbel too
+        editing.change(owner, tatara, inSystem("Martell Cordon Bleu", "0.2", Map.of(IndustryActivity.REACTION, new BigDecimal("0.13914"))));
+
+        var remyAfter = facility(owner, remy);
+        assertThat(remyAfter.terms().systemCostIndexPercent()).isEqualByComparingTo("0.2");
+        assertThat(remyAfter.updatedAt()).isAfter(remyBefore.updatedAt());
+        assertThat(remyAfter.indexEnteredAt()).isAfter(remyBefore.indexEnteredAt());
+        // another account's system indices are its own
+        assertThat(queries.systemIndices(viewerFor(newSub()), J100640)).isEmpty();
+    }
+
+    @Test
+    void aFacilityWithNoSystemKeepsItsOwnIndicesWithItsBandRigsAndTaxes() {
+        var owner = viewerFor(newSub());
+        var values = new FacilityValues("Secret Sotiyo", StructureType.SOTIYO, terms("0.5", "1.5"), null, SecurityBand.LOW,
+                Map.of(IndustryActivity.COPYING, new BigDecimal("3.7285"), IndustryActivity.INVENTION, new BigDecimal("1.945")),
+                List.of(new TypeId(43729), new TypeId(43724)),
+                Map.of(TaxCategory.RESEARCH, new BigDecimal("1"), TaxCategory.INVENTION, new BigDecimal("2")));
+
+        var id = editing.add(owner, values);
+
+        var found = facility(owner, id);
+        assertThat(found.solarSystemId()).isNull();
+        assertThat(found.securityBand()).isEqualTo(SecurityBand.LOW);
+        assertThat(found.terms().systemCostIndexPercent()).isEqualByComparingTo("1.5");
+        assertThat(found.terms().taxPercent()).isEqualByComparingTo("0.5");
+        assertThat(found.indices()).containsOnlyKeys(IndustryActivity.COPYING, IndustryActivity.INVENTION);
+        assertThat(found.indices().get(IndustryActivity.COPYING)).isEqualByComparingTo("3.7285");
+        assertThat(found.rigs()).containsExactly(new TypeId(43729), new TypeId(43724));
+        assertThat(found.taxes()).containsOnlyKeys(TaxCategory.RESEARCH, TaxCategory.INVENTION);
+
+        // saved again as it was read, with the numbers as stored, nothing moves
+        editing.change(owner, id, found.values());
+        assertThat(facility(owner, id).updatedAt()).isEqualTo(found.updatedAt());
+
+        // a rig taken off is gone, and an index left out is a gap
+        editing.change(owner, id, new FacilityValues("Secret Sotiyo", StructureType.SOTIYO, terms("0.5", "1.5"), null,
+                SecurityBand.LOW, Map.of(IndustryActivity.COPYING, new BigDecimal("3.7285")), List.of(new TypeId(43729)), Map.of()));
+        var changed = facility(owner, id);
+        assertThat(changed.rigs()).containsExactly(new TypeId(43729));
+        assertThat(changed.indices()).containsOnlyKeys(IndustryActivity.COPYING);
+        assertThat(changed.taxes()).isEmpty();
+        assertThat(changed.updatedAt()).isAfter(found.updatedAt());
+        // its own indices are not a system's
+        assertThat(jdbc.sql("SELECT count(*) FROM system_index WHERE owner_account_id = :owner")
+                .param("owner", owner.accountId().value()).query(Integer.class).single()).isZero();
+    }
+
+    @Test
+    void aFacilityTakesItsBandFromItsSystemAndHasAtMostThreeRigs() {
+        assertThatThrownBy(() -> new FacilityValues("X", null, terms("0", "1"), J100640, SecurityBand.HIGH, Map.of(), List.of(), Map.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new FacilityValues("X", null, terms("0", "1"), null, null, Map.of(),
+                List.of(new TypeId(1), new TypeId(2), new TypeId(3), new TypeId(4)), Map.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new FacilityValues("X", null, terms("0", "1"), null, null,
+                Map.of(IndustryActivity.MANUFACTURING, BigDecimal.ONE), List.of(), Map.of()))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

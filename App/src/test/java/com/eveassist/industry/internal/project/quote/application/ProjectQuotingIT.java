@@ -310,7 +310,7 @@ class ProjectQuotingIT extends IntegrationTest {
         var id = haulers.project(owner, facility);
         issueQuote(owner, id);
         var quotedInstall = queries.quote(owner, id, 1).costing().document().lines().get(1).amount();
-        jdbc.sql("UPDATE facility SET system_cost_index_percent = 3 WHERE public_id = :id").param("id", facility.value()).update();
+        jdbc.sql("UPDATE facility_index SET index_percent = 3 WHERE activity = 'manufacturing' AND facility_id = (SELECT id FROM facility WHERE public_id = :id)").param("id", facility.value()).update();
 
         var result = quoting.newVersionFrom(owner, new NewVersionCommand(id, 1, versionOf(owner, id)));
 
@@ -417,7 +417,8 @@ class ProjectQuotingIT extends IntegrationTest {
         entry.cost(owner, id);
         var version = versionOf(owner, id);
         // what changing a facility writes: the new value and when it changed
-        jdbc.sql("UPDATE facility SET system_cost_index_percent = 8, updated_at = clock_timestamp() + interval '1 second' WHERE public_id = :id")
+        jdbc.sql("WITH i AS (UPDATE facility_index SET index_percent = 8 WHERE activity = 'manufacturing' AND facility_id = (SELECT id FROM facility WHERE public_id = :id)) "
+                + "UPDATE facility SET updated_at = clock_timestamp() + interval '1 second' WHERE public_id = :id")
                 .param("id", facility.value()).update();
 
         assertThatThrownBy(() -> quoting.issue(owner, new IssueQuoteCommand(id, version, "B", null, null)))

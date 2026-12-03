@@ -2,26 +2,42 @@ package com.eveassist.industry.internal.facility.persistence;
 
 import com.eveassist.identity.Viewer;
 import com.eveassist.industry.FacilityId;
+import com.eveassist.industry.internal.costing.domain.FacilityTerms;
 import com.eveassist.industry.internal.facility.application.FacilityOverview;
 import com.eveassist.industry.internal.facility.application.FacilityRepository;
 import com.eveassist.industry.internal.facility.application.FacilityValues;
-import com.eveassist.industry.internal.costing.domain.FacilityTerms;
 import com.eveassist.industry.internal.facility.domain.StructureType;
+import com.eveassist.industry.internal.facility.domain.TaxCategory;
+import com.eveassist.sde.IndustryActivity;
+import com.eveassist.sde.SecurityBand;
+import com.eveassist.sde.TypeId;
+import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Types;
+import java.time.Instant;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+/**
+ * Facilities with their cost indices, rigs and taxes. A facility in a solar system takes its indices from
+ * {@code system_index}, shared by the account's facilities there; one with no system has its own in
+ * {@code facility_index}. The manufacturing index and the Manufacturing tax are in its {@link FacilityTerms}.
+ */
 @Repository
 class JdbcFacilityRepository implements FacilityRepository {
 
     private static final String COLUMNS = """
-            public_id, name, structure_type, structure_material_percent, rig_material_percent, structure_time_percent, rig_time_percent,
-            structure_cost_percent, system_cost_index_percent, tax_percent, scc_surcharge_percent, updated_at, index_entered_at
+            id, public_id, name, structure_type, structure_material_percent, rig_material_percent, structure_time_percent,
+            rig_time_percent, structure_cost_percent, scc_surcharge_percent, updated_at, solar_system_id, security_band
             """;
 
     private final JdbcClient jdbc;
@@ -30,30 +46,110 @@ class JdbcFacilityRepository implements FacilityRepository {
         this.jdbc = jdbc;
     }
 
+    /** A facility row before its indices, rigs and taxes are read. */
+    private record Row(long id, FacilityId publicId, String name, StructureType type, BigDecimal structureMaterial,
+                       BigDecimal rigMaterial, BigDecimal structureTime, BigDecimal rigTime, BigDecimal structureCost,
+                       BigDecimal scc, Instant updatedAt, Integer system, SecurityBand band) {
+    }
+
+    /** An index with when it was typed. */
+    private record Index(BigDecimal percent, Instant enteredAt) {
+    }
+
+    private static Row row(ResultSet rs) throws SQLException {
+        var band = rs.getString("security_band");
+        return new Row(rs.getLong("id"), new FacilityId(rs.getObject("public_id", UUID.class)), rs.getString("name"),
+                StructureType.ofKey(rs.getString("structure_type")).orElse(null),
+                rs.getBigDecimal("structure_material_percent"), rs.getBigDecimal("rig_material_percent"),
+                rs.getBigDecimal("structure_time_percent"), rs.getBigDecimal("rig_time_percent"),
+                rs.getBigDecimal("structure_cost_percent"), rs.getBigDecimal("scc_surcharge_percent"),
+                rs.getTimestamp("updated_at").toInstant(), rs.getObject("solar_system_id", Integer.class),
+                band == null ? null : SecurityBand.valueOf(band.toUpperCase(Locale.ROOT)));
+    }
+
     @Override
     public List<FacilityOverview> list(Viewer viewer) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM facility WHERE owner_account_id = :owner ORDER BY name, public_id")
                 .param("owner", viewer.accountId().value())
-                .query((rs, n) -> overview(rs))
-                .list();
+                .query((rs, n) -> row(rs)).list().stream()
+                .map(row -> overview(viewer, row)).toList();
     }
 
     @Override
     public Optional<FacilityOverview> find(Viewer viewer, FacilityId id) {
-        return jdbc.sql("SELECT " + COLUMNS + " FROM facility WHERE owner_account_id = :owner AND public_id = :id")
-                .param("owner", viewer.accountId().value()).param("id", id.value())
-                .query((rs, n) -> overview(rs))
-                .optional();
+        return findRow(viewer, id).map(row -> overview(viewer, row));
     }
 
-    private static FacilityOverview overview(java.sql.ResultSet rs) throws java.sql.SQLException {
-        return new FacilityOverview(new FacilityId(rs.getObject("public_id", UUID.class)), rs.getString("name"),
-                StructureType.ofKey(rs.getString("structure_type")).orElse(null),
-                new FacilityTerms(rs.getBigDecimal("structure_material_percent"), rs.getBigDecimal("rig_material_percent"),
-                        rs.getBigDecimal("structure_time_percent"), rs.getBigDecimal("rig_time_percent"),
-                        rs.getBigDecimal("structure_cost_percent"), rs.getBigDecimal("system_cost_index_percent"),
-                        rs.getBigDecimal("tax_percent"), rs.getBigDecimal("scc_surcharge_percent")),
-                rs.getTimestamp("updated_at").toInstant(), rs.getTimestamp("index_entered_at").toInstant());
+    private Optional<Row> findRow(Viewer viewer, FacilityId id) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM facility WHERE owner_account_id = :owner AND public_id = :id")
+                .param("owner", viewer.accountId().value()).param("id", id.value())
+                .query((rs, n) -> row(rs)).optional();
+    }
+
+    /**
+     * Until the facility page lets the manufacturing index be left out (step 3d), every facility has one: the form refuses
+     * a facility without, and the migration gave every existing one its own.
+     */
+    private FacilityOverview overview(Viewer viewer, Row row) {
+        var indices = indicesOf(viewer, row);
+        var manufacturing = indices.remove(IndustryActivity.MANUFACTURING);
+        if (manufacturing == null) {
+            throw new IllegalStateException("Facility " + row.publicId().value() + " has no manufacturing cost index");
+        }
+        var taxes = taxesOf(row.id());
+        var manufacturingTax = Objects.requireNonNullElse(taxes.remove(TaxCategory.MANUFACTURING), BigDecimal.ZERO);
+        var terms = new FacilityTerms(row.structureMaterial(), row.rigMaterial(), row.structureTime(), row.rigTime(),
+                row.structureCost(), manufacturing.percent(), manufacturingTax, row.scc());
+        var others = new EnumMap<IndustryActivity, BigDecimal>(IndustryActivity.class);
+        indices.forEach((activity, index) -> others.put(activity, index.percent()));
+        return new FacilityOverview(row.publicId(), row.name(), row.type(), terms, row.updatedAt(), manufacturing.enteredAt(),
+                row.system(), row.band(), others, rigsOf(row.id()), taxes);
+    }
+
+    private Map<IndustryActivity, Index> indicesOf(Viewer viewer, Row row) {
+        var statement = row.system() == null
+                ? jdbc.sql("SELECT activity, index_percent, entered_at FROM facility_index WHERE facility_id = :id")
+                        .param("id", row.id())
+                : jdbc.sql("""
+                        SELECT activity, index_percent, entered_at FROM system_index
+                        WHERE owner_account_id = :owner AND solar_system_id = :system
+                        """).param("owner", viewer.accountId().value()).param("system", row.system());
+        var indices = new EnumMap<IndustryActivity, Index>(IndustryActivity.class);
+        statement.query((rs, n) -> indices.put(activity(rs.getString("activity")),
+                new Index(rs.getBigDecimal("index_percent"), rs.getTimestamp("entered_at").toInstant()))).list();
+        return indices;
+    }
+
+    private Map<TaxCategory, BigDecimal> taxesOf(long facility) {
+        var taxes = new EnumMap<TaxCategory, BigDecimal>(TaxCategory.class);
+        jdbc.sql("SELECT category, tax_percent FROM facility_tax WHERE facility_id = :id").param("id", facility)
+                .query((rs, n) -> taxes.put(TaxCategory.ofKey(rs.getString("category")).orElseThrow(),
+                        rs.getBigDecimal("tax_percent"))).list();
+        return taxes;
+    }
+
+    private List<TypeId> rigsOf(long facility) {
+        return jdbc.sql("SELECT rig_type_id FROM facility_rig WHERE facility_id = :id ORDER BY slot").param("id", facility)
+                .query((rs, n) -> new TypeId(rs.getInt("rig_type_id"))).list();
+    }
+
+    private static IndustryActivity activity(String esiName) {
+        for (var activity : IndustryActivity.values()) {
+            if (activity.esiName().equals(esiName)) {
+                return activity;
+            }
+        }
+        throw new IllegalStateException("No activity is called " + esiName);
+    }
+
+    @Override
+    public Map<IndustryActivity, BigDecimal> systemIndices(Viewer viewer, int solarSystem) {
+        var indices = new EnumMap<IndustryActivity, BigDecimal>(IndustryActivity.class);
+        jdbc.sql("""
+                SELECT activity, index_percent FROM system_index WHERE owner_account_id = :owner AND solar_system_id = :system
+                """).param("owner", viewer.accountId().value()).param("system", solarSystem)
+                .query((rs, n) -> indices.put(activity(rs.getString("activity")), rs.getBigDecimal("index_percent"))).list();
+        return indices;
     }
 
     @Override
@@ -77,45 +173,146 @@ class JdbcFacilityRepository implements FacilityRepository {
     public FacilityId insert(Viewer viewer, FacilityValues values) {
         var id = UUID.randomUUID();
         var terms = values.terms();
-        jdbc.sql("""
+        long key = jdbc.sql("""
                 INSERT INTO facility (public_id, owner_account_id, name, structure_type, structure_material_percent, rig_material_percent,
-                    structure_time_percent, rig_time_percent, structure_cost_percent, system_cost_index_percent, tax_percent, scc_surcharge_percent)
-                VALUES (:id, :owner, :name, :type, :sm, :rm, :st, :rt, :sc, :index, :tax, :scc)
+                    structure_time_percent, rig_time_percent, structure_cost_percent, scc_surcharge_percent, solar_system_id, security_band)
+                VALUES (:id, :owner, :name, :type, :sm, :rm, :st, :rt, :sc, :scc, :system, :band)
+                RETURNING id
                 """)
                 .param("id", id).param("owner", viewer.accountId().value()).param("name", values.name())
                 .param("type", values.structureType() == null ? null : values.structureType().key(), Types.VARCHAR)
                 .param("sm", terms.structureMaterialPercent()).param("rm", terms.rigMaterialPercent())
                 .param("st", terms.structureTimePercent()).param("rt", terms.rigTimePercent())
-                .param("sc", terms.structureCostPercent()).param("index", terms.systemCostIndexPercent())
-                .param("tax", terms.taxPercent()).param("scc", terms.sccSurchargePercent())
-                .update();
+                .param("sc", terms.structureCostPercent()).param("scc", terms.sccSurchargePercent())
+                .param("system", values.solarSystemId(), Types.INTEGER).param("band", band(values), Types.VARCHAR)
+                .query(Long.class).single();
+        writeDetails(viewer, key, values);
         return new FacilityId(id);
     }
 
     @Override
     public boolean update(Viewer viewer, FacilityId id, FacilityValues values) {
+        var before = findRow(viewer, id);
+        if (before.isEmpty()) {
+            return false;
+        }
+        var key = before.get().id();
+        boolean changed = !same(overview(viewer, before.get()).values(), values);
         var terms = values.terms();
-        // every right-hand side sees the row as it was, so a time moves only when what it is about changed
-        return jdbc.sql("""
-                UPDATE facility SET
-                    updated_at = CASE WHEN (name, structure_type, structure_material_percent, rig_material_percent, structure_time_percent,
-                            rig_time_percent, structure_cost_percent, system_cost_index_percent, tax_percent, scc_surcharge_percent)
-                        IS DISTINCT FROM (CAST(:name AS text), CAST(:type AS text), CAST(:sm AS numeric), CAST(:rm AS numeric), CAST(:st AS numeric),
-                            CAST(:rt AS numeric), CAST(:sc AS numeric), CAST(:index AS numeric), CAST(:tax AS numeric), CAST(:scc AS numeric))
-                        THEN now() ELSE updated_at END,
-                    index_entered_at = CASE WHEN system_cost_index_percent IS DISTINCT FROM CAST(:index AS numeric) THEN now() ELSE index_entered_at END,
-                    name = :name, structure_type = CAST(:type AS text), structure_material_percent = :sm, rig_material_percent = :rm,
-                    structure_time_percent = :st, rig_time_percent = :rt, structure_cost_percent = :sc, system_cost_index_percent = :index,
-                    tax_percent = :tax, scc_surcharge_percent = :scc
-                WHERE public_id = :id AND owner_account_id = :owner
+        jdbc.sql("""
+                UPDATE facility SET name = :name, structure_type = CAST(:type AS text), structure_material_percent = :sm,
+                    rig_material_percent = :rm, structure_time_percent = :st, rig_time_percent = :rt, structure_cost_percent = :sc,
+                    scc_surcharge_percent = :scc, solar_system_id = :system, security_band = CAST(:band AS text),
+                    updated_at = CASE WHEN :changed THEN now() ELSE updated_at END
+                WHERE id = :key
                 """)
-                .param("id", id.value()).param("owner", viewer.accountId().value()).param("name", values.name())
+                .param("key", key).param("name", values.name())
                 .param("type", values.structureType() == null ? null : values.structureType().key(), Types.VARCHAR)
                 .param("sm", terms.structureMaterialPercent()).param("rm", terms.rigMaterialPercent())
                 .param("st", terms.structureTimePercent()).param("rt", terms.rigTimePercent())
-                .param("sc", terms.structureCostPercent()).param("index", terms.systemCostIndexPercent())
-                .param("tax", terms.taxPercent()).param("scc", terms.sccSurchargePercent())
-                .update() > 0;
+                .param("sc", terms.structureCostPercent()).param("scc", terms.sccSurchargePercent())
+                .param("system", values.solarSystemId(), Types.INTEGER).param("band", band(values), Types.VARCHAR)
+                .param("changed", changed)
+                .update();
+        writeDetails(viewer, key, values);
+        return true;
+    }
+
+    /**
+     * The indices, rigs and taxes. With a system the indices are the system's: those given replace the system's, and when
+     * one of them changes, every facility of the account in the system is marked as changed, since its costing may be out
+     * of date. Without one they are the facility's own and replace what it had.
+     */
+    private void writeDetails(Viewer viewer, long facility, FacilityValues values) {
+        var indices = new EnumMap<IndustryActivity, BigDecimal>(IndustryActivity.class);
+        indices.putAll(values.indices());
+        indices.put(IndustryActivity.MANUFACTURING, values.terms().systemCostIndexPercent());
+        if (values.solarSystemId() == null) {
+            jdbc.sql("DELETE FROM facility_index WHERE facility_id = :id AND NOT (activity = ANY (:kept))")
+                    .param("id", facility).param("kept", indices.keySet().stream().map(IndustryActivity::esiName).toArray(String[]::new))
+                    .update();
+            indices.forEach((activity, percent) -> jdbc.sql("""
+                    INSERT INTO facility_index (facility_id, activity, index_percent) VALUES (:id, :activity, :percent)
+                    ON CONFLICT (facility_id, activity) DO UPDATE SET index_percent = excluded.index_percent,
+                        entered_at = CASE WHEN facility_index.index_percent IS DISTINCT FROM excluded.index_percent
+                            THEN now() ELSE facility_index.entered_at END
+                    """).param("id", facility).param("activity", activity.esiName()).param("percent", percent).update());
+        } else {
+            jdbc.sql("DELETE FROM facility_index WHERE facility_id = :id").param("id", facility).update();
+            boolean systemChanged = false;
+            for (var entry : indices.entrySet()) {
+                systemChanged |= jdbc.sql("""
+                        INSERT INTO system_index (owner_account_id, solar_system_id, activity, index_percent)
+                        VALUES (:owner, :system, :activity, :percent)
+                        ON CONFLICT (owner_account_id, solar_system_id, activity) DO UPDATE SET index_percent = excluded.index_percent,
+                            entered_at = now()
+                        WHERE system_index.index_percent IS DISTINCT FROM excluded.index_percent
+                        """).param("owner", viewer.accountId().value()).param("system", values.solarSystemId())
+                        .param("activity", entry.getKey().esiName()).param("percent", entry.getValue()).update() > 0;
+            }
+            if (systemChanged) {
+                jdbc.sql("""
+                        UPDATE facility SET updated_at = now() WHERE owner_account_id = :owner AND solar_system_id = :system
+                        """).param("owner", viewer.accountId().value()).param("system", values.solarSystemId()).update();
+            }
+        }
+        jdbc.sql("DELETE FROM facility_rig WHERE facility_id = :id").param("id", facility).update();
+        for (int slot = 0; slot < values.rigs().size(); slot++) {
+            jdbc.sql("INSERT INTO facility_rig (facility_id, slot, rig_type_id) VALUES (:id, :slot, :rig)")
+                    .param("id", facility).param("slot", slot + 1).param("rig", values.rigs().get(slot).value()).update();
+        }
+        jdbc.sql("DELETE FROM facility_tax WHERE facility_id = :id").param("id", facility).update();
+        var taxes = new EnumMap<TaxCategory, BigDecimal>(TaxCategory.class);
+        taxes.putAll(values.taxes());
+        taxes.put(TaxCategory.MANUFACTURING, values.terms().taxPercent());
+        taxes.forEach((category, percent) -> {
+            if (percent.signum() != 0) {
+                jdbc.sql("INSERT INTO facility_tax (facility_id, category, tax_percent) VALUES (:id, :category, :percent)")
+                        .param("id", facility).param("category", category.key()).param("percent", percent).update();
+            }
+        });
+    }
+
+    private static String band(FacilityValues values) {
+        return values.securityBand() == null ? null : values.securityBand().name().toLowerCase(Locale.ROOT);
+    }
+
+    /** Equal values, a percent compared by its value: 2.16 as typed is 2.160000 as stored. A tax of 0 is no tax. */
+    private static boolean same(FacilityValues one, FacilityValues other) {
+        return one.name().equals(other.name()) && one.structureType() == other.structureType()
+                && sameTerms(one.terms(), other.terms()) && Objects.equals(one.solarSystemId(), other.solarSystemId())
+                && one.securityBand() == other.securityBand() && one.rigs().equals(other.rigs())
+                && samePercents(one.indices(), other.indices()) && samePercents(nonZero(one.taxes()), nonZero(other.taxes()));
+    }
+
+    private static boolean sameTerms(FacilityTerms one, FacilityTerms other) {
+        var a = List.of(one.structureMaterialPercent(), one.rigMaterialPercent(), one.structureTimePercent(), one.rigTimePercent(),
+                one.structureCostPercent(), one.systemCostIndexPercent(), one.taxPercent(), one.sccSurchargePercent(),
+                one.rigCostPercent());
+        var b = List.of(other.structureMaterialPercent(), other.rigMaterialPercent(), other.structureTimePercent(),
+                other.rigTimePercent(), other.structureCostPercent(), other.systemCostIndexPercent(), other.taxPercent(),
+                other.sccSurchargePercent(), other.rigCostPercent());
+        for (int i = 0; i < a.size(); i++) {
+            if (a.get(i).compareTo(b.get(i)) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static <K> boolean samePercents(Map<K, BigDecimal> one, Map<K, BigDecimal> other) {
+        return one.keySet().equals(other.keySet())
+                && one.entrySet().stream().allMatch(entry -> entry.getValue().compareTo(other.get(entry.getKey())) == 0);
+    }
+
+    private static <K> Map<K, BigDecimal> nonZero(Map<K, BigDecimal> taxes) {
+        var kept = new HashMap<K, BigDecimal>();
+        taxes.forEach((key, percent) -> {
+            if (percent.signum() != 0) {
+                kept.put(key, percent);
+            }
+        });
+        return kept;
     }
 
     @Override

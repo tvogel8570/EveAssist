@@ -1,7 +1,7 @@
 # Invention: design and build order
 
 Status: **proposed**, drafted 2026-12-02. **Steps 1 (the SDE), 2 (the invention costing) and 3a (structures, rigs and
-systems from the SDE) are built**; the rest is not. The requirements are in
+systems from the SDE) and 3b (their storage) are built**; the rest is not. The requirements are in
 [Market analysis, Invention](../requirements/market-analysis.md#invention), with the facts they rest on in
 [What invention would need](../requirements/market-analysis.md#what-invention-would-need). The first user is the
 [market analysis](market-analysis.md); a [project](projects.md) is meant to use the same domain code later.
@@ -136,6 +136,13 @@ erDiagram
     facility ||--o{ facility_tax : "8 categories"
 ```
 
+- **Until 3c and 3d, every facility has a manufacturing index**: today's form requires one and the migration gave every
+  facility its own, so reading a facility without one fails loudly rather than costing with none. The page of 3d lets
+  it be left out, as a refinery that only runs reactions needs.
+- **Writing**: a facility's indices go to the system's when it has one (those given replace the system's, and a change
+  marks every facility of the account in that system as changed) and to its own otherwise; its rigs and taxes replace
+  what it had. A tax of 0 is no row. `updated_at` moves only when a value changes, compared by number (2.16 typed is
+  2.160000 stored), and an index's `entered_at` only when that index does.
 - **Indices per system, per account.** `system_index` (`owner_account_id`, `solar_system_id`, `activity`,
   `index_percent`, `entered_at`): typed by the user, so account-owned (`ON DELETE CASCADE`, in the export), with
   `activity` one of ESI's names (`manufacturing`, `researching_material_efficiency`, `researching_time_efficiency`,
@@ -251,9 +258,9 @@ Each step is merged on its own, with its tests.
 | 1. SDE (**built** 2026-12-02) | `InventionRecipe`, `Decryptor`, Tech II only | The loader's queries on the development SDE: **1,048** products from 1,056 sources, 7 with several, none missing a chance or a time; the **8** decryptors with the modifiers of [the requirements](../requirements/market-analysis.md#what-invention-would-need). Tests on the test SDE for several sources, reverse engineering left out, and unpublished and other groups' decryptors left out |
 | 2. Invention costing (**built** 2026-12-02) | `InventionCosting` and `InventedCopy`, pure; `JobCosting.estimatedItemValue` taken out of `JobCosting.cost`; `FacilityTerms.rigCostPercent`; the Science skill | The game readings I1 to I3, C1 and C2 instead of a hand-worked Ishkur: chance, ME, TE, runs, times and every line of three cost hovers. A Phobos attempt and run worked by hand. Five mutations (fee on the Tech I product, decryptor runs multiplied, Advanced Industry left out, rig and structure bonuses added, Science left out) each fail the tests |
 | 3a. Structures, rigs and systems from the SDE (**built** 2026-12-02) | `SdeService.industryStructures`, `rigsFor`, `rig`, `covers`, `targetFilter`, `solarSystem`, `searchSolarSystems`; `StructureData` in `sde.internal` | The loader's queries on the development SDE: the Azbel's 20% time, 4% cost and 1% material, the Tatara's 25%, no bonus for the Athanor or the Astrahus; 125 rigs, the copy rig 10% cost and 20% time with no filter, the reactor rig on filters 16 to 18, a Thukker rig's 3.7% material through filter 13. Tests on the test SDE, and two mutations (fixed attributes instead of the effect, Outpost rigs kept) that each fail them |
-| 3b. Storage | `system_index`, `facility_index`, `facility_rig`, `facility_tax`, the facility's system and security band, the default research facility; the migration of today's facilities | Storage and migration tests: no existing facility's cost changes |
-| 3c. Terms per activity | `FacilityTermsLookup` by activity and product | Each of I1 to I3, C1, C2, R1 and M1 rebuilt from stored facilities |
-| 3d. Page | The facility form in layout A, the solar system list, the default research facility on the defaults page | Browser tests |
+| 3b. Storage (**built** 2026-12-03) | Migration `V20261203_0322__facility-activities`: `system_index`, `facility_index`, `facility_rig`, `facility_tax`, the facility's `solar_system_id` and `security_band`, Athanor and Tatara as structure types; each facility's index and tax moved, and the old columns dropped. `FacilityValues` and `FacilityOverview` carry the system, band, other indices, rigs and taxes; `FacilityTerms` stays the manufacturing view. Export and support rules for the new tables | A migration test over facilities stored the old way; editing tests for shared system indices, a facility of its own, rigs and taxes; two mutations (no marking of the system's other facilities, values compared with `equals`) each fail them. Every existing test unchanged in what it checks |
+| 3c. Terms per activity | `FacilityTermsLookup` by activity and product; the manufacturing index may then be missing | Each of I1 to I3, C1, C2, R1 and M1 rebuilt from stored facilities |
+| 3d. Page | The facility form in layout A, the solar system list, the default research facility (`project_default.default_research_facility_id`) on the defaults page | Browser tests |
 | 4. Analysis | Invented items ranked, decryptor choice, one copy a job, research facility setting, warnings, breakdown, invention time | An invented item worked by hand against the result; a run of every branch timed |
 | 5. Invented parts | `PartChoice` with several ways | A Polarized weapon whose counterpart is cheaper to invent |
 | 6. Readings | The game readings of [costing-detail §8](../requirements/costing-detail.md#8-invention-and-copy-readings); the formulas corrected; the estimate warning removed | The readings |

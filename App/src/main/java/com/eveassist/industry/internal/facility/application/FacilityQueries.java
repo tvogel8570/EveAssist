@@ -26,6 +26,11 @@ public class FacilityQueries {
                 .map(facility -> new FacilityListing(facility, usage.getOrDefault(facility.id(), 0))).toList();
     }
 
+    /** The cost indices the viewer has typed for a solar system, which a new facility there starts with. */
+    public java.util.Map<com.eveassist.sde.IndustryActivity, java.math.BigDecimal> systemIndices(Viewer viewer, int solarSystem) {
+        return facilities.systemIndices(viewer, solarSystem);
+    }
+
     public FacilityOverview find(Viewer viewer, FacilityId id) {
         return facilities.find(viewer, id).orElseThrow(FacilityNotFoundException::new);
     }

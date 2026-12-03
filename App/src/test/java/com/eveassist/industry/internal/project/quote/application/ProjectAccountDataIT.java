@@ -100,10 +100,17 @@ class ProjectAccountDataIT extends IntegrationTest {
         assertThat(number(row.get("structureTimePercent"))).isEqualByComparingTo("20");
         assertThat(number(row.get("rigTimePercent"))).isEqualByComparingTo("0");
         assertThat(number(row.get("structureCostPercent"))).isEqualByComparingTo("4");
-        assertThat(number(row.get("systemCostIndexPercent"))).isEqualByComparingTo("2.5");
-        assertThat(number(row.get("taxPercent"))).isEqualByComparingTo("0");
         assertThat(number(row.get("sccSurchargePercent"))).isEqualByComparingTo("4");
-        assertThat(row).containsKeys("createdAt", "updatedAt", "costIndexEnteredAt");
+        assertThat(row).containsEntry("solarSystemId", null).containsEntry("securityBand", null)
+                .containsEntry("rigTypeIds", java.util.List.of()).containsEntry("taxes", java.util.List.of());
+        // a facility with no system has its own indices, each with when it was typed
+        assertThat((java.util.List<?>) row.get("costIndices")).singleElement().satisfies(index -> {
+            var line = (java.util.Map<?, ?>) index;
+            assertThat(line.get("activity")).isEqualTo("manufacturing");
+            assertThat(number(line.get("percent"))).isEqualByComparingTo("2.5");
+            assertThat(line.get("enteredAt")).isNotNull();
+        });
+        assertThat(row).containsKeys("createdAt", "updatedAt");
     }
 
     @Test

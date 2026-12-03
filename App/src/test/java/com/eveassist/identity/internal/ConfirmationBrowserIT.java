@@ -93,7 +93,8 @@ class ConfirmationBrowserIT extends IntegrationTest {
     @Test
     void aConfirmationOpensOnAGreenCancelThatEnterPressesAndThatRemovesNothing() {
         var facility = UUID.randomUUID();
-        jdbc.sql("INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel')").param("id", facility)
+        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id) "
+                + "INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', 0 FROM f").param("id", facility)
                 .param("owner", owner).update();
         page.navigate(url("/facilities"));
         // the facility's own section holds the delete menu

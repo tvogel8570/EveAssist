@@ -113,7 +113,8 @@ class FacilityPagesIT extends IntegrationTest {
         mvc.perform(form(sub, post("/facilities"), "name", "Bare", "systemCostIndexPercent", "1.5", "taxPercent", ""))
                 .andExpect(redirectedUrl("/facilities"));
 
-        var row = jdbc.sql("SELECT structure_time_percent, tax_percent, scc_surcharge_percent, structure_type FROM facility "
+        var row = jdbc.sql("SELECT structure_time_percent, coalesce((SELECT tax_percent FROM facility_tax t WHERE t.facility_id = facility.id "
+                        + "AND t.category = 'manufacturing'), 0), scc_surcharge_percent, structure_type FROM facility "
                         + "WHERE name = 'Bare' AND owner_account_id = :owner")
                 .param("owner", viewerFor(sub).accountId().value())
                 .query((rs, n) -> new Object[] {rs.getBigDecimal(1), rs.getBigDecimal(2), rs.getBigDecimal(3), rs.getString(4)}).single();

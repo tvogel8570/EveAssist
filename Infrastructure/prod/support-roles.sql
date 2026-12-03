@@ -48,7 +48,8 @@ SET ROLE eveassist_owner;
 GRANT CONNECT ON DATABASE eveassist TO support_ro, support_rw;
 GRANT USAGE ON SCHEMA public TO support_ro;
 
--- Readable. Not here, on purpose: character_token, spring_session, spring_session_attributes, and the project tables (facility, project_default*, project and
+-- Readable. Not here, on purpose: character_token, spring_session, spring_session_attributes, and the project tables (facility and its indices, rigs and
+-- taxes, system_index, project_default*, project and
 -- the tables of its items, prices, quotes, costings and traces) and the analysis tables until the privacy statement says support may read them.
 GRANT SELECT ON TABLE
     account,

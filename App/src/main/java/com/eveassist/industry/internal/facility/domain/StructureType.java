@@ -20,6 +20,9 @@ public enum StructureType {
     RAITARU("1", "15", "3"),
     AZBEL("1", "20", "4"),
     SOTIYO("1", "30", "5"),
+    /** Refineries: no bonus to manufacturing. The Tatara shortens reactions, which the SDE gives (2026-12-02). */
+    ATHANOR("0", "0", "0"),
+    TATARA("0", "0", "0"),
     UPWELL_NO_BONUS("0", "0", "0"),
     NPC_STATION("0", "0", "0");
 

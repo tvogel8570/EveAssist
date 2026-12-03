@@ -117,7 +117,8 @@ class AnalysisIT extends IntegrationTest {
 
     private FacilityId facilityOf(Viewer viewer) {
         var id = UUID.randomUUID();
-        jdbc.sql("INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel')")
+        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id) "
+                + "INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', 0 FROM f")
                 .param("id", id).param("owner", viewer.accountId().value()).update();
         return new FacilityId(id);
     }
@@ -574,7 +575,7 @@ class AnalysisIT extends IntegrationTest {
         var owner = owner();
         var id = editing.create(owner, "Goods", Set.of(2));
         var facility = facilityOf(owner);
-        jdbc.sql("UPDATE facility SET system_cost_index_percent = 5, scc_surcharge_percent = 0 WHERE public_id = :id").param("id", facility.value()).update();
+        jdbc.sql("WITH i AS (UPDATE facility_index SET index_percent = 5 WHERE activity = 'manufacturing' AND facility_id = (SELECT id FROM facility WHERE public_id = :id)) UPDATE facility SET scc_surcharge_percent = 0 WHERE public_id = :id").param("id", facility.value()).update();
         var was = settingsOf(owner, id);
         editing.configure(owner, id, 0, new AnalysisSettings(facility, was.builder(), was.haulingPerCubicMeter(),
                 was.materialPrice(), was.parts(), was.selling(), was.fees()), Set.of(2));
@@ -683,7 +684,8 @@ class AnalysisIT extends IntegrationTest {
         runs.run(owner, id);
         assertThat(queries.get(owner, id).resultOutOfDate()).isFalse();
 
-        jdbc.sql("UPDATE facility SET system_cost_index_percent = 8, updated_at = clock_timestamp() + interval '1 second' WHERE public_id = :id")
+        jdbc.sql("WITH i AS (UPDATE facility_index SET index_percent = 8 WHERE activity = 'manufacturing' AND facility_id = (SELECT id FROM facility WHERE public_id = :id)) "
+                + "UPDATE facility SET updated_at = clock_timestamp() + interval '1 second' WHERE public_id = :id")
                 .param("id", facility.value()).update();
 
         assertThat(queries.get(owner, id).resultOutOfDate()).isTrue();
@@ -724,7 +726,7 @@ class AnalysisIT extends IntegrationTest {
                 was.materialPrice(), was.parts(), was.selling(), was.fees()), Set.of(2));
         // the change is saved after the run has read the facility and before it ends
         doAnswer(call -> {
-            jdbc.sql("UPDATE facility SET system_cost_index_percent = 8, updated_at = clock_timestamp() WHERE public_id = :id")
+            jdbc.sql("WITH i AS (UPDATE facility_index SET index_percent = 8 WHERE activity = 'manufacturing' AND facility_id = (SELECT id FROM facility WHERE public_id = :id)) UPDATE facility SET updated_at = clock_timestamp() WHERE public_id = :id")
                     .param("id", facility.value()).update();
             return call.callRealMethod();
         }).when(adjustedPrices).refresh();

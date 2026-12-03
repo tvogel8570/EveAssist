@@ -164,7 +164,8 @@ class QuoteExportIT extends IntegrationTest {
         var before = export.of(owner, id, 1);
 
         editing.rename(owner, new RenameProjectCommand(id, "Something else"));
-        jdbc.sql("UPDATE facility SET system_cost_index_percent = 9, updated_at = now() WHERE owner_account_id = :owner")
+        jdbc.sql("WITH i AS (UPDATE facility_index SET index_percent = 9 WHERE activity = 'manufacturing' AND facility_id IN "
+                + "(SELECT id FROM facility WHERE owner_account_id = :owner)) UPDATE facility SET updated_at = now() WHERE owner_account_id = :owner")
                 .param("owner", owner.accountId().value()).update();
 
         var after = export.of(owner, id, 1);
