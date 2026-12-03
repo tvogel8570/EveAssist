@@ -166,6 +166,38 @@ class ProjectDefaultsPagesIT extends IntegrationTest {
         page(sub).andExpect(content().string(containsString("id=\"never-saved\"")));
     }
 
+    /** A facility that copies and invents: a Research Lab and an Invention Lab. */
+    private UUID laboratoryOf(String sub) {
+        var id = UUID.randomUUID();
+        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Test Lab') RETURNING id) "
+                        + "INSERT INTO facility_service (facility_id, service) SELECT id, s FROM f, unnest(ARRAY['research_lab', 'invention_lab']) s")
+                .param("id", id).param("owner", viewerFor(sub).accountId().value()).update();
+        return id;
+    }
+
+    @Test
+    void theResearchFacilityIsChosenBesideTheDefaultFacilityAndOnesThatNeitherCopyNorInventSaySo() throws Exception {
+        var sub = newSub();
+        var builds = facilityOf(sub);
+        var lab = laboratoryOf(sub);
+
+        page(sub).andExpect(content().string(containsString("id=\"default-research-facility\"")))
+                .andExpect(content().string(containsString("Test Azbel (no copying or invention)")))
+                .andExpect(content().string(containsString(">Test Lab</option>")));
+
+        mvc.perform(form(sub, builds.toString(), "", "20", "3").param("defaultResearchFacility", lab.toString()))
+                .andExpect(redirectedUrl("/project-defaults")).andExpect(flash().attribute("saved", "saved"));
+        assertThat(defaults.researchFacility(viewerFor(sub))).contains(new FacilityId(lab));
+        page(sub).andExpect(content().string(matchesPattern(
+                "(?s).*<select id=\"default-research-facility\".*?<option value=\"" + lab + "\"\\s+selected=\"selected\">Test Lab</option>.*")));
+
+        // empty is none, and another account's facility is refused
+        mvc.perform(form(sub, builds.toString(), "", "20", "3").param("defaultResearchFacility", ""));
+        assertThat(defaults.researchFacility(viewerFor(sub))).isEmpty();
+        mvc.perform(form(sub, builds.toString(), "", "20", "3").param("defaultResearchFacility", laboratoryOf(newSub()).toString()))
+                .andExpect(flash().attribute("error", "facility"));
+    }
+
     @Test
     void resettingReturnsToTheBuiltInValues() throws Exception {
         var sub = newSub();

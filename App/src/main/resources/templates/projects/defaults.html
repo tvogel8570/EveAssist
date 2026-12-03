@@ -29,6 +29,15 @@
                                     th:selected="${cfg.defaultFacility != null and cfg.defaultFacility.value == facility.id.value}">Facility</option>
                             <option value="__new" th:attr="data-goto=@{/facilities(from='defaults')}" th:text="#{project.addFacilityOption}">Add a new facility…</option>
                         </select></label>
+                    <label class="form-control"><span class="text-xs opacity-70" th:text="#{defaults.researchFacility}">Research facility</span>
+                        <select id="default-research-facility" class="select select-sm w-full" name="defaultResearchFacility">
+                            <option value="" th:text="#{project.noFacility}">None</option>
+                            <option th:each="facility : ${view.facilities}" th:value="${facility.id.value}"
+                                    th:text="${view.researches(facility)} ? ${facility.name} : #{defaults.researchFacilityNone(${facility.name})}"
+                                    th:selected="${view.researchFacility != null and view.researchFacility.value == facility.id.value}">Facility</option>
+                            <option value="__new" th:attr="data-goto=@{/facilities(from='defaults')}" th:text="#{project.addFacilityOption}">Add a new facility…</option>
+                        </select>
+                        <span class="text-xs opacity-70 mt-1" th:text="#{defaults.researchFacilityHelp}">Where you copy and invent.</span></label>
                     <label class="form-control"><span class="text-xs opacity-70" th:text="#{project.hauling}">Hauling, ISK per m³</span>
                         <input class="input input-sm w-full" type="number" step="any" min="0" required name="iskPerCubicMeter" th:value="${set.iskPerCubicMeter.stripTrailingZeros().toPlainString()}"></label>
                     <label class="form-control"><span class="text-xs opacity-70" th:text="#{project.contractFee}">Contract fee, flat</span>

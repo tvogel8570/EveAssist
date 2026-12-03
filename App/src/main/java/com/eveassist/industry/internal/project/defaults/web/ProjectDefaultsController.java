@@ -41,7 +41,8 @@ class ProjectDefaultsController {
     }
 
     @PostMapping
-    String save(Viewer viewer, @ModelAttribute ConfigForm form, @RequestParam Map<String, String> all, RedirectAttributes flash) {
+    String save(Viewer viewer, @ModelAttribute ConfigForm form, @RequestParam Map<String, String> all,
+            @RequestParam(required = false) java.util.UUID defaultResearchFacility, RedirectAttributes flash) {
         var view = defaults.view(viewer);
         // only the skills the page shows are read
         var skills = new HashMap<TypeId, Integer>();
@@ -51,7 +52,8 @@ class ProjectDefaultsController {
                 skills.put(new TypeId(skill.skill()), Integer.parseInt(typed.strip()));
             }
         }));
-        defaults.save(viewer, form.applyTo(view.config(), skills));
+        defaults.save(viewer, form.applyTo(view.config(), skills),
+                defaultResearchFacility == null ? null : new com.eveassist.industry.FacilityId(defaultResearchFacility));
         flash.addFlashAttribute("saved", "saved");
         return "redirect:/project-defaults";
     }
