@@ -235,6 +235,10 @@ public class StructureData {
         return filter != null && of != null && filter.covers(of[0], of[1]);
     }
 
+    public Optional<Integer> groupOf(TypeId type) {
+        return Optional.ofNullable(groupAndCategory.get(type)).map(of -> of[0]);
+    }
+
     public Optional<SolarSystem> solarSystem(int id) {
         return Optional.ofNullable(systems.get(id));
     }

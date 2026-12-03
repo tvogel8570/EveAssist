@@ -219,6 +219,7 @@ CREATE TABLE sde."indModifierSources" ("typeID" integer, "activityName" text, "m
     "dogmaAttributeID" integer, "filterID" integer);
 INSERT INTO sde."indModifierSources" VALUES
     (35826, 'copying', 'cost', 2601, NULL), (35826, 'copying', 'time', 2602, NULL),
+    (35826, 'invention', 'cost', 2601, NULL), (35826, 'invention', 'time', 2602, NULL),
     (35826, 'manufacturing', 'material', 2600, NULL), (35826, 'researchMaterial', 'time', 2602, NULL),
     (35836, 'reaction', 'time', 2721, NULL),
     (43729, 'copying', 'cost', 2569, NULL), (43729, 'copying', 'time', 2570, NULL),

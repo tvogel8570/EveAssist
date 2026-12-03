@@ -60,6 +60,9 @@ public record FacilityValues(
         if (rigs.size() > MAX_RIGS) {
             throw new IllegalArgumentException("A structure has at most " + MAX_RIGS + " rigs");
         }
+        if (!rigs.isEmpty() && solarSystemId == null && securityBand == null) {
+            throw new IllegalArgumentException("A facility with rigs needs a solar system or a security band for their scaling");
+        }
     }
 
     private static <K extends Enum<K>> Map<K, BigDecimal> copy(Map<K, BigDecimal> values, Class<K> type) {

@@ -48,6 +48,11 @@ public class SdeService {
         return structures.covers(targetFilter, type);
     }
 
+    /** The group of a published type, for rules the SDE's filters do not cover (a super capital, for a tax). */
+    public Optional<Integer> groupOf(TypeId type) {
+        return structures.groupOf(type);
+    }
+
     public Optional<SolarSystem> solarSystem(int id) {
         return structures.solarSystem(id);
     }

@@ -31,6 +31,8 @@ class SdeStructureDataIT extends IntegrationTest {
         assertThat(sde.industryStructure(AZBEL).orElseThrow().bonuses()).containsExactlyInAnyOrder(
                 bonus(IndustryActivity.COPYING, IndustryBonus.Kind.COST, null, "4"),
                 bonus(IndustryActivity.COPYING, IndustryBonus.Kind.TIME, null, "20"),
+                bonus(IndustryActivity.INVENTION, IndustryBonus.Kind.COST, null, "4"),
+                bonus(IndustryActivity.INVENTION, IndustryBonus.Kind.TIME, null, "20"),
                 bonus(IndustryActivity.MANUFACTURING, IndustryBonus.Kind.MATERIAL, null, "1"),
                 bonus(IndustryActivity.RESEARCH_MATERIAL, IndustryBonus.Kind.TIME, null, "20"));
         assertThat(sde.industryStructure(TATARA).orElseThrow().bonuses())

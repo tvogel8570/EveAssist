@@ -17,20 +17,22 @@ import java.util.Optional;
  * here: their bonuses are typed.
  */
 public enum StructureType {
-    RAITARU("1", "15", "3"),
-    AZBEL("1", "20", "4"),
-    SOTIYO("1", "30", "5"),
+    RAITARU("1", "15", "3", 35825),
+    AZBEL("1", "20", "4", 35826),
+    SOTIYO("1", "30", "5", 35827),
     /** Refineries: no bonus to manufacturing. The Tatara shortens reactions, which the SDE gives (2026-12-02). */
-    ATHANOR("0", "0", "0"),
-    TATARA("0", "0", "0"),
-    UPWELL_NO_BONUS("0", "0", "0"),
-    NPC_STATION("0", "0", "0");
+    ATHANOR("0", "0", "0", 35835),
+    TATARA("0", "0", "0", 35836),
+    UPWELL_NO_BONUS("0", "0", "0", null),
+    NPC_STATION("0", "0", "0", null);
 
     private final BigDecimal materialPercent;
     private final BigDecimal timePercent;
     private final BigDecimal costPercent;
+    private final Integer sdeType;
 
-    StructureType(String materialPercent, String timePercent, String costPercent) {
+    StructureType(String materialPercent, String timePercent, String costPercent, Integer sdeType) {
+        this.sdeType = sdeType;
         this.materialPercent = new BigDecimal(materialPercent);
         this.timePercent = new BigDecimal(timePercent);
         this.costPercent = new BigDecimal(costPercent);
@@ -42,6 +44,14 @@ public enum StructureType {
 
     public BigDecimal timePercent() {
         return timePercent;
+    }
+
+    /**
+     * The SDE type, whose bonuses for the activities besides manufacturing come from the SDE's industry modifier sources;
+     * null for a structure the SDE gives none for here (an Upwell structure with no bonus, an NPC station).
+     */
+    public Integer sdeType() {
+        return sdeType;
     }
 
     public BigDecimal costPercent() {
