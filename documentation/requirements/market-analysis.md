@@ -112,7 +112,8 @@ An invented Tech II item is costed as if the user **invents the copies**, from a
   are 10 jobs, and materials are rounded up for each job, as in the game.
 - **A research facility.** An analysis has a **second facility, for copying and invention**, apart from the one it
   builds in (the developer, 2026-12-02). A new analysis copies it from a new **default research facility** in the
-  [project defaults](projects.md#project-defaults), as it copies the build facility.
+  [project defaults](projects.md#project-defaults), as it copies the build facility. **Built** 2026-12-03 as a setting
+  (step 4a of [Invention](../architecture/invention.md)); the costing uses it from step 4b.
 - **Cost indices per activity, typed.** A facility gets a **copying** and an **invention** system cost index, typed like
   its manufacturing one (the developer, 2026-12-02; [Per activity](projects.md#system-cost-index-of-a-wormhole-system)
   said they would come with the work that needs them). **Typed now, from ESI later:** projects.md says a known-space

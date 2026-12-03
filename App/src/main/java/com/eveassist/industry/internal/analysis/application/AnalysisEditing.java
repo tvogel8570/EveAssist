@@ -29,9 +29,13 @@ public class AnalysisEditing {
         this.facilities = facilities;
     }
 
-    /** A new analysis starts with a copy of the project defaults, which later changes of the defaults do not reach. */
+    /**
+     * A new analysis starts with a copy of the project defaults, the default research facility among them, which later
+     * changes of the defaults do not reach.
+     */
     public AnalysisId create(Viewer viewer, String name, Set<Integer> branches) {
-        return analyses.insert(viewer, named(name), AnalysisSettings.from(defaults.of(viewer)), branches);
+        return analyses.insert(viewer, named(name),
+                AnalysisSettings.from(defaults.of(viewer), defaults.researchFacility(viewer).orElse(null)), branches);
     }
 
     public void rename(Viewer viewer, AnalysisId id, String name) {
@@ -41,8 +45,10 @@ public class AnalysisEditing {
     }
 
     public void configure(Viewer viewer, AnalysisId id, long expectedVersion, AnalysisSettings settings, Set<Integer> branches) {
-        if (settings.facility() != null && facilities.overviews(viewer, java.util.Set.of(settings.facility())).isEmpty()) {
-            throw new FacilityNotFoundException();
+        for (var facility : new com.eveassist.industry.FacilityId[] {settings.facility(), settings.researchFacility()}) {
+            if (facility != null && facilities.overviews(viewer, java.util.Set.of(facility)).isEmpty()) {
+                throw new FacilityNotFoundException();
+            }
         }
         if (!analyses.configure(viewer, id, expectedVersion, settings, branches)) {
             throw analyses.find(viewer, id).isPresent() ? new AnalysisChangedException() : new AnalysisNotFoundException();

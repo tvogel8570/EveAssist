@@ -78,6 +78,13 @@
                         <option th:each="facility : ${facilities}" th:value="${facility.id.value}" th:text="${facility.name}"
                                 th:selected="${settings.facility != null and settings.facility.value == facility.id.value}">Facility</option>
                     </select></label>
+                <label class="form-control"><span class="text-xs opacity-70" th:text="#{analysis.researchFacility}">Research facility</span>
+                    <select id="research-facility" class="select select-sm w-full" name="researchFacility">
+                        <option value="" th:text="#{project.noFacility}">None</option>
+                        <option th:each="facility : ${facilities}" th:value="${facility.id.value}"
+                                th:text="${facility.researches()} ? ${facility.name} : #{defaults.researchFacilityNone(${facility.name})}"
+                                th:selected="${settings.researchFacility != null and settings.researchFacility.value == facility.id.value}">Facility</option>
+                    </select></label>
                 <label class="form-control"><span class="text-xs opacity-70" th:text="#{analysis.materialPrice}">Materials priced at</span>
                     <select class="select select-sm w-full" name="materialPrice">
                         <option value="SELL" th:selected="${settings.materialPrice.name() == 'SELL'}" th:text="#{project.basis.sell}">Jita sell</option>

@@ -38,6 +38,11 @@ public record FacilityOverview(
         return indicesEnteredAt.get(IndustryActivity.MANUFACTURING);
     }
 
+    /** Whether one of its services copies or invents, so that it can be a research facility. */
+    public boolean researches() {
+        return services.stream().anyMatch(service -> service.runs(IndustryActivity.COPYING) || service.runs(IndustryActivity.INVENTION));
+    }
+
     /** The values as they would be saved again unchanged. */
     public FacilityValues values() {
         return new FacilityValues(name, structure, typed, structureBonusesTyped, solarSystemId, securityBand, indices, rigs,

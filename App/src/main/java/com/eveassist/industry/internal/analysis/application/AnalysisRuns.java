@@ -103,7 +103,8 @@ public class AnalysisRuns {
             var traded = history.figures(products);
             var items = products.stream().map(evaluation::evaluate)
                     .map(result -> stored(result, settings, traded.get(result.type()), offers)).toList();
-            var run = new RunInfo(asAt, analysis.version(), sde.version(), facility != null, snapshot.asOf());
+            var run = new RunInfo(asAt, analysis.version(), sde.version(), facility != null, settings.researchFacility() != null,
+                    snapshot.asOf());
             if (!analyses.saveResult(viewer, id, run, items)) {
                 throw new AnalysisChangedException();
             }

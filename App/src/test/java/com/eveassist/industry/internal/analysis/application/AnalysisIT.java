@@ -123,9 +123,12 @@ class AnalysisIT extends IntegrationTest {
         return new FacilityId(id);
     }
 
-    /** Every value differs from what a new analysis starts with, so that one that is not stored shows up. */
+    /**
+     * Every value differs from what a new analysis starts with, so that one that is not stored shows up. The facility is
+     * the research facility too.
+     */
     private static AnalysisSettings chosen(FacilityId facility) {
-        return new AnalysisSettings(facility, new ProjectBuilder(5, 4, new BigDecimal("4"), Map.of(NANITE, 3)),
+        return new AnalysisSettings(facility, facility, new ProjectBuilder(5, 4, new BigDecimal("4"), Map.of(NANITE, 3)),
                 new BigDecimal("300"), PriceSide.SPLIT, PartsMode.BUY, SellingBasis.BUY_ORDER,
                 new Fees(new BigDecimal("3.6"), new BigDecimal("1.25"), new BigDecimal("2500")));
     }
@@ -146,7 +149,7 @@ class AnalysisIT extends IntegrationTest {
     private void parts(Viewer viewer, AnalysisId id, PartsMode mode) {
         var current = queries.get(viewer, id).analysis();
         var was = current.settings();
-        editing.configure(viewer, id, current.version(), new AnalysisSettings(was.facility(), was.builder(),
+        editing.configure(viewer, id, current.version(), new AnalysisSettings(was.facility(), was.researchFacility(), was.builder(),
                 was.haulingPerCubicMeter(), was.materialPrice(), mode, was.selling(), was.fees()),
                 current.branches());
     }
@@ -176,6 +179,44 @@ class AnalysisIT extends IntegrationTest {
                 new ProjectBuilder(5, 4, new BigDecimal("4"), Map.of(NANITE, 3)), new BigDecimal("300"), PriceSide.SPLIT,
                 PartsMode.CHEAPEST, SellingBasis.SELL_ORDER,
                 new Fees(new BigDecimal("3.375"), new BigDecimal("1.5"), BigDecimal.ZERO)));
+    }
+
+    @Test
+    void aNewAnalysisCopiesTheDefaultResearchFacility() {
+        var owner = owner();
+        var research = facilityOf(owner);
+        defaults.save(owner, ProjectConfig.defaults(), research);
+
+        var id = editing.create(owner, "Modules", Set.of(2));
+        defaults.save(owner, ProjectConfig.defaults(), null);
+
+        assertThat(settingsOf(owner, id).researchFacility()).isEqualTo(research);
+        assertThat(settingsOf(owner, editing.create(owner, "Later", Set.of(2))).researchFacility()).isNull();
+    }
+
+    @Test
+    void deletingOrChangingTheResearchFacilityOfARunMakesTheResultOutOfDate() {
+        var owner = owner();
+        var id = editing.create(owner, "Goods", Set.of(2));
+        var research = facilityOf(owner);
+        var was = settingsOf(owner, id);
+        editing.configure(owner, id, 0, new AnalysisSettings(null, research, was.builder(), was.haulingPerCubicMeter(),
+                was.materialPrice(), was.parts(), was.selling(), was.fees()), Set.of(2));
+        runs.run(owner, id);
+        assertThat(queries.get(owner, id).resultOutOfDate()).isFalse();
+
+        jdbc.sql("UPDATE facility SET updated_at = clock_timestamp() + interval '1 second' WHERE public_id = :id")
+                .param("id", research.value()).update();
+        assertThat(queries.get(owner, id).resultOutOfDate()).isTrue();
+
+        // the change is in the past again, and a new run takes it in
+        jdbc.sql("UPDATE facility SET updated_at = clock_timestamp() - interval '1 hour' WHERE public_id = :id")
+                .param("id", research.value()).update();
+        runs.run(owner, id);
+        assertThat(queries.get(owner, id).resultOutOfDate()).isFalse();
+        jdbc.sql("DELETE FROM facility WHERE public_id = :id").param("id", research.value()).update();
+        assertThat(settingsOf(owner, id).researchFacility()).isNull();
+        assertThat(queries.get(owner, id).resultOutOfDate()).isTrue();
     }
 
     @Test
@@ -245,6 +286,11 @@ class AnalysisIT extends IntegrationTest {
         assertThatThrownBy(() -> queries.result(other, id)).isInstanceOf(AnalysisNotFoundException.class);
         assertThatThrownBy(() -> runs.run(other, id)).isInstanceOf(AnalysisNotFoundException.class);
         assertThatThrownBy(() -> editing.configure(owner, id, 0, chosen(theirs), Set.of()))
+                .isInstanceOf(FacilityNotFoundException.class);
+        // nor as the research facility alone
+        var was = settingsOf(owner, id);
+        assertThatThrownBy(() -> editing.configure(owner, id, 0, new AnalysisSettings(null, theirs, was.builder(),
+                was.haulingPerCubicMeter(), was.materialPrice(), was.parts(), was.selling(), was.fees()), Set.of()))
                 .isInstanceOf(FacilityNotFoundException.class);
         assertThat(queries.get(owner, id).analysis().name()).isEqualTo("Mine");
         assertThat(queries.rows(owner, id)).hasSize(2);
@@ -692,7 +738,7 @@ class AnalysisIT extends IntegrationTest {
                 .filter(sections -> sections.containsKey("analyses")).findFirst().orElseThrow().get("analyses");
 
         assertThat(exported).singleElement().satisfies(analysis -> {
-            assertThat(analysis).containsEntry("name", "Goods").containsEntry("facility", "Azbel")
+            assertThat(analysis).containsEntry("name", "Goods").containsEntry("facility", "Azbel").containsEntry("researchFacility", "Azbel")
                     .containsEntry("sellingBasis", "buy_order");
             assertThat((BigDecimal) analysis.get("flatFee")).isEqualByComparingTo("2500");
             assertThat(analysis).containsEntry("minDaysTraded", 7).containsEntry("showUnobtainableBlueprints", true)
@@ -745,7 +791,7 @@ class AnalysisIT extends IntegrationTest {
     @Test
     void amountsFarAboveAnyRealOneAreRefusedAsTheyAreEntered() {
         var huge = new BigDecimal("1e19");
-        var was = AnalysisSettings.from(com.eveassist.industry.internal.project.domain.ProjectConfig.defaults());
+        var was = AnalysisSettings.from(com.eveassist.industry.internal.project.domain.ProjectConfig.defaults(), null);
 
         assertThatThrownBy(() -> new ResultFilters(1, huge, false, true).requireEnterable()).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new Fees(BigDecimal.ONE, BigDecimal.ONE, huge).requireEnterable())

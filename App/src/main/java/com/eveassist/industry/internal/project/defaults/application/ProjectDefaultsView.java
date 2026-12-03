@@ -19,8 +19,7 @@ public record ProjectDefaultsView(ProjectConfig config, com.eveassist.industry.F
 
     /** Whether a facility offers copying or invention, so that the page can say which do not. */
     public boolean researches(FacilityOverview facility) {
-        return facility.services().stream().anyMatch(service -> service.runs(com.eveassist.sde.IndustryActivity.COPYING)
-                || service.runs(com.eveassist.sde.IndustryActivity.INVENTION));
+        return facility.researches();
     }
 
     public ProjectDefaultsView {

@@ -156,13 +156,14 @@ class AnalysisPagesIT extends IntegrationTest {
                 + "INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', 0 FROM f")
                 .param("id", facility).param("owner", viewer.accountId().value()).update();
 
-        mvc.perform(settings(sub, id, "0", facility.toString())).andExpect(redirectedUrl(address(id)))
-                .andExpect(flash().attribute("done", "saved"));
+        mvc.perform(settings(sub, id, "0", facility.toString()).param("researchFacility", facility.toString()))
+                .andExpect(redirectedUrl(address(id))).andExpect(flash().attribute("done", "saved"));
 
         var saved = queries.get(viewer, id).analysis();
         assertThat(saved.branches()).containsExactlyInAnyOrder(1, 3);
         var chosen = saved.settings();
         assertThat(chosen.facility().value()).isEqualTo(facility);
+        assertThat(chosen.researchFacility().value()).isEqualTo(facility);
         assertThat(chosen.materialPrice()).isEqualTo(PriceSide.SPLIT);
         assertThat(chosen.parts()).isEqualTo(PartsMode.BUY);
         assertThat(chosen.selling()).isEqualTo(SellingBasis.CONTRACT);
@@ -175,7 +176,9 @@ class AnalysisPagesIT extends IntegrationTest {
         assertThat(chosen.builder().implantTimePercent()).isEqualByComparingTo("2");
         assertThat(chosen.builder().skillLevels()).containsExactly(Map.entry(skill, 3));
         // branch 3 holds nothing to rank, so the tree does not offer it: it stays ticked, to be removed by hand
-        assertThat(page(sub, id)).contains("id=\"missing-groups\"", "value=\"2500\"", "value=\"1.5\"", "Test Azbel", "Contract");
+        assertThat(page(sub, id)).contains("id=\"missing-groups\"", "value=\"2500\"", "value=\"1.5\"", "Test Azbel", "Contract")
+                // a manufacturing plant alone neither copies nor invents, which the research facility's list says
+                .contains("id=\"research-facility\"").containsPattern("value=\"" + facility + "\"\\s+selected=\"selected\">Test Azbel \\(no copying or invention\\)");
     }
 
     @Test
