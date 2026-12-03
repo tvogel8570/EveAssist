@@ -255,6 +255,11 @@ Chosen by the developer on 2026-11-27 from [the first mockup](../mockups/market-
 
 - Everything buildable, and the user's own blueprints with their real ME and TE (needs `industry` to read the blueprints
   that `inventory` holds, the same gap as [projects](projects.md) step 5).
+  - **Tech II originals first** (the developer, 2026-12-03, who has several researched to ME 10 / TE 20). An item whose
+    Tech II original the user owns is costed from it: **no invention** (no datacores, decryptor or failed attempts), the
+    original's ME and TE, and no blueprint cost beyond any depreciation per run. Its margin can differ much from the
+    invention-based one. [Invention](#invention) is built so that an owned blueprint is one more source of an item's
+    blueprint cost beside NPCs, contracts and invention.
 - Pricing a Tech I copy from a **loyalty point store** (LP and ISK), for the Triglavian and EDENCOM lines.
 - A blueprint cost per run **typed for an item**, in place of invention, for a user who buys the copies (the
   developer, 2026-12-02).

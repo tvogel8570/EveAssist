@@ -158,7 +158,9 @@ public final class ItemEvaluation {
             case UNPRICED_SURPLUS -> Optional.of(ItemWarning.Kind.UNPRICED_SURPLUS);
             case MISSING_ADJUSTED_PRICE -> Optional.of(ItemWarning.Kind.MISSING_ADJUSTED_PRICE);
             case MISSING_VOLUME -> Optional.of(ItemWarning.Kind.MISSING_VOLUME);
-            case NO_FACILITY, NO_MARKET_PRICE, TOO_FEW_RUNS, USES_ORIGINAL, TIME_BOUND_NOT_MET -> Optional.empty();
+            // the analysis says the facility's gaps itself, from its own answers
+            case NO_FACILITY, NO_MARKET_PRICE, TOO_FEW_RUNS, USES_ORIGINAL, TIME_BOUND_NOT_MET, MISSING_COST_INDEX, NOT_OFFERED ->
+                    Optional.empty();
         };
     }
 

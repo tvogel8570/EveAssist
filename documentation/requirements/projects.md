@@ -174,7 +174,10 @@ Decided with the developer on 2026-11-17: **pick per built item, from owned blue
   every job that uses it, so two jobs on the same original do not wait for each other and nothing is reserved. A BPC's
   runs are still limited, as above.
 - **Blueprint cost per run.** A BPC bought or invented, or a copy made, adds its price per run built. A BPO adds nothing
-  by default; the user may set a per-run depreciation for it. Prices for bought BPCs come from
+  by default; the user may set a per-run depreciation for it. **A Tech II original** (the developer has several at
+  ME 10 / TE 20, 2026-12-03) is costed today as a typed item at its ME and TE with a cost per run of 0 or its
+  depreciation; a plan's simplified costing (ME 10 / TE 20, no blueprint cost) already matches such an original. Read
+  from the user's blueprints once step 5 links them. Prices for bought BPCs come from
   [contract prices](market-logistics.md#contract-prices).
 
 ### Facilities

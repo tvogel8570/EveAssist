@@ -161,6 +161,49 @@ class ProjectCostingsIT extends IntegrationTest {
         assertThat(result.quotable()).isFalse();
     }
 
+    @Autowired
+    com.eveassist.industry.internal.facility.application.FacilityEditing facilityEditing;
+
+    /** The scenario's Azbel, typed as the editing would, in low-sec with these rigs and services. */
+    private FacilityId azbelWith(Viewer owner, java.util.List<TypeId> rigs,
+            java.util.Set<com.eveassist.industry.internal.facility.domain.FacilityService> services) {
+        var terms = new com.eveassist.industry.internal.costing.domain.FacilityTerms(BigDecimal.ONE, BigDecimal.ZERO,
+                new BigDecimal("20"), BigDecimal.ZERO, new BigDecimal("4"), new BigDecimal("2"), BigDecimal.ZERO, new BigDecimal("4"));
+        return facilityEditing.add(owner, new com.eveassist.industry.internal.facility.application.FacilityValues("Low Azbel",
+                com.eveassist.industry.internal.facility.domain.StructureType.AZBEL.structure(), terms, null,
+                com.eveassist.sde.SecurityBand.LOW, Map.of(), rigs, Map.of(), services));
+    }
+
+    @Test
+    void aRigTheFacilityListsCountsForTheItemsItCovers() {
+        var owner = viewerFor(newSub());
+        // the Thukker rig takes 3.7% x 1.9 = 7.03% off the materials of the component's group, not the hauler's
+        var id = twoHaulers(owner, azbelWith(owner, java.util.List.of(new TypeId(45640)),
+                java.util.Set.of(com.eveassist.industry.internal.facility.domain.FacilityService.MANUFACTURING_PLANT)));
+
+        var result = costings.cost(owner, id);
+
+        // the 4 Components: Tritanium ceil(40 x 0.891 x 0.9297) = 34, Pilot's Mineral ceil(20 x 0.891 x 0.9297) = 17; the
+        // Hauler's 179 unchanged
+        assertThat(result.cost().bought()).extracting(item -> item.type().value(), item -> item.quantity())
+                .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple(34, 213L), org.assertj.core.groups.Tuple.tuple(35, 17L));
+        assertThat(result.cost().amount(Component.MATERIALS)).isEqualByComparingTo("1235");
+        assertThat(result.warnings()).isEmpty();
+    }
+
+    @Test
+    void anItemAtAFacilityThatDoesNotBuildItIsAGapThatBlocksTheQuote() {
+        var owner = viewerFor(newSub());
+        var id = twoHaulers(owner, azbelWith(owner, java.util.List.of(),
+                java.util.Set.of(com.eveassist.industry.internal.facility.domain.FacilityService.RESEARCH_LAB)));
+
+        var result = costings.cost(owner, id);
+
+        assertThat(result.warnings()).contains(new ProjectWarning(Kind.NOT_OFFERED, HAULER), new ProjectWarning(Kind.NOT_OFFERED, COMPONENT));
+        assertThat(result.cost().amount(Component.INSTALL_COST)).isEqualByComparingTo("0");
+        assertThat(result.quotable()).isFalse();
+    }
+
     @Test
     void anItemsOwnFacilityReplacesTheProjectsDefault() {
         var owner = viewerFor(newSub());
