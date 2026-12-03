@@ -16,6 +16,7 @@ import com.eveassist.industry.internal.project.domain.ProjectItem;
 import com.eveassist.industry.internal.project.domain.ProjectSettings;
 import com.eveassist.industry.internal.project.domain.ProjectSettings.QuoteMode;
 import com.eveassist.sde.TypeId;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -43,6 +44,31 @@ public final class QuoteInputs {
             Set<TypeId> typedPrices, ProjectConfig config, List<FacilityId> changedFacilities, List<FacilityId> goneFacilities) {
     }
 
+    /**
+     * What a facility does to a manufacturing job, as far as a quote can tell it has changed: its manufacturing terms, its
+     * rigs and the band they are scaled for, whether it manufactures, and its Capitals and Super Capitals taxes.
+     */
+    public record FacilityState(
+            FacilityTerms terms, List<Integer> rigs, String securityBand, boolean manufactures, BigDecimal capitalsTax,
+            BigDecimal superCapitalsTax) {
+
+        public FacilityState {
+            rigs = List.copyOf(rigs);
+        }
+
+        /** A facility as one was before facilities by activity: no rigs, it manufactures, and no category taxes. */
+        public static FacilityState of(FacilityTerms terms) {
+            return new FacilityState(terms, List.of(), null, true, BigDecimal.ZERO, BigDecimal.ZERO);
+        }
+
+        boolean same(FacilityState other) {
+            return sameValues(terms, other.terms) && rigs.equals(other.rigs)
+                    && (rigs.isEmpty() || java.util.Objects.equals(securityBand, other.securityBand))
+                    && manufactures == other.manufactures && capitalsTax.compareTo(other.capitalsTax) == 0
+                    && superCapitalsTax.compareTo(other.superCapitalsTax) == 0;
+        }
+    }
+
     /** Every facility the project refers to, by its default and by its items. */
     public static Set<FacilityId> facilitiesOf(Project project) {
         Set<FacilityId> ids = new HashSet<>();
@@ -53,7 +79,7 @@ public final class QuoteInputs {
         return ids;
     }
 
-    static QuoteInputsV1 snapshot(Project project, Map<FacilityId, FacilityTerms> facilityValues) {
+    static QuoteInputsV1 snapshot(Project project, Map<FacilityId, FacilityState> facilityValues) {
         var config = project.config();
         var settings = config.settings();
         var items = new ArrayList<QuoteInputsV1.Item>();
@@ -70,10 +96,12 @@ public final class QuoteInputs {
         var facilities = new ArrayList<QuoteInputsV1.FacilityValues>();
         facilityValues.entrySet().stream().sorted(java.util.Map.Entry.comparingByKey(
                 java.util.Comparator.comparing(id -> id.value().toString()))).forEach(entry -> {
-            var terms = entry.getValue();
+            var state = entry.getValue();
+            var terms = state.terms();
             facilities.add(new QuoteInputsV1.FacilityValues(entry.getKey().value().toString(), terms.structureMaterialPercent(),
                     terms.rigMaterialPercent(), terms.structureTimePercent(), terms.rigTimePercent(), terms.structureCostPercent(),
-                    terms.systemCostIndexPercent(), terms.taxPercent(), terms.sccSurchargePercent()));
+                    terms.systemCostIndexPercent(), terms.taxPercent(), terms.sccSurchargePercent(), state.rigs(),
+                    state.securityBand(), state.manufactures(), state.capitalsTax(), state.superCapitalsTax()));
         });
         return new QuoteInputsV1(
                 project.products().stream().map(product -> new QuoteInputsV1.Product(product.type().value(), product.quantity())).toList(),
@@ -93,17 +121,17 @@ public final class QuoteInputs {
      * left out (the item falls back to the project's default, which may be none), and both it and a facility whose values are not what
      * the quote was costed with are reported, so the developer is told before costing again.
      */
-    static Restored restore(QuoteInputsV1 inputs, Map<FacilityId, FacilityTerms> live) {
+    static Restored restore(QuoteInputsV1 inputs, Map<FacilityId, FacilityState> live) {
         try {
-            var snapshotValues = new HashMap<FacilityId, FacilityTerms>();
-            inputs.facilities().forEach(values -> snapshotValues.put(new FacilityId(UUID.fromString(values.id())), terms(values)));
+            var snapshotValues = new HashMap<FacilityId, FacilityState>();
+            inputs.facilities().forEach(values -> snapshotValues.put(new FacilityId(UUID.fromString(values.id())), state(values)));
             var changed = new ArrayList<FacilityId>();
             var gone = new ArrayList<FacilityId>();
             snapshotValues.forEach((id, quoted) -> {
                 var now = live.get(id);
                 if (now == null) {
                     gone.add(id);
-                } else if (!sameValues(quoted, now)) {
+                } else if (!quoted.same(now)) {
                     changed.add(id);
                 }
             });
@@ -175,10 +203,11 @@ public final class QuoteInputs {
                 && one.sccSurchargePercent().compareTo(other.sccSurchargePercent()) == 0;
     }
 
-    private static FacilityTerms terms(QuoteInputsV1.FacilityValues values) {
-        return new FacilityTerms(values.structureMaterialPercent(), values.rigMaterialPercent(), values.structureTimePercent(),
-                values.rigTimePercent(), values.structureCostPercent(), values.systemCostIndexPercent(), values.taxPercent(),
-                values.sccSurchargePercent());
+    private static FacilityState state(QuoteInputsV1.FacilityValues values) {
+        return new FacilityState(new FacilityTerms(values.structureMaterialPercent(), values.rigMaterialPercent(),
+                values.structureTimePercent(), values.rigTimePercent(), values.structureCostPercent(), values.systemCostIndexPercent(),
+                values.taxPercent(), values.sccSurchargePercent()), values.rigTypeIds(), values.securityBand(), values.manufactures(),
+                values.capitalsTaxPercent(), values.superCapitalsTaxPercent());
     }
 
     private static QuoteInputsV1.Policy policy(SplitPolicy policy) {

@@ -59,8 +59,12 @@ class QuoteInputsTest {
                 Map.of(ORE, new PlanPrice(new BigDecimal("3.89"), new BigDecimal("3.10"), AS_OF), PART, new PlanPrice(null, new BigDecimal("12"), AS_OF)));
     }
 
-    private static Map<FacilityId, FacilityTerms> both() {
-        return Map.of(AZBEL, terms("2.002122"), OTHER, terms("0"));
+    private static QuoteInputs.FacilityState state(String index) {
+        return QuoteInputs.FacilityState.of(terms(index));
+    }
+
+    private static Map<FacilityId, QuoteInputs.FacilityState> both() {
+        return Map.of(AZBEL, state("2.002122"), OTHER, state("0"));
     }
 
     @Test
@@ -128,6 +132,50 @@ class QuoteInputsTest {
         assertThat(QuoteInputs.restore(old, both()).typedPrices()).isEmpty();
     }
 
+    /** A facility as it is with facilities by activity: these rigs in this band, and its capital taxes. */
+    private static QuoteInputs.FacilityState withRigs(String index, List<Integer> rigs, String band, boolean manufactures,
+            String capitalsTax) {
+        return new QuoteInputs.FacilityState(terms(index), rigs, band, manufactures, new BigDecimal(capitalsTax), BigDecimal.ZERO);
+    }
+
+    @Test
+    void aFacilitysRigsServicesAndCapitalTaxesChangedSinceTheQuoteAreReported() {
+        var quoted = Map.of(AZBEL, withRigs("2.002122", List.of(45640), "low", true, "1"), OTHER, state("0"));
+        var snapshot = QuoteInputs.snapshot(project(), quoted);
+
+        assertThat(QuoteInputs.restore(snapshot, quoted).changedFacilities()).isEmpty();
+        for (var now : List.of(withRigs("2.002122", List.of(), "low", true, "1"), withRigs("2.002122", List.of(45640), "null_or_wormhole", true, "1"),
+                withRigs("2.002122", List.of(45640), "low", false, "1"), withRigs("2.002122", List.of(45640), "low", true, "2"))) {
+            assertThat(QuoteInputs.restore(snapshot, Map.of(AZBEL, now, OTHER, state("0"))).changedFacilities()).containsExactly(AZBEL);
+        }
+        // a band matters only for rigs: a facility with none can move without its quote being out of date
+        var noRigs = QuoteInputs.snapshot(project(), Map.of(AZBEL, withRigs("2.002122", List.of(), "low", true, "0"), OTHER, state("0")));
+        assertThat(QuoteInputs.restore(noRigs, Map.of(AZBEL, withRigs("2.002122", List.of(), "high", true, "0"), OTHER, state("0")))
+                .changedFacilities()).isEmpty();
+    }
+
+    @Test
+    void aQuoteStoredBeforeFacilitiesByActivityReadsAsNoRigsManufacturingAndNoCapitalTaxes() {
+        var stored = com.eveassist.industry.internal.project.persistence.DocumentJson.asMap(QuoteInputs.snapshot(project(), both()));
+        // as a quote was stored before 2026-12-03: the facilities without the five fields that came then
+        @SuppressWarnings("unchecked")
+        var facilities = (List<Map<String, Object>>) stored.get("facilities");
+        facilities.forEach(facility -> List.of("rigTypeIds", "securityBand", "manufactures", "capitalsTaxPercent", "superCapitalsTaxPercent")
+                .forEach(facility::remove));
+        var old = com.eveassist.industry.internal.project.persistence.DocumentJson.readInputs(QuoteInputsV1.FORMAT,
+                com.eveassist.industry.internal.project.persistence.DocumentJson.write(stored));
+
+        assertThat(old.facilities()).allSatisfy(values -> {
+            assertThat(values.rigTypeIds()).isEmpty();
+            assertThat(values.manufactures()).isTrue();
+            assertThat(values.capitalsTaxPercent()).isEqualByComparingTo("0");
+        });
+        // the same facilities as then are unchanged; one that has gained a rig since has changed
+        assertThat(QuoteInputs.restore(old, both()).changedFacilities()).isEmpty();
+        assertThat(QuoteInputs.restore(old, Map.of(AZBEL, withRigs("2.002122", List.of(45640), "low", true, "0"), OTHER, state("0")))
+                .changedFacilities()).containsExactly(AZBEL);
+    }
+
     @Test
     void theSnapshotHoldsTheFacilitiesValuesAsWellAsTheirIds() {
         var snapshot = QuoteInputs.snapshot(project(), both());
@@ -142,7 +190,7 @@ class QuoteInputsTest {
     void aFacilityThatIsGoneIsLeftOutAndReported() {
         var snapshot = QuoteInputs.snapshot(project(), both());
 
-        var restored = QuoteInputs.restore(snapshot, Map.of(OTHER, terms("0")));
+        var restored = QuoteInputs.restore(snapshot, Map.of(OTHER, state("0")));
 
         assertThat(restored.goneFacilities()).containsExactly(AZBEL);
         assertThat(restored.config().defaultFacility()).isNull();
@@ -154,7 +202,7 @@ class QuoteInputsTest {
     void aFacilityWhoseValuesChangedIsKeptAndReported() {
         var snapshot = QuoteInputs.snapshot(project(), both());
 
-        var restored = QuoteInputs.restore(snapshot, Map.of(AZBEL, terms("3.5"), OTHER, terms("0.000")));
+        var restored = QuoteInputs.restore(snapshot, Map.of(AZBEL, state("3.5"), OTHER, state("0.000")));
 
         // the other one has the same value with another scale, which is not a change
         assertThat(restored.changedFacilities()).containsExactly(AZBEL);

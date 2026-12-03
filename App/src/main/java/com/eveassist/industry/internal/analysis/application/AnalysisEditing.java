@@ -5,7 +5,7 @@ import com.eveassist.industry.AnalysisId;
 import com.eveassist.industry.internal.analysis.domain.AnalysisSettings;
 import com.eveassist.industry.internal.analysis.domain.ResultFilters;
 import com.eveassist.industry.internal.facility.application.FacilityNotFoundException;
-import com.eveassist.industry.internal.facility.application.FacilityTermsLookup;
+import com.eveassist.industry.internal.facility.application.FacilityQueries;
 import com.eveassist.industry.internal.project.defaults.application.ProjectDefaults;
 import java.util.Set;
 import org.jmolecules.architecture.hexagonal.PrimaryPort;
@@ -21,9 +21,9 @@ public class AnalysisEditing {
 
     private final AnalysisRepository analyses;
     private final ProjectDefaults defaults;
-    private final FacilityTermsLookup facilities;
+    private final FacilityQueries facilities;
 
-    AnalysisEditing(AnalysisRepository analyses, ProjectDefaults defaults, FacilityTermsLookup facilities) {
+    AnalysisEditing(AnalysisRepository analyses, ProjectDefaults defaults, FacilityQueries facilities) {
         this.analyses = analyses;
         this.defaults = defaults;
         this.facilities = facilities;
@@ -41,7 +41,7 @@ public class AnalysisEditing {
     }
 
     public void configure(Viewer viewer, AnalysisId id, long expectedVersion, AnalysisSettings settings, Set<Integer> branches) {
-        if (settings.facility() != null && facilities.termsOf(viewer, settings.facility()).isEmpty()) {
+        if (settings.facility() != null && facilities.overviews(viewer, java.util.Set.of(settings.facility())).isEmpty()) {
             throw new FacilityNotFoundException();
         }
         if (!analyses.configure(viewer, id, expectedVersion, settings, branches)) {

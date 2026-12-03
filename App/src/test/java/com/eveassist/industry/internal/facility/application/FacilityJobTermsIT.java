@@ -33,8 +33,6 @@ class FacilityJobTermsIT extends IntegrationTest {
     @Autowired
     FacilityJobTerms jobTerms;
 
-    @Autowired
-    FacilityTermsLookup manufacturing;
 
     /** The developer's Dodenvale Azbel, with its copy rig and the indices of readings C2 and I1. */
     private FacilityId dodenvale(Viewer owner) {
@@ -96,7 +94,8 @@ class FacilityJobTermsIT extends IntegrationTest {
 
         // the typed manufacturing values, as the costing has always had them; none of the copy rig's bonuses is for it
         assertThat(component).usingRecursiveComparison().withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
-                .isEqualTo(manufacturing.termsOf(owner, id).orElseThrow());
+                .isEqualTo(new FacilityTerms(BigDecimal.ONE, BigDecimal.ZERO, new BigDecimal("20"), BigDecimal.ZERO,
+                        new BigDecimal("4"), new BigDecimal("2.16"), BigDecimal.ZERO, new BigDecimal("4")));
         assertThat(component.taxPercent()).isEqualByComparingTo("0");
         assertThat(freighter.taxPercent()).isEqualByComparingTo("2");
     }

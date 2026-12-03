@@ -26,6 +26,15 @@ public class FacilityQueries {
                 .map(facility -> new FacilityListing(facility, usage.getOrDefault(facility.id(), 0))).toList();
     }
 
+    /** Those of the viewer's facilities with these ids; one that is not the viewer's, or is gone, is not in it. */
+    public java.util.Map<FacilityId, FacilityOverview> overviews(Viewer viewer, java.util.Set<FacilityId> ids) {
+        var found = new java.util.HashMap<FacilityId, FacilityOverview>();
+        for (var id : ids) {
+            facilities.find(viewer, id).ifPresent(facility -> found.put(id, facility));
+        }
+        return found;
+    }
+
     /** The cost indices the viewer has typed for a solar system, which a new facility there starts with. */
     public java.util.Map<com.eveassist.sde.IndustryActivity, java.math.BigDecimal> systemIndices(Viewer viewer, int solarSystem) {
         return facilities.systemIndices(viewer, solarSystem);
