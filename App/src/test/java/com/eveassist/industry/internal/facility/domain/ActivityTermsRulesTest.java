@@ -32,23 +32,23 @@ class ActivityTermsRulesTest {
         return new IndustryBonus(activity, kind, filter, new BigDecimal(percent));
     }
 
-    private static final UpwellStructure AZBEL = new UpwellStructure(new TypeId(35826), "Azbel", 1404, List.of(
+    private static final UpwellStructure AZBEL = new UpwellStructure(new TypeId(35826), "Azbel", 1404, 3, List.of(
             bonus(IndustryActivity.MANUFACTURING, IndustryBonus.Kind.MATERIAL, null, "1"),
             bonus(IndustryActivity.COPYING, IndustryBonus.Kind.TIME, null, "20"),
             bonus(IndustryActivity.COPYING, IndustryBonus.Kind.COST, null, "4"),
             bonus(IndustryActivity.INVENTION, IndustryBonus.Kind.TIME, null, "20"),
             bonus(IndustryActivity.INVENTION, IndustryBonus.Kind.COST, null, "4")));
-    private static final UpwellStructure TATARA = new UpwellStructure(new TypeId(35836), "Tatara", 1406,
+    private static final UpwellStructure TATARA = new UpwellStructure(new TypeId(35836), "Tatara", 1406, 3,
             List.of(bonus(IndustryActivity.REACTION, IndustryBonus.Kind.TIME, null, "25")));
     private static final SecurityFactors ENGINEERING = new SecurityFactors(BigDecimal.ONE, new BigDecimal("1.9"), new BigDecimal("2.1"));
     private static final StructureRig COPY_RIG = new StructureRig(new TypeId(43729), "Standup L-Set Blueprint Copy Optimization I",
-            Set.of(1404), ENGINEERING, List.of(bonus(IndustryActivity.COPYING, IndustryBonus.Kind.TIME, null, "20"),
+            Set.of(1404), 3, ENGINEERING, List.of(bonus(IndustryActivity.COPYING, IndustryBonus.Kind.TIME, null, "20"),
                     bonus(IndustryActivity.COPYING, IndustryBonus.Kind.COST, null, "10")));
     private static final StructureRig REACTOR_RIG = new StructureRig(new TypeId(46496), "Standup L-Set Reactor Efficiency I",
-            Set.of(1406), new SecurityFactors(null, BigDecimal.ONE, new BigDecimal("1.1")),
+            Set.of(1406), 3, new SecurityFactors(null, BigDecimal.ONE, new BigDecimal("1.1")),
             List.of(bonus(IndustryActivity.REACTION, IndustryBonus.Kind.TIME, 16, "20"),
                     bonus(IndustryActivity.REACTION, IndustryBonus.Kind.MATERIAL, 16, "2")));
-    private static final StructureRig THUKKER_RIG = new StructureRig(new TypeId(45640), "Thukker", Set.of(1404),
+    private static final StructureRig THUKKER_RIG = new StructureRig(new TypeId(45640), "Thukker", Set.of(1404), 2,
             new SecurityFactors(new BigDecimal("0.1"), new BigDecimal("1.9"), new BigDecimal("0.1")),
             List.of(bonus(IndustryActivity.MANUFACTURING, IndustryBonus.Kind.MATERIAL, 13, "3.7")));
 

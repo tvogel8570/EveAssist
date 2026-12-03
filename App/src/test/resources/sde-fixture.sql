@@ -257,3 +257,9 @@ INSERT INTO sde."dgmTypeAttributes" VALUES
     (35886, 1298, 1657, NULL), (35886, 1299, 1404, NULL), (35886, 1300, 1406, NULL),
     (35881, 1302, 35827, NULL), (35881, 1303, 35826, NULL), (35881, 1970, 1, NULL),
     (45539, 1298, 1406, NULL), (45539, 1970, 1, NULL);
+
+-- rigSize (1547), as in the SDE (read 2026-12-03): a structure fits only rigs of its own size. Raitaru, Athanor and
+-- Astrahus are medium (2), Azbel and Tatara large (3), Sotiyo extra large (4).
+INSERT INTO sde."dgmTypeAttributes" VALUES
+    (35825, 1547, NULL, 2), (35826, 1547, NULL, 3), (35827, 1547, NULL, 4), (35832, 1547, NULL, 2), (35835, 1547, NULL, 2),
+    (35836, 1547, NULL, 3), (43729, 1547, NULL, 3), (46496, 1547, NULL, 3), (45640, 1547, NULL, 2), (47883, 1547, NULL, 3);

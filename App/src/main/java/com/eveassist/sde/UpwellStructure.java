@@ -9,7 +9,7 @@ import java.util.List;
  *
  * @param group its group: Engineering Complex 1404, Refinery 1406 or Citadel 1657. Rigs say which groups they fit
  */
-public record UpwellStructure(TypeId type, String name, int group, List<IndustryBonus> bonuses) {
+public record UpwellStructure(TypeId type, String name, int group, int rigSize, List<IndustryBonus> bonuses) {
 
     public UpwellStructure {
         bonuses = List.copyOf(bonuses);

@@ -108,9 +108,9 @@ class FacilityEditingIT extends IntegrationTest {
         var found = listed.getFirst().facility();
         assertThat(found.id()).isEqualTo(id);
         assertThat(found.name()).isEqualTo("Dodenvale Azbel");
-        assertThat(found.structureType()).isEqualTo(StructureType.AZBEL);
-        assertThat(found.terms().systemCostIndexPercent()).isEqualByComparingTo("2.16");
-        assertThat(found.terms().structureTimePercent()).isEqualByComparingTo("20");
+        assertThat(found.structure()).isEqualTo(StructureType.AZBEL.structure());
+        assertThat(found.indices().get(IndustryActivity.MANUFACTURING)).isEqualByComparingTo("2.16");
+        assertThat(found.typed().structureTimePercent()).isEqualByComparingTo("20");
         assertThat(found.indexEnteredAt()).isAfter(before);
         assertThat(listed.getFirst().draftProjects()).isZero();
     }
@@ -121,7 +121,7 @@ class FacilityEditingIT extends IntegrationTest {
 
         var id = editing.add(owner, new FacilityValues("A Fortizar", null, terms("0", "1")));
 
-        assertThat(facility(owner, id).structureType()).isNull();
+        assertThat(facility(owner, id).structure()).isNull();
     }
 
     @Test
@@ -149,7 +149,7 @@ class FacilityEditingIT extends IntegrationTest {
         var taxChanged = facility(owner, id);
         assertThat(taxChanged.updatedAt()).isAfter(first.updatedAt());
         assertThat(taxChanged.indexEnteredAt()).isEqualTo(first.indexEnteredAt());
-        assertThat(taxChanged.terms().taxPercent()).isEqualByComparingTo("1");
+        assertThat(taxChanged.taxes().get(TaxCategory.MANUFACTURING)).isEqualByComparingTo("1");
 
         editing.change(owner, id, azbel("Azbel", "1", "2.2"));
         var indexChanged = facility(owner, id);
@@ -159,7 +159,7 @@ class FacilityEditingIT extends IntegrationTest {
         editing.change(owner, id, new FacilityValues("Renamed", null, terms("1", "2.2")));
         var renamed = facility(owner, id);
         assertThat(renamed.name()).isEqualTo("Renamed");
-        assertThat(renamed.structureType()).isNull();
+        assertThat(renamed.structure()).isNull();
         assertThat(renamed.indexEnteredAt()).isEqualTo(indexChanged.indexEnteredAt());
     }
 
@@ -184,7 +184,7 @@ class FacilityEditingIT extends IntegrationTest {
         editing.change(owner, tatara, inSystem("Martell Cordon Bleu", "0.2", Map.of(IndustryActivity.REACTION, new BigDecimal("0.13914"))));
 
         var remyAfter = facility(owner, remy);
-        assertThat(remyAfter.terms().systemCostIndexPercent()).isEqualByComparingTo("0.2");
+        assertThat(remyAfter.indices().get(IndustryActivity.MANUFACTURING)).isEqualByComparingTo("0.2");
         assertThat(remyAfter.updatedAt()).isAfter(remyBefore.updatedAt());
         assertThat(remyAfter.indexEnteredAt()).isAfter(remyBefore.indexEnteredAt());
         // another account's system indices are its own
@@ -194,9 +194,9 @@ class FacilityEditingIT extends IntegrationTest {
     @Test
     void aFacilityWithNoSystemKeepsItsOwnIndicesWithItsBandRigsAndTaxes() {
         var owner = viewerFor(newSub());
-        var values = new FacilityValues("Secret Sotiyo", StructureType.SOTIYO.structure(), terms("0.5", "1.5"), null, SecurityBand.LOW,
+        var values = new FacilityValues("Secret Azbel", StructureType.AZBEL.structure(), terms("0.5", "1.5"), null, SecurityBand.LOW,
                 Map.of(IndustryActivity.COPYING, new BigDecimal("3.7285"), IndustryActivity.INVENTION, new BigDecimal("1.945")),
-                List.of(new TypeId(43729), new TypeId(45640)),
+                List.of(new TypeId(43729)),
                 Map.of(TaxCategory.RESEARCH, new BigDecimal("1"), TaxCategory.INVENTION, new BigDecimal("2")),
                 Set.of(FacilityService.MANUFACTURING_PLANT, FacilityService.RESEARCH_LAB, FacilityService.INVENTION_LAB));
 
@@ -205,12 +205,12 @@ class FacilityEditingIT extends IntegrationTest {
         var found = facility(owner, id);
         assertThat(found.solarSystemId()).isNull();
         assertThat(found.securityBand()).isEqualTo(SecurityBand.LOW);
-        assertThat(found.terms().systemCostIndexPercent()).isEqualByComparingTo("1.5");
-        assertThat(found.terms().taxPercent()).isEqualByComparingTo("0.5");
+        assertThat(found.indices().get(IndustryActivity.MANUFACTURING)).isEqualByComparingTo("1.5");
+        assertThat(found.taxes().get(TaxCategory.MANUFACTURING)).isEqualByComparingTo("0.5");
         // every activity's index alike, manufacturing's among them
         assertThat(found.indices()).containsOnlyKeys(IndustryActivity.MANUFACTURING, IndustryActivity.COPYING, IndustryActivity.INVENTION);
         assertThat(found.indices().get(IndustryActivity.COPYING)).isEqualByComparingTo("3.7285");
-        assertThat(found.rigs()).containsExactly(new TypeId(43729), new TypeId(45640));
+        assertThat(found.rigs()).containsExactly(new TypeId(43729));
         assertThat(found.services()).containsExactlyInAnyOrder(FacilityService.MANUFACTURING_PLANT, FacilityService.RESEARCH_LAB,
                 FacilityService.INVENTION_LAB);
         assertThat(found.taxes()).containsOnlyKeys(TaxCategory.MANUFACTURING, TaxCategory.RESEARCH, TaxCategory.INVENTION);
@@ -220,11 +220,11 @@ class FacilityEditingIT extends IntegrationTest {
         assertThat(facility(owner, id).updatedAt()).isEqualTo(found.updatedAt());
 
         // a rig taken off is gone, and an index left out is a gap
-        editing.change(owner, id, new FacilityValues("Secret Sotiyo", StructureType.SOTIYO.structure(), terms("0.5", "1.5"), null,
-                SecurityBand.LOW, Map.of(IndustryActivity.COPYING, new BigDecimal("3.7285")), List.of(new TypeId(43729)), Map.of(),
+        editing.change(owner, id, new FacilityValues("Secret Azbel", StructureType.AZBEL.structure(), terms("0.5", "1.5"), null,
+                SecurityBand.LOW, Map.of(IndustryActivity.COPYING, new BigDecimal("3.7285")), List.of(), Map.of(),
                 Set.of(FacilityService.MANUFACTURING_PLANT)));
         var changed = facility(owner, id);
-        assertThat(changed.rigs()).containsExactly(new TypeId(43729));
+        assertThat(changed.rigs()).isEmpty();
         assertThat(changed.indices()).containsOnlyKeys(IndustryActivity.MANUFACTURING, IndustryActivity.COPYING);
         assertThat(changed.taxes()).containsOnlyKeys(TaxCategory.MANUFACTURING);
         assertThat(changed.updatedAt()).isAfter(found.updatedAt());
@@ -248,7 +248,6 @@ class FacilityEditingIT extends IntegrationTest {
 
         var found = facility(owner, id);
         assertThat(found.structure()).isEqualTo(new FacilityStructure.Upwell(new TypeId(35832)));
-        assertThat(found.structureType()).isNull();
         assertThat(found.services()).containsExactly(FacilityService.MANUFACTURING_PLANT);
         // no such structure
         assertThatThrownBy(() -> editing.add(owner, upwell(999, null, null, List.of(), Set.of())))
@@ -272,6 +271,14 @@ class FacilityEditingIT extends IntegrationTest {
                 Set.of(FacilityService.BIOCHEMICAL_REACTOR)))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> editing.add(owner, upwell(35826, null, SecurityBand.LOW, List.of(new TypeId(46496)),
                 Set.of()))).isInstanceOf(IllegalArgumentException.class);
+        // a rig of another size is refused, though its group is named: the medium Thukker rig on an Azbel, the large copy
+        // rig on a Sotiyo; each fits the structure of its own size
+        assertThatThrownBy(() -> editing.add(owner, upwell(35826, null, SecurityBand.LOW, List.of(new TypeId(45640)),
+                Set.of()))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> editing.add(owner, upwell(35827, null, SecurityBand.LOW, List.of(new TypeId(43729)),
+                Set.of()))).isInstanceOf(IllegalArgumentException.class);
+        editing.add(owner, upwell(35825, null, SecurityBand.LOW, List.of(new TypeId(45640)), Set.of()));
+        editing.add(owner, upwell(35826, null, SecurityBand.LOW, List.of(new TypeId(43729)), Set.of()));
         // a reactor rig cannot be fitted in high-sec either
         assertThatThrownBy(() -> editing.add(owner, upwell(35836, null, SecurityBand.HIGH, List.of(new TypeId(46496)),
                 Set.of()))).isInstanceOf(IllegalArgumentException.class);

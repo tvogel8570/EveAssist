@@ -235,7 +235,8 @@ in [Costing components](costing-detail.md#r1-and-m1-a-reaction-and-a-manufacturi
   the user types the rate that applies to them. ME and TE research are under **Research**, and copying is taken to be
 too, which has not been read.
 - **Layout: A, one form** (the developer chose it from [the mockup](../mockups/facility-activities.html) on 2026-12-02):
-  name, structure and system; the system's cost indices; rigs; taxes; and what a job there gets, worked out. Most users
+  name, structure and system; the system's cost indices; rigs; taxes; and what a job there gets, worked out (**built**
+  2026-12-03, step 3f of [Invention](../architecture/invention.md)). Most users
   have at most three structures, so a separate list of systems would be too much.
   - **The indices are typed on the facility form and kept for the system.** Typing them on one facility changes them for
     every other facility in that system, and a **new facility in a system that has them starts with them**. The form
@@ -249,7 +250,10 @@ too, which has not been read.
   - **The structure's bonuses come from the SDE** for any structure it knows, shown and not typed. Typed bonuses stay
     only for "another Upwell structure, no bonus" and a structure not said. A facility whose typed bonuses differ from
     its structure's keeps them, so that no cost changes.
-  - **The solar system** is found by a search that lists matches as the user types (ui-conventions' search box).
+  - **The solar system** is found by a search that lists matches as the user types, and is picked with the mouse or
+    with the arrow keys and Enter (the developer, 2026-12-03).
+  - **Rigs** are offered only as the structure can fit them: its group and its size (a medium rig for a Raitaru, a large
+    one for an Azbel), as the SDE says (the developer saw both sizes offered, 2026-12-03).
   - **"What a job here gets"** is worked out again as the form changes, before it is saved, with the costing's rules.
 - **Skills:** a reaction takes the Reactions skill (−4% a level); an analysis takes it at V, as the others.
 

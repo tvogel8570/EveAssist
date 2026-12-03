@@ -183,13 +183,11 @@ class ProjectDefaultsPagesIT extends IntegrationTest {
         var sub = newSub();
         page(sub).andExpect(content().string(containsString("data-goto=\"/facilities?from=defaults\"")));
         mvc.perform(get("/facilities?from=defaults").with(signedIn(sub))).andExpect(content().string(containsString("id=\"back-to-defaults\"")))
-                .andExpect(content().string(containsString("name=\"from\" value=\"defaults\"")));
+                .andExpect(content().string(containsString("href=\"/facilities/new?from=defaults\"")));
         mvc.perform(get("/facilities?from=elsewhere").with(signedIn(sub))).andExpect(content().string(not(containsString("id=\"back-to-defaults\""))));
 
         mvc.perform(post("/facilities").with(signedIn(sub)).with(csrf()).param("from", "defaults").param("name", "New Azbel")
-                        .param("structureMaterialPercent", "1").param("rigMaterialPercent", "0").param("structureTimePercent", "20")
-                        .param("rigTimePercent", "0").param("structureCostPercent", "4").param("systemCostIndexPercent", "2")
-                        .param("taxPercent", "0").param("sccSurchargePercent", "4"))
+                        .param("structure", "35826").param("index-manufacturing", "2"))
                 .andExpect(redirectedUrl("/project-defaults"));
 
         page(sub).andExpect(content().string(containsString("New Azbel")));

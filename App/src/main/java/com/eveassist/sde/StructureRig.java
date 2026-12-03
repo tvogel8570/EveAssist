@@ -8,7 +8,7 @@ import java.util.Set;
  *
  * @param fits the structure groups it can be fitted to
  */
-public record StructureRig(TypeId type, String name, Set<Integer> fits, SecurityFactors security, List<IndustryBonus> bonuses) {
+public record StructureRig(TypeId type, String name, Set<Integer> fits, int size, SecurityFactors security, List<IndustryBonus> bonuses) {
 
     public StructureRig {
         fits = Set.copyOf(fits);

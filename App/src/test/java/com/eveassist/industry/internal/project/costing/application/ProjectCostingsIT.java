@@ -164,13 +164,13 @@ class ProjectCostingsIT extends IntegrationTest {
     @Autowired
     com.eveassist.industry.internal.facility.application.FacilityEditing facilityEditing;
 
-    /** The scenario's Azbel, typed as the editing would, in low-sec with these rigs and services. */
-    private FacilityId azbelWith(Viewer owner, java.util.List<TypeId> rigs,
+    /** A Raitaru (the Thukker rig is medium, as the Raitaru) typed as the scenario's Azbel, in low-sec with these rigs and services. */
+    private FacilityId raitaruWith(Viewer owner, java.util.List<TypeId> rigs,
             java.util.Set<com.eveassist.industry.internal.facility.domain.FacilityService> services) {
         var terms = new com.eveassist.industry.internal.costing.domain.FacilityTerms(BigDecimal.ONE, BigDecimal.ZERO,
                 new BigDecimal("20"), BigDecimal.ZERO, new BigDecimal("4"), new BigDecimal("2"), BigDecimal.ZERO, new BigDecimal("4"));
-        return facilityEditing.add(owner, new com.eveassist.industry.internal.facility.application.FacilityValues("Low Azbel",
-                com.eveassist.industry.internal.facility.domain.StructureType.AZBEL.structure(), terms, null,
+        return facilityEditing.add(owner, new com.eveassist.industry.internal.facility.application.FacilityValues("Low Raitaru",
+                com.eveassist.industry.internal.facility.domain.StructureType.RAITARU.structure(), terms, null,
                 com.eveassist.sde.SecurityBand.LOW, Map.of(), rigs, Map.of(), services));
     }
 
@@ -178,7 +178,7 @@ class ProjectCostingsIT extends IntegrationTest {
     void aRigTheFacilityListsCountsForTheItemsItCovers() {
         var owner = viewerFor(newSub());
         // the Thukker rig takes 3.7% x 1.9 = 7.03% off the materials of the component's group, not the hauler's
-        var id = twoHaulers(owner, azbelWith(owner, java.util.List.of(new TypeId(45640)),
+        var id = twoHaulers(owner, raitaruWith(owner, java.util.List.of(new TypeId(45640)),
                 java.util.Set.of(com.eveassist.industry.internal.facility.domain.FacilityService.MANUFACTURING_PLANT)));
 
         var result = costings.cost(owner, id);
@@ -194,7 +194,7 @@ class ProjectCostingsIT extends IntegrationTest {
     @Test
     void anItemAtAFacilityThatDoesNotBuildItIsAGapThatBlocksTheQuote() {
         var owner = viewerFor(newSub());
-        var id = twoHaulers(owner, azbelWith(owner, java.util.List.of(),
+        var id = twoHaulers(owner, raitaruWith(owner, java.util.List.of(),
                 java.util.Set.of(com.eveassist.industry.internal.facility.domain.FacilityService.RESEARCH_LAB)));
 
         var result = costings.cost(owner, id);

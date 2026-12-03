@@ -297,13 +297,13 @@ class AnalysisIT extends IntegrationTest {
     @Autowired
     com.eveassist.industry.internal.facility.application.FacilityEditing facilityEditing;
 
-    /** An Azbel in low-sec with no index, no SCC and no typed bonus, so that only its rigs and services show. */
-    private FacilityId azbelWith(Viewer viewer, java.util.List<com.eveassist.sde.TypeId> rigs,
+    /** A Raitaru (the Thukker rig is medium, as the Raitaru) in low-sec with no index, no SCC and no typed bonus, so that only its rigs and services show. */
+    private FacilityId raitaruWith(Viewer viewer, java.util.List<com.eveassist.sde.TypeId> rigs,
             java.util.Set<com.eveassist.industry.internal.facility.domain.FacilityService> services) {
         var zero = BigDecimal.ZERO;
         var terms = new com.eveassist.industry.internal.costing.domain.FacilityTerms(zero, zero, zero, zero, zero, zero, zero, zero);
-        return facilityEditing.add(viewer, new com.eveassist.industry.internal.facility.application.FacilityValues("Low Azbel",
-                com.eveassist.industry.internal.facility.domain.StructureType.AZBEL.structure(), terms, null,
+        return facilityEditing.add(viewer, new com.eveassist.industry.internal.facility.application.FacilityValues("Low Raitaru",
+                com.eveassist.industry.internal.facility.domain.StructureType.RAITARU.structure(), terms, null,
                 com.eveassist.sde.SecurityBand.LOW, Map.of(), rigs, Map.of(), services));
     }
 
@@ -311,7 +311,7 @@ class AnalysisIT extends IntegrationTest {
     void aRigTheFacilityListsCountsForTheProductsItCovers() {
         var owner = owner();
         // the Thukker rig takes 3.7% x 1.9 off the materials of the component's group in low-sec; the hauler is not covered
-        var facility = azbelWith(owner, java.util.List.of(new com.eveassist.sde.TypeId(45640)),
+        var facility = raitaruWith(owner, java.util.List.of(new com.eveassist.sde.TypeId(45640)),
                 java.util.Set.of(com.eveassist.industry.internal.facility.domain.FacilityService.MANUFACTURING_PLANT));
         var id = editing.create(owner, "Goods", Set.of(2));
         var was = settingsOf(owner, id);
@@ -329,7 +329,7 @@ class AnalysisIT extends IntegrationTest {
     @Test
     void aFacilityThatDoesNotBuildLeavesItsItemsWithoutACost() {
         var owner = owner();
-        var facility = azbelWith(owner, java.util.List.of(),
+        var facility = raitaruWith(owner, java.util.List.of(),
                 java.util.Set.of(com.eveassist.industry.internal.facility.domain.FacilityService.RESEARCH_LAB));
         var id = editing.create(owner, "Goods", Set.of(2));
         var was = settingsOf(owner, id);

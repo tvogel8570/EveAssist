@@ -47,6 +47,8 @@ public class StructureData {
      */
     private static final int OUTPOST_CONVERSION_RIGS = 1984;
     private static final int HIGH_SEC_FACTOR = 2355;
+    /** rigSize, on a structure and on a rig: a structure fits only rigs of its own size (2 medium, 3 large, 4 extra large). */
+    private static final int RIG_SIZE = 1547;
     private static final int LOW_SEC_FACTOR = 2356;
     private static final int NULL_SEC_FACTOR = 2357;
     /** canFitShipGroup01 to 20. */
@@ -138,10 +140,18 @@ public class StructureData {
                         BigDecimal.ONE.subtract(row.value()).multiply(HUNDRED)));
             }
         }
+        var sizes = new HashMap<Integer, Integer>();
+        if (!heads.isEmpty()) {
+            jdbc.sql("""
+                    SELECT "typeID", coalesce("valueFloat", "valueInt")::int AS size FROM sde."dgmTypeAttributes"
+                    WHERE "typeID" IN (:types) AND "attributeID" = :size
+                    """).param("types", heads.keySet()).param("size", RIG_SIZE)
+                    .query((rs, row) -> sizes.put(rs.getInt("typeID"), rs.getInt("size"))).list();
+        }
         var result = new HashMap<TypeId, UpwellStructure>();
         bonuses.forEach((type, list) -> {
             var head = heads.get(type);
-            result.put(new TypeId(type), new UpwellStructure(new TypeId(type), head.name(), head.group(), list));
+            result.put(new TypeId(type), new UpwellStructure(new TypeId(type), head.name(), head.group(), sizes.get(type), list));
         });
         return result;
     }
@@ -189,7 +199,7 @@ public class StructureData {
         }
         var attributes = new HashMap<Integer, Map<Integer, BigDecimal>>();
         var wanted = new ArrayList<Integer>(CAN_FIT_GROUP);
-        wanted.addAll(List.of(HIGH_SEC_FACTOR, LOW_SEC_FACTOR, NULL_SEC_FACTOR));
+        wanted.addAll(List.of(HIGH_SEC_FACTOR, LOW_SEC_FACTOR, NULL_SEC_FACTOR, RIG_SIZE));
         jdbc.sql("""
                 SELECT "typeID", "attributeID", coalesce("valueFloat", "valueInt")::numeric AS value FROM sde."dgmTypeAttributes"
                 WHERE "typeID" IN (:types) AND "attributeID" IN (:attributes)
@@ -207,7 +217,7 @@ public class StructureData {
                 }
             });
             var security = new SecurityFactors(own.get(HIGH_SEC_FACTOR), own.get(LOW_SEC_FACTOR), own.get(NULL_SEC_FACTOR));
-            result.put(new TypeId(type), new StructureRig(new TypeId(type), name, fits, security,
+            result.put(new TypeId(type), new StructureRig(new TypeId(type), name, fits, own.get(RIG_SIZE).intValue(), security,
                     bonuses.getOrDefault(type, List.of())));
         });
         return result;
@@ -263,9 +273,9 @@ public class StructureData {
         return Optional.ofNullable(structures.get(type));
     }
 
-    /** The rigs a structure of that group can fit, by name. */
-    public List<StructureRig> rigsFor(int structureGroup) {
-        return rigs.values().stream().filter(rig -> rig.fits().contains(structureGroup))
+    /** The rigs a structure can fit, by name: those for its group, of its size. */
+    public List<StructureRig> rigsFor(UpwellStructure structure) {
+        return rigs.values().stream().filter(rig -> rig.fits().contains(structure.group()) && rig.size() == structure.rigSize())
                 .sorted(Comparator.comparing(StructureRig::name)).toList();
     }
 

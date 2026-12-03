@@ -30,9 +30,9 @@ public class SdeService {
         return structures.structure(type);
     }
 
-    /** The industry rigs a structure of that group can fit, by name. Outpost Conversion Rigs are left out. */
-    public List<StructureRig> rigsFor(int structureGroup) {
-        return structures.rigsFor(structureGroup);
+    /** The industry rigs a structure can fit (its group, its size), by name. Outpost Conversion Rigs are left out. */
+    public List<StructureRig> rigsFor(UpwellStructure structure) {
+        return structures.rigsFor(structure);
     }
 
     public Optional<StructureRig> rig(TypeId type) {

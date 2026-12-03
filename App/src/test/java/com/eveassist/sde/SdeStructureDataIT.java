@@ -75,12 +75,26 @@ class SdeStructureDataIT extends IntegrationTest {
                 .containsExactly(bonus(IndustryActivity.MANUFACTURING, IndustryBonus.Kind.MATERIAL, 13, "3.7"));
     }
 
+    private java.util.List<TypeId> rigsFor(int structure) {
+        return sde.rigsFor(sde.industryStructure(new TypeId(structure)).orElseThrow()).stream().map(StructureRig::type).toList();
+    }
+
+    /** The developer saw L-Set and M-Set rigs offered for one Azbel (2026-12-03): a rig fits its group and its size only. */
+    @Test
+    void aStructureFitsOnlyRigsOfItsOwnSize() {
+        // the copy rig and the Thukker rig both name the engineering complexes: one is large, the other medium
+        assertThat(rigsFor(35826)).containsExactly(COPY_RIG);
+        assertThat(rigsFor(35825)).containsExactly(THUKKER_RIG);
+        assertThat(rigsFor(35827)).isEmpty();
+        assertThat(sde.industryStructure(new TypeId(35826)).orElseThrow().rigSize()).isEqualTo(3);
+        assertThat(sde.rig(THUKKER_RIG).orElseThrow().size()).isEqualTo(2);
+    }
+
     @Test
     void theRigsAStructureCanFitLeaveOutOutpostConversionAndUnpublishedRigs() {
-        assertThat(sde.rigsFor(1406)).extracting(StructureRig::type).containsExactly(COPY_RIG, REACTOR_RIG);
-        assertThat(sde.rigsFor(1404)).extracting(StructureRig::type).containsExactly(COPY_RIG, THUKKER_RIG);
+        assertThat(rigsFor(35836)).containsExactly(COPY_RIG, REACTOR_RIG);
         // the outpost rig fits citadels, but has no security factors
-        assertThat(sde.rigsFor(1657)).extracting(StructureRig::type).containsExactly(COPY_RIG);
+        assertThat(rigsFor(35832)).isEmpty();
         assertThat(sde.rig(new TypeId(43730))).isEmpty();
     }
 

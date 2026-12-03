@@ -65,7 +65,7 @@ public class FacilityEditing {
         }
         for (var type : values.rigs()) {
             var rig = sde.rig(type).orElseThrow(() -> new IllegalArgumentException("No industry rig has the type " + type.value()));
-            if (!rig.fits().contains(structure.group())) {
+            if (!rig.fits().contains(structure.group()) || rig.size() != structure.rigSize()) {
                 throw new IllegalArgumentException(structure.name() + " cannot fit " + rig.name());
             }
             if (band != null && rig.security().in(band) == null) {

@@ -110,24 +110,74 @@
         }
     });
 
-    // The facility form's "Fill the structure's bonuses" button copies the chosen structure's materials, time and job fee bonuses (which the page
-    // puts on the option as data-material, data-time and data-cost) into the form's fields. "Not said" has none, so it does nothing. The fields
-    // are told they changed, so that the form says it has unsaved changes.
+    // The facility page (templates/facilities/editor.html) draws its parts again from what its form holds, before it is
+    // saved: a change of the structure or the band draws what can be fitted, and choosing a system (a button that says
+    // data-pick-system, empty for none) draws the place too, with the indices kept for that system. Any change draws the
+    // summary. The form's "parts" field says which, and the hidden #facility-redraw sends the form when told. Choosing an
+    // NPC station proposes its 0.25% tax in every category still empty or 0.
+    function redrawFacility(form, parts) {
+        form.elements.parts.value = parts;
+        document.body.dispatchEvent(new CustomEvent('facility-redraw'));
+    }
+
+    document.addEventListener('change', event => {
+        const form = event.target.form;
+        const name = event.target.name;
+        if (!form || !form.hasAttribute('data-facility-form') || name === 'systemSearch') {
+            return;
+        }
+        if (name === 'structure' && event.target.value === 'npc_station') {
+            form.querySelectorAll('input[name^="tax-"]').forEach(input => {
+                if (input.value === '' || Number(input.value) === 0) {
+                    input.value = '0.25';
+                }
+            });
+        }
+        const parts = name === 'solarSystemId' ? 'place,fitting,summary'
+            : name === 'structure' || name === 'securityBand' ? 'fitting,summary' : 'summary';
+        redrawFacility(form, parts);
+    });
+
+    // The solar system search works from the keyboard: Down goes from the box to the first system listed, Up and Down move
+    // along the list (Up from the first goes back to the box), and Enter picks the system with focus, a button. Enter in
+    // the box picks the first system listed: without this it would send the whole form and save the facility.
+    document.addEventListener('keydown', event => {
+        const box = event.target.closest?.('#system-search');
+        const item = event.target.closest?.('#system-results button');
+        if (!box && !item) {
+            return;
+        }
+        const buttons = [...document.querySelectorAll('#system-results button')];
+        if (box) {
+            if (event.key === 'ArrowDown' && buttons.length) {
+                event.preventDefault();
+                buttons[0].focus();
+            } else if (event.key === 'Enter') {
+                event.preventDefault();
+                buttons[0]?.click();
+            }
+            return;
+        }
+        const at = buttons.indexOf(item);
+        if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            buttons[Math.min(at + 1, buttons.length - 1)].focus();
+        } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            (at === 0 ? document.getElementById('system-search') : buttons[at - 1]).focus();
+        }
+    });
+
     document.addEventListener('click', event => {
-        const button = event.target.closest('button[data-fill-structure]');
-        if (!button) {
+        const button = event.target.closest('[data-pick-system]');
+        const form = button?.closest('form[data-facility-form]');
+        if (!form) {
             return;
         }
-        const form = button.closest('form');
-        const option = form.querySelector('select[name=structureType]')?.selectedOptions[0];
-        if (!option || option.dataset.time === undefined) {
-            return;
-        }
-        [['structureMaterialPercent', 'material'], ['structureTimePercent', 'time'], ['structureCostPercent', 'cost']].forEach(([field, key]) => {
-            const input = form.elements[field];
-            input.value = option.dataset[key];
-            input.dispatchEvent(new Event('input', {bubbles: true}));
-        });
+        const system = form.elements.solarSystemId;
+        system.value = button.dataset.pickSystem;
+        // told it changed, so that the form says it has unsaved changes and the place is drawn again
+        system.dispatchEvent(new Event('change', {bubbles: true}));
     });
 
     // A <details data-section="name"> is a section of a page that the user can open and close. Whether it is open is kept in this browser (local
