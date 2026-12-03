@@ -82,12 +82,16 @@ value (cost index 3.21%) was fake; Perimeter's real index is 6.13%.
 
 - **Assumed** (the developer decided on 2026-11-18 to treat them as correct until a game reading is possible, since testing costs a
   rig or a taxed structure): the **rig scaling** (1.0 high-sec, 1.9 low-sec, 2.1 null-sec, and wormholes at 2.1, the last one the
-  developer's report), and the **facility tax** as `EIV × tax`.
-- **Open:** what the game charges for an **item exchange contract** (so the 10,000 ISK fee is a setting); the cost and time of
-  **invention and copying**; **which product groups each rig applies to** (not read from the SDE); the **alpha clone tax**
-  (0.25%, wiki, not in the code).
-- **Out of scope:** **Pochven** (the developer has no access, so its security multiplier is unknown), reactions (bought in
-  a project), NPC stations.
+  developer's report), and the **facility tax** of an Upwell structure as `EIV × tax`. An **NPC station's** facility
+  tax is read: **0.25%** on the same base as the index (EIV for manufacturing, the job cost base for invention), N1 and
+  N3.
+- **Open:** what the game charges for an **item exchange contract** (so the 10,000 ISK fee is a setting); the **alpha clone
+  tax** (0.25%, wiki, not in the code). The cost and time of **invention and copying** are read (I1 to I3, C1, C2), and
+  **which products each rig applies to** is in the SDE (`indModifierSources` and `indTargetFilters`, found 2026-12-02).
+- **Out of scope:** **Pochven** (the developer has no access, so its security multiplier is unknown). **Reactions** are
+  still bought in a project, but facilities are designed for them (R1; [Projects, Activities, systems, rigs and
+  taxes](projects.md#activities-systems-rigs-and-taxes)), since they come soon. **NPC stations are in scope** from 2026-12-02 (the developer, after readings N1 to N3; see
+  [Projects, NPC stations](projects.md#npc-stations)).
 
 ### 1.5 Worked example
 
@@ -181,7 +185,8 @@ install cost = job fee + facility tax + SCC + alpha tax
   **Game** (G1, G2): the window's −4.0% was exactly 4% of the index line.
 - **SCC surcharge 4%** of EIV. **Game** (G1: 174,990 = 4% of 4,374,740). CCP's rate, changed over time (older threads give 1.5%), so it is a setting.
 - **Facility tax** is set by the structure's owner, capped at 10% (Wiki). **No facility tax line appeared in either Azbel.** The formula for a taxed
-  structure is **Assumed** (`EIV × tax`).
+  structure is **Assumed** (`EIV × tax`). **An NPC station charges 0.25%** of the same base as the index: **Game** (N1: 2,123 = 0.25% of EIV
+  849,132; N3: 8 = 0.25% of the job cost base 3,154). Older CCP articles give a flat 10% for NPC stations; that is out of date.
 - **System cost index:** `GET /industry/systems`, `cost_indices[]` for `manufacturing`. A **fraction** (Perimeter 0.0613 = 6.13%), **rounded to four
   decimals in all 32,910 values**, so ESI's index differs a little from the game's: Dodenvale **0.0201** in ESI against about **2.00912%** in
   the window (G2). With ESI's value the cost is 259,404.6 against the window's 259,368, **36 ISK (0.014%)** more, and at most about 0.005% of EIV in any case.
@@ -632,7 +637,7 @@ invention jobs did not.
 
 **Settled by I1 to I3:** the chance formula at V, the decryptor's four modifiers (chance multiplied, runs, ME and TE
 added), the time bonuses (structure and Advanced Industry) and the job cost base for invention. **Still to read:**
-copying, a facility tax on an invention job, and research rigs.
+copying, a facility tax on an invention job in an Upwell structure (an NPC station's is read in N3), and research rigs.
 
 ### R1 and M1. A reaction and a manufacturing job in one wormhole system, 2026-12-02
 
@@ -656,6 +661,43 @@ and an Azbel with no rigs ("Remy Martin").
   (typed 2026-11-25), where the game showed 0.139% and no tax.
 - Reaction rig bonuses are scaled **×1.1** in null-sec and wormholes (×1 in low-sec, not allowed in high-sec), where the
   copy rig's are ×2.1: the scaling is the rig's own (SDE attributes 2355 to 2357).
+
+### N1 to N3. Manufacturing and invention in NPC stations, 2026-12-02
+
+Read by the developer in two high-sec NPC stations. ESI's `GET /industry/systems` was read the same evening:
+Dodenvale manufacturing **0.0221**, invention **0.0199**; Ainaille invention **0.0772**.
+
+| | N1: Damage Control I, 150 runs, manufacturing | N2: Damage Control I copy, invention, 1 run | N3: the same invention |
+|---|---|---|---|
+| Station | Dodenvale VIII – Federal Navy Academy (60014692) | the same | Ainaille VII – Moon 5 – Duvolle Laboratories Factory |
+| SDE services | **Factory** | **Factory** (no Laboratory) | Factory and **Laboratory** |
+| Value line | Estimated items value 849,132 | EIV 157,700; job cost base 2.0% → 3,154 | the same |
+| System cost index | 2.21% → 18,795 (exactly **2.21344%**) | **0.00% → 0** | 7.72% → 244 on its line, **243** in the gross cost |
+| Structure bonus | **None shown** | None shown | None shown |
+| Facility tax | **+0.25% EIV → 2,123** | +0.25% JCB → 8 | **+0.25% JCB → 8** |
+| SCC surcharge | +4.00% EIV → 33,965 | +4.00% JCB → 126 | +4.00% JCB → 126 |
+| Total in the hover | **54,883** | 3,288 | **377** |
+| Total job cost by the Start button | 54,883 | **"–"** | 377 |
+| Duration | 19:35:02 | 03:15:30 | 03:15:30 |
+
+- **An NPC station has no structure bonus** to job cost, and none to invention time (N2 and N3 take the same time):
+  `StructureType.NPC_STATION`'s zeros hold for manufacturing and for science.
+- **Its facility tax is 0.25%**, for manufacturing and for invention, on the base the index uses. The SCC surcharge is the
+  usual 4%.
+- **The index is the system's**, as in Upwell structures: N1's 2.21344% is ESI's 0.0221, and N3's 7.72% is ESI's 0.0772.
+  Dodenvale is also the system of the developer's Azbel (G2 to G10), so the two share one typed index.
+- **A station without a Laboratory cannot run invention, and the game does not say so plainly** (N2): it previews the
+  job, shows the index as 0.00%, and gives no total job cost by the Start button. The same job at a station with a
+  Laboratory (N3) is priced. So the station's services decide which activities it offers: the SDE gives them
+  (`staStations.operationID` → `staOperationServices`, service 14 Factory and 15 Laboratory), and ESI's
+  `GET /universe/stations/{id}` agrees (`factory`, `labratory`). Not every station that runs industry has both: of
+  5,210 stations, 2,259 have a Factory and 510 a Laboratory (SDE loaded 2026-12-02).
+- **ESI's `GET /industry/facilities` is not a guide to this.** It listed 2,321 facilities, all NPC stations, with no
+  `tax` field (the spec has it as optional), and differs from the SDE's Factory and Laboratory services in about 40
+  stations: 28 listed without either service (Polaris, Hotak III – Moon 1 – Caldari Navy Logistic Support), and 12 with
+  a Factory not listed (the AIR Laboratories stations, whose Factory `/universe/stations` confirms).
+- **The window rounds the index line on its own** (N3): 3,154 × 0.0772 = 243.49 is shown as 244 on the index line and
+  243 in the gross cost, and the total uses 243. EveAssist follows the totals, as in G4.
 
 ### Reactions, from the SDE (2026-12-02)
 

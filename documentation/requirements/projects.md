@@ -242,6 +242,43 @@ too, which has not been read.
     built, starts from this screen.
 - **Skills:** a reaction takes the Reactions skill (−4% a level); an analysis takes it at V, as the others.
 
+#### Services: what a facility offers
+
+Decided with the developer on 2026-12-03, generalizing the NPC stations' Factory and Laboratory below to every facility.
+**Not built.** The design and the SDE facts are in
+[Invention](../architecture/invention.md#facilities-by-activity-and-the-research-facility).
+
+- **A facility offers only the activities its services enable**, and a job of another activity there has **no cost** and
+  says the facility does not offer it, as for an NPC station without a Laboratory (N2). An Azbel cannot run reactions,
+  and a refinery without a Manufacturing Plant cannot build.
+- **An Upwell structure's services are its service modules**, chosen on the form from those it can fit (the SDE says
+  which): Manufacturing Plant, Research Lab (or the Hyasyoda Research Lab), Invention Lab, Capital Shipyard,
+  Supercapital Shipyard, and the Biochemical, Composite and Hybrid Reactors.
+- **What each enables** is taken from their names until read: the plant manufacturing, a Research Lab ME and TE research
+  and copying, the Invention Lab invention, a reactor its kind of reaction, and the shipyards capitals and super capitals.
+  Copying under the Research Lab, and capitals needing a shipyard, are to be read.
+- **Facilities that exist keep what they do**: each gets the manufacturing service, so no cost changes.
+
+#### NPC stations
+
+Decided with the developer on 2026-12-02, after a spike into NPC-station industry and the readings
+[N1 to N3](costing-detail.md#n1-to-n3-manufacturing-and-invention-in-npc-stations-2026-12-02). EveAssist is built for
+Upwell structures first, but other users build in NPC stations, and the costing needs little more for them. **Not
+built.**
+
+- **An NPC station is a structure type** (as today), with **no structure bonus** for any activity (N1 to N3).
+- **It has no rigs.** The form offers none for it, and a facility of this type that lists rigs is refused.
+- **One facility tax**, proposed at **0.25%** (N1, N3), which applies to every tax category. The user can type over it.
+- **What the station offers is typed (the developer chose option (a))**: two boxes, **Factory** and **Laboratory**.
+  A Factory gives manufacturing, a Laboratory ME research, TE research, copying and invention. An activity the station
+  does not offer has **no cost**, and the job says the station does not offer it, rather than costing it with a 0%
+  index as the game's preview does (N2). An NPC station never offers **reactions**, which run only in refineries.
+- **Later, not now:** choosing the station by name from the SDE (`staStations` and `staOperationServices`), which would
+  fill the system and both boxes. It saves typing and cannot be typed wrong, but nothing in the costing needs it.
+- **Open:** whether an NPC station can build **capital ships**. The sources found in the spike (EVE University,
+  CCP articles) say capitals are built in an Azbel or Sotiyo, but none says outright that NPC stations cannot; a
+  reading settles it.
+
 #### System cost index of a wormhole system
 
 Added 2026-11-18, at the developer's request. **Requirement: a facility in a wormhole system takes its system cost index

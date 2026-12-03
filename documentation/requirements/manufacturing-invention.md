@@ -116,7 +116,8 @@ place to see and work with them, like the blueprint window in the game.
 
 - Builds happen in Upwell structures that the user or their corporation owns.
 - A facility records its structure type, rigs, system (for security status and the system cost index) and tax rate.
-- NPC stations and public structures are not needed for now.
+- NPC stations are a facility too, with no bonus, no rigs, a 0.25% tax and the services the user marks (decided
+  2026-12-02, see [Projects, NPC stations](projects.md#npc-stations)). Public structures are not needed for now.
 - The user sets a default facility per activity or product group (for example components in a Raitaru, ships in an
   Azbel). A plan uses the defaults, and the user can change the facility of any job.
 

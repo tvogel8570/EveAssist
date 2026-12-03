@@ -210,8 +210,33 @@ erDiagram
   ids, `upwell_no_bonus` stays as "another Upwell structure, no bonus" (which citadel it was cannot be known), and NPC
   station stays.
 - **Structure types** gain `athanor` and `tatara`, and their bonuses per activity: an engineering complex's time and
-  cost bonus for manufacturing, research, copying and invention (read for manufacturing, copying and invention; assumed
-  for research); a Tatara's ×0.75 for reactions.
+  cost bonus for manufacturing, research, copying and invention (read in the game for manufacturing, copying and
+  invention; for research it is in the SDE's `indModifierSources`); a Tatara's ×0.75 for reactions.
+- **Services: what a facility offers** (proposed for 3d, the developer asked for it on 2026-12-03, generalizing the NPC
+  stations' Factory and Laboratory; [requirements](../requirements/projects.md#services-what-a-facility-offers)). Every
+  facility records the services it has, and offers only the activities they enable: an Azbel cannot run reactions, a
+  refinery without a Manufacturing Plant cannot build, and an NPC station without a Laboratory cannot invent (N2).
+  - `facility_service` (`facility_id`, `service`): for an NPC station `npc_factory` and `npc_laboratory`; for an Upwell
+    structure the service modules fitted, as SDE types: Standup Manufacturing Plant I (35878), Research Lab I (35891) and
+    the faction Hyasyoda Research Lab (45550), Invention Lab I (35886), Capital Shipyard I (35881), Supercapital Shipyard
+    I (35877), and the Biochemical (45539), Composite (45537) and Hybrid (45538) Reactors.
+  - **Which structures a module fits is in the SDE** (checked 2026-12-03, `canFitShipGroup` and `canFitShipType`): the
+    plant and the labs fit citadels, engineering complexes and refineries; the reactors refineries only, not in high-sec;
+    the Capital Shipyard the Sotiyo, Azbel, Fortizars (faction ones included), Keepstar and Palatine Keepstar, not the
+    Raitaru or Astrahus, and not in high-sec; the Supercapital Shipyard the Sotiyo only, not in empire space, with a
+    sovereignty hub upgrade. The form offers only the modules the structure fits, and `FacilityValues` refuses others.
+  - **Which activities a module enables is not in the SDE**, and is taken from the game's names until a reading confirms
+    it: the Manufacturing Plant manufacturing; a Research Lab ME and TE research and **copying** (to be read); the
+    Invention Lab invention; each reactor its kind of reaction; the Capital and Supercapital Shipyards capitals and
+    super capitals (a capital takes the plant and the shipyard, to be read). An NPC station's Factory gives
+    manufacturing and its Laboratory research, copying and invention (N1 to N3).
+  - **Facilities that exist** get the services that keep what they do today: manufacturing, so the migration gives each
+    the Manufacturing Plant (or the Factory for an NPC station), and no cost changes. The user adds the others.
+  - `FacilityJobTerms` answers a third case, **not offered** (activity), beside `Ready` and `MissingIndex`; a job with it
+    has no cost and says why.
+- **NPC stations** (proposed for 3d, [requirements](../requirements/projects.md#npc-stations)): their services are the
+  Factory and the Laboratory above. `FacilityValues` refuses rigs on an NPC station. Its one tax is stored as the 8
+  `facility_tax` rows, so the costing does not change.
 - **Terms per activity** (built as `FacilityJobTerms`; `FacilityTermsLookup` stays the manufacturing-only view its
   callers use until 3d moves them). Manufacturing keeps the facility's typed structure values, and its typed rig values
   while it lists no rig, so that no cost made before changes; the other activities take the structure's bonuses from the
@@ -275,7 +300,10 @@ Each step is merged on its own, with its tests.
 | 3a. Structures, rigs and systems from the SDE (**built** 2026-12-02) | `SdeService.industryStructures`, `rigsFor`, `rig`, `covers`, `targetFilter`, `solarSystem`, `searchSolarSystems`; `StructureData` in `sde.internal` | The loader's queries on the development SDE: the Azbel's 20% time, 4% cost and 1% material, the Tatara's 25%, no bonus for the Athanor or the Astrahus; 125 rigs, the copy rig 10% cost and 20% time with no filter, the reactor rig on filters 16 to 18, a Thukker rig's 3.7% material through filter 13. Tests on the test SDE, and two mutations (fixed attributes instead of the effect, Outpost rigs kept) that each fail them |
 | 3b. Storage (**built** 2026-12-03) | Migration `V20261203_0322__facility-activities`: `system_index`, `facility_index`, `facility_rig`, `facility_tax`, the facility's `solar_system_id` and `security_band`, Athanor and Tatara as structure types; each facility's index and tax moved, and the old columns dropped. `FacilityValues` and `FacilityOverview` carry the system, band, other indices, rigs and taxes; `FacilityTerms` stays the manufacturing view. Export and support rules for the new tables | A migration test over facilities stored the old way; editing tests for shared system indices, a facility of its own, rigs and taxes; two mutations (no marking of the system's other facilities, values compared with `equals`) each fail them. Every existing test unchanged in what it checks |
 | 3c. Terms per activity (**built** 2026-12-03) | `ActivityTermsRules` (pure) and `TaxCategory.of` in `facility.domain`; `FacilityJobTerms.termsOf(viewer, facility, activity, product)`, answering `Ready(terms)` or `MissingIndex(activity)`; `StructureType.sdeType`; `SdeService.groupOf` | C2, I1 and R1 rebuilt from the rule's terms to the ISK of their hovers; a stored Dodenvale Azbel's copying, invention and manufacturing terms; three mutations (rigs added, no security scaling, manufacturing from the SDE) each fail the tests |
-| 3d. Page | The facility form in layout A, the solar system list, the default research facility (`project_default.default_research_facility_id`) on the defaults page; **the costing of projects and analyses moved from `FacilityTermsLookup` to `FacilityJobTerms`**, so that a manufacturing rig or a capital's tax picked on the page is counted; the manufacturing index allowed to be missing | Browser tests; a project costed with a listed manufacturing rig |
+| 3d. Structure and services | The structure chosen from the SDE by type id (the 14 industry structures, the NPC station, and "another Upwell structure, no bonus" for today's `upwell_no_bonus`); `facility_service`, with the modules a structure fits and the migration giving every facility its manufacturing service; **not offered** beside `Ready` and `MissingIndex`; rigs refused on an NPC station and a 0.25% default tax for it | Storage and migration tests; terms of a job a facility does not offer; no cost changes for an existing facility |
+| 3e. Costing moved | **The costing of projects and analyses moved from `FacilityTermsLookup` to `FacilityJobTerms`**, so that a manufacturing rig or a capital's tax is counted; the manufacturing index allowed to be missing; a missing index and an activity not offered shown on the item as warnings | A project costed with a listed manufacturing rig; before any page can list one |
+| 3f. Facility page | Layout A: structure list (citadels and NPC station included), service boxes, the solar system list that filters as the user types, the shared indices, rigs, the 8 taxes, and what a job gets for each activity | Browser tests; shown to the developer running before it is committed |
+| 3g. Default research facility | `project_default.default_research_facility_id` on the defaults page | Pages and storage tests |
 | 4. Analysis | Invented items ranked, decryptor choice, one copy a job, research facility setting, warnings, breakdown, invention time | An invented item worked by hand against the result; a run of every branch timed |
 | 5. Invented parts | `PartChoice` with several ways | A Polarized weapon whose counterpart is cheaper to invent |
 | 6. Readings | The game readings of [costing-detail §8](../requirements/costing-detail.md#8-invention-and-copy-readings); the formulas corrected; the estimate warning removed | The readings |
