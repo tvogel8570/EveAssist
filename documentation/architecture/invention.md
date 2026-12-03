@@ -1,6 +1,7 @@
 # Invention: design and build order
 
-Status: **proposed**, drafted 2026-12-02. **Steps 1 (the SDE) and 2 (the invention costing) are built**; the rest is not. The requirements are in
+Status: **proposed**, drafted 2026-12-02. **Steps 1 (the SDE), 2 (the invention costing) and 3a (structures, rigs and
+systems from the SDE) are built**; the rest is not. The requirements are in
 [Market analysis, Invention](../requirements/market-analysis.md#invention), with the facts they rest on in
 [What invention would need](../requirements/market-analysis.md#what-invention-would-need). The first user is the
 [market analysis](market-analysis.md); a [project](projects.md) is meant to use the same domain code later.
@@ -176,8 +177,15 @@ erDiagram
   - the engineering complexes (Raitaru 35825, Azbel 35826): their cost (2601) and time (2602) bonuses for
     manufacturing, **ME and TE research**, copying and invention, and material (2600) for manufacturing only.
 - **So a rig's bonus is worked out from data alone**: which activity, kind and filter from `indModifierSources`, the
-  size from the rig's own attribute (2593 time, 2594 material, 2595 cost; 2713 and 2714 for reactor rigs) times its
-  security factor, and whether a product is covered from its category and group against the filter.
+  size from the rig attribute that its dogma effect feeds into the structure attribute the source names, times its
+  security factor, and whether a product is covered from its category and group against the filter. The effect, not
+  a fixed list of attributes: most rigs hold the bonus in 2593 to 2595 (2713 and 2714 for reactor rigs), but the
+  Thukker rigs hold their material bonus in 2653 (−3.7%, factors 0.1, 1.9 and 0.1). Followed this way all 690 rig rows
+  resolved, none ambiguous. **Outpost Conversion Rigs** (group 1984) are left out: they carry no security factors.
+  Every rig without a high-sec factor is `disallowInHighSec` (14 of 125), so no factor means it cannot be fitted there.
+- **Security band** of a system: its security status rounded to one decimal, 0.5 and above high-sec, 0.1 to 0.4
+  low-sec, 0.0 and below null-sec, and wormholes with null-sec. The rounding is the community's rule, not checked in
+  the game at a boundary.
 - **Today's typed rig percents** (`rig_material_percent`, `rig_time_percent`) stay as a typed manufacturing rig bonus,
   used only while a facility lists no rigs, so that no existing cost changes on its own. The form offers to replace them
   by rigs.
@@ -242,7 +250,10 @@ Each step is merged on its own, with its tests.
 |---|---|---|
 | 1. SDE (**built** 2026-12-02) | `InventionRecipe`, `Decryptor`, Tech II only | The loader's queries on the development SDE: **1,048** products from 1,056 sources, 7 with several, none missing a chance or a time; the **8** decryptors with the modifiers of [the requirements](../requirements/market-analysis.md#what-invention-would-need). Tests on the test SDE for several sources, reverse engineering left out, and unpublished and other groups' decryptors left out |
 | 2. Invention costing (**built** 2026-12-02) | `InventionCosting` and `InventedCopy`, pure; `JobCosting.estimatedItemValue` taken out of `JobCosting.cost`; `FacilityTerms.rigCostPercent`; the Science skill | The game readings I1 to I3, C1 and C2 instead of a hand-worked Ishkur: chance, ME, TE, runs, times and every line of three cost hovers. A Phobos attempt and run worked by hand. Five mutations (fee on the Tech I product, decryptor runs multiplied, Advanced Industry left out, rig and structure bonuses added, Science left out) each fail the tests |
-| 3. Facilities | Indices per system and activity, solar systems and security from the SDE, rigs as rigs with their bonuses, taxes by category, refineries, terms per activity, the default research facility, the facility page (layout A) | The game readings: each of I1 to I3, C1, C2, R1 and M1 rebuilt from a facility's stored values; storage, migration and page tests |
+| 3a. Structures, rigs and systems from the SDE (**built** 2026-12-02) | `SdeService.industryStructures`, `rigsFor`, `rig`, `covers`, `targetFilter`, `solarSystem`, `searchSolarSystems`; `StructureData` in `sde.internal` | The loader's queries on the development SDE: the Azbel's 20% time, 4% cost and 1% material, the Tatara's 25%, no bonus for the Athanor or the Astrahus; 125 rigs, the copy rig 10% cost and 20% time with no filter, the reactor rig on filters 16 to 18, a Thukker rig's 3.7% material through filter 13. Tests on the test SDE, and two mutations (fixed attributes instead of the effect, Outpost rigs kept) that each fail them |
+| 3b. Storage | `system_index`, `facility_index`, `facility_rig`, `facility_tax`, the facility's system and security band, the default research facility; the migration of today's facilities | Storage and migration tests: no existing facility's cost changes |
+| 3c. Terms per activity | `FacilityTermsLookup` by activity and product | Each of I1 to I3, C1, C2, R1 and M1 rebuilt from stored facilities |
+| 3d. Page | The facility form in layout A, the solar system list, the default research facility on the defaults page | Browser tests |
 | 4. Analysis | Invented items ranked, decryptor choice, one copy a job, research facility setting, warnings, breakdown, invention time | An invented item worked by hand against the result; a run of every branch timed |
 | 5. Invented parts | `PartChoice` with several ways | A Polarized weapon whose counterpart is cheaper to invent |
 | 6. Readings | The game readings of [costing-detail §8](../requirements/costing-detail.md#8-invention-and-copy-readings); the formulas corrected; the estimate warning removed | The readings |
