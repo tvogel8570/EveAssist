@@ -185,7 +185,7 @@ class ProjectProductsPagesIT extends IntegrationTest {
     @Test
     void aQuotedProjectShowsItsProductsAndOffersNoWayToChangeThem() throws Exception {
         var facility = UUID.randomUUID();
-        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id) "
+        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id), s AS (INSERT INTO facility_service (facility_id, service) SELECT id, 'manufacturing_plant' FROM f) "
                 + "INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', 0 FROM f")
                 .param("id", facility).param("owner", viewerFor(sub).accountId().value()).update();
         mvc.perform(change("/config").param("defaultFacility", facility.toString()));
@@ -238,7 +238,7 @@ class ProjectProductsPagesIT extends IntegrationTest {
         mvc.perform(post("/projects/" + id + "/prices/refresh").with(signedIn(newSub())).with(csrf())).andExpect(status().isNotFound());
 
         var facility = UUID.randomUUID();
-        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id) "
+        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id), s AS (INSERT INTO facility_service (facility_id, service) SELECT id, 'manufacturing_plant' FROM f) "
                 + "INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', 0 FROM f")
                 .param("id", facility).param("owner", viewerFor(sub).accountId().value()).update();
         mvc.perform(change("/config").param("defaultFacility", facility.toString()));

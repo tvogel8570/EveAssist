@@ -177,7 +177,7 @@ class ProjectHeaderBrowserIT extends IntegrationTest {
     @Test
     void aQuotedProjectOffersTheNewVersionFromTheHeader() {
         var owner = viewerFor(sub).accountId().value();
-        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id) "
+        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id), s AS (INSERT INTO facility_service (facility_id, service) SELECT id, 'manufacturing_plant' FROM f) "
                 + "INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', 0 FROM f")
                 .param("id", UUID.randomUUID()).param("owner", owner).update();
         page.reload();

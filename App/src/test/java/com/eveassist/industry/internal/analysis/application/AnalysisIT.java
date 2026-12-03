@@ -117,7 +117,7 @@ class AnalysisIT extends IntegrationTest {
 
     private FacilityId facilityOf(Viewer viewer) {
         var id = UUID.randomUUID();
-        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id) "
+        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id), s AS (INSERT INTO facility_service (facility_id, service) SELECT id, 'manufacturing_plant' FROM f) "
                 + "INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', 0 FROM f")
                 .param("id", id).param("owner", viewer.accountId().value()).update();
         return new FacilityId(id);
@@ -292,6 +292,56 @@ class AnalysisIT extends IntegrationTest {
         assertThat(run.pricesAsOf()).isEqualTo(PRICED_AT);
         assertThat(run.version()).isZero();
         assertThat(run.withFacility()).isFalse();
+    }
+
+    @Autowired
+    com.eveassist.industry.internal.facility.application.FacilityEditing facilityEditing;
+
+    /** An Azbel in low-sec with no index, no SCC and no typed bonus, so that only its rigs and services show. */
+    private FacilityId azbelWith(Viewer viewer, java.util.List<com.eveassist.sde.TypeId> rigs,
+            java.util.Set<com.eveassist.industry.internal.facility.domain.FacilityService> services) {
+        var zero = BigDecimal.ZERO;
+        var terms = new com.eveassist.industry.internal.costing.domain.FacilityTerms(zero, zero, zero, zero, zero, zero, zero, zero);
+        return facilityEditing.add(viewer, new com.eveassist.industry.internal.facility.application.FacilityValues("Low Azbel",
+                com.eveassist.industry.internal.facility.domain.StructureType.AZBEL.structure(), terms, null,
+                com.eveassist.sde.SecurityBand.LOW, Map.of(), rigs, Map.of(), services));
+    }
+
+    @Test
+    void aRigTheFacilityListsCountsForTheProductsItCovers() {
+        var owner = owner();
+        // the Thukker rig takes 3.7% x 1.9 off the materials of the component's group in low-sec; the hauler is not covered
+        var facility = azbelWith(owner, java.util.List.of(new com.eveassist.sde.TypeId(45640)),
+                java.util.Set.of(com.eveassist.industry.internal.facility.domain.FacilityService.MANUFACTURING_PLANT));
+        var id = editing.create(owner, "Goods", Set.of(2));
+        var was = settingsOf(owner, id);
+        editing.configure(owner, id, 0, new AnalysisSettings(facility, was.builder(), was.haulingPerCubicMeter(), was.materialPrice(),
+                was.parts(), was.selling(), was.fees()), Set.of(2));
+
+        runs.run(owner, id);
+
+        // 10 runs at ME 10 and 7.03%: 100 x 0.9 x 0.9297 = 83.67, so 84 tritanium at 5, and 41.84, so 42 of the mineral at 10
+        is(row(owner, id, COMPONENT).costPerUnit(), "84");
+        assertThat(row(owner, id, COMPONENT).warnings()).extracting(AnalysisRow.Warning::kind)
+                .doesNotContain(ItemWarning.Kind.NOT_OFFERED, ItemWarning.Kind.MISSING_COST_INDEX);
+    }
+
+    @Test
+    void aFacilityThatDoesNotBuildLeavesItsItemsWithoutACost() {
+        var owner = owner();
+        var facility = azbelWith(owner, java.util.List.of(),
+                java.util.Set.of(com.eveassist.industry.internal.facility.domain.FacilityService.RESEARCH_LAB));
+        var id = editing.create(owner, "Goods", Set.of(2));
+        var was = settingsOf(owner, id);
+        editing.configure(owner, id, 0, new AnalysisSettings(facility, was.builder(), was.haulingPerCubicMeter(), was.materialPrice(),
+                was.parts(), was.selling(), was.fees()), Set.of(2));
+
+        runs.run(owner, id);
+
+        var component = row(owner, id, COMPONENT);
+        assertThat(component.costPerUnit()).isNull();
+        assertThat(component.marginPercent()).isNull();
+        assertThat(component.warnings()).extracting(AnalysisRow.Warning::kind).contains(ItemWarning.Kind.NOT_OFFERED);
     }
 
     @Test

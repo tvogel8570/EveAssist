@@ -62,7 +62,7 @@ class ProjectDefaultsPagesIT extends IntegrationTest {
 
     private UUID facilityOf(String sub) {
         var id = UUID.randomUUID();
-        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Test Azbel') RETURNING id) "
+        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Test Azbel') RETURNING id), s AS (INSERT INTO facility_service (facility_id, service) SELECT id, 'manufacturing_plant' FROM f) "
                 + "INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', 0 FROM f")
                 .param("id", id).param("owner", viewerFor(sub).accountId().value()).update();
         return id;

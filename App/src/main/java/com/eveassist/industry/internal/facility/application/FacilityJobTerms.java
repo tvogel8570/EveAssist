@@ -49,7 +49,16 @@ public class FacilityJobTerms {
      * @return empty when the viewer has no such facility
      */
     public Optional<ActivityTerms> termsOf(Viewer viewer, FacilityId id, IndustryActivity activity, TypeId product) {
-        return facilities.find(viewer, id).map(facility -> {
+        return forActivity(viewer, id, activity).map(terms -> terms.apply(product));
+    }
+
+    /**
+     * The terms of every job of the activity at the facility, the facility read once: for costing many products, as an
+     * analysis does. Empty when the viewer has no such facility.
+     */
+    public Optional<java.util.function.Function<TypeId, ActivityTerms>> forActivity(Viewer viewer, FacilityId id,
+            IndustryActivity activity) {
+        return facilities.find(viewer, id).map(facility -> product -> {
             // a facility that runs no job of the activity does not, whatever the product
             if (facility.services().stream().noneMatch(service -> service.runs(activity))) {
                 return new ActivityTerms.NotOffered(activity);

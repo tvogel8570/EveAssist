@@ -13,7 +13,10 @@ import com.eveassist.industry.internal.costing.domain.FacilityTerms;
 import com.eveassist.industry.internal.costing.domain.LineCost;
 import com.eveassist.industry.internal.costing.domain.PlanProduct;
 import com.eveassist.industry.internal.facility.application.FacilityNotFoundException;
-import com.eveassist.industry.internal.facility.application.FacilityTermsLookup;
+import com.eveassist.industry.internal.facility.application.ActivityTerms;
+import com.eveassist.industry.internal.facility.application.FacilityJobTerms;
+import com.eveassist.industry.internal.analysis.domain.FacilityAnswer;
+import com.eveassist.sde.IndustryActivity;
 import com.eveassist.industry.internal.project.domain.PriceSide;
 import com.eveassist.market.AdjustedPriceService;
 import com.eveassist.market.HistoryFigures;
@@ -52,7 +55,7 @@ public class AnalysisRuns {
     private static final BigDecimal WARN_AT = new BigDecimal("1.3");
 
     private final AnalysisRepository analyses;
-    private final FacilityTermsLookup facilities;
+    private final FacilityJobTerms facilities;
     private final SdeService sde;
     private final PriceSnapshotService prices;
     private final AdjustedPriceService adjustedPrices;
@@ -61,7 +64,7 @@ public class AnalysisRuns {
     private final Clock clock;
     private final Set<AnalysisId> running = ConcurrentHashMap.newKeySet();
 
-    AnalysisRuns(AnalysisRepository analyses, FacilityTermsLookup facilities, SdeService sde, PriceSnapshotService prices,
+    AnalysisRuns(AnalysisRepository analyses, FacilityJobTerms facilities, SdeService sde, PriceSnapshotService prices,
             AdjustedPriceService adjustedPrices, MarketHistoryService history, BlueprintOffers blueprints, Clock clock) {
         this.analyses = analyses;
         this.facilities = facilities;
@@ -83,7 +86,7 @@ public class AnalysisRuns {
             var settings = analysis.settings();
             // the result is of this time: a facility changed from here on may not be in it
             var asAt = clock.instant();
-            var facility = facilityTerms(viewer, settings);
+            var facility = facilityAnswers(viewer, settings);
             var products = sde.marketProductsUnder(analysis.branches()).stream()
                     .filter(product -> sde.productKind(product.type()).filter(ItemRules::ranked).isPresent())
                     .map(MarketProduct::type).toList();
@@ -100,7 +103,7 @@ public class AnalysisRuns {
             var traded = history.figures(products);
             var items = products.stream().map(evaluation::evaluate)
                     .map(result -> stored(result, settings, traded.get(result.type()), offers)).toList();
-            var run = new RunInfo(asAt, analysis.version(), sde.version(), facility.isPresent(), snapshot.asOf());
+            var run = new RunInfo(asAt, analysis.version(), sde.version(), facility != null, snapshot.asOf());
             if (!analyses.saveResult(viewer, id, run, items)) {
                 throw new AnalysisChangedException();
             }
@@ -111,11 +114,22 @@ public class AnalysisRuns {
         }
     }
 
-    private Optional<FacilityTerms> facilityTerms(Viewer viewer, AnalysisSettings settings) {
+    /**
+     * What the facility gives each item's manufacturing job, read once for the run and kept for each item, or null when
+     * none is chosen: its terms for the product (its rigs and the product's tax among them), or a gap.
+     */
+    private Function<TypeId, FacilityAnswer> facilityAnswers(Viewer viewer, AnalysisSettings settings) {
         if (settings.facility() == null) {
-            return Optional.empty();
+            return null;
         }
-        return Optional.of(facilities.termsOf(viewer, settings.facility()).orElseThrow(FacilityNotFoundException::new));
+        var terms = facilities.forActivity(viewer, settings.facility(), IndustryActivity.MANUFACTURING)
+                .orElseThrow(FacilityNotFoundException::new);
+        var answers = new java.util.HashMap<TypeId, FacilityAnswer>();
+        return type -> answers.computeIfAbsent(type, key -> switch (terms.apply(key)) {
+            case ActivityTerms.Ready ready -> new FacilityAnswer.Terms(ready.terms());
+            case ActivityTerms.MissingIndex ignored -> new FacilityAnswer.MissingIndex();
+            case ActivityTerms.NotOffered ignored -> new FacilityAnswer.NotOffered();
+        });
     }
 
     /** The products and everything below them, bought or built, since which is chosen as they are costed. */

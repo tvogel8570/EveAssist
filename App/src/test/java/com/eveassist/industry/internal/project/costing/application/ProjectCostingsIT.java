@@ -89,7 +89,7 @@ class ProjectCostingsIT extends IntegrationTest {
         jdbc.sql("""
                 WITH f AS (INSERT INTO facility (public_id, owner_account_id, name, structure_material_percent,
                     structure_time_percent, structure_cost_percent, scc_surcharge_percent)
-                VALUES (:id, :owner, 'Azbel', 1, 20, 4, 4) RETURNING id)
+                VALUES (:id, :owner, 'Azbel', 1, 20, 4, 4) RETURNING id), s AS (INSERT INTO facility_service (facility_id, service) SELECT id, 'manufacturing_plant' FROM f)
                 INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', :index FROM f
                 """)
                 .param("id", id).param("owner", owner.accountId().value()).param("index", new BigDecimal(index)).update();

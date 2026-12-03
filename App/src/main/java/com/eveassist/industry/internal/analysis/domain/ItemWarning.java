@@ -18,6 +18,10 @@ public record ItemWarning(Kind kind, TypeId type) {
         MISSING_ADJUSTED_PRICE,
         /** An item has no volume, so the hauling is too low. */
         MISSING_VOLUME,
+        /** The facility has no manufacturing cost index, so the item has no cost. */
+        MISSING_COST_INDEX,
+        /** None of the facility's services builds it, so the item has no cost. */
+        NOT_OFFERED,
         /** No facility is chosen, so no install cost is counted and the cost is too low. */
         NO_FACILITY,
         /** The blueprint is priced from public contracts, which ask and are not paid, so the figures are rough. */

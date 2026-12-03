@@ -324,6 +324,37 @@ class ItemEvaluationTest {
         is(result.costPerUnit(), "9000");
     }
 
+    private ItemResult evaluateWith(java.util.function.Function<TypeId, FacilityAnswer> answers) {
+        var settings = new AnalysisSettings(null, builder, hauling, PriceSide.SELL, parts, SellingBasis.SELL_ORDER, fees);
+        return new ItemEvaluation(settings, answers, new ItemEvaluation.Inputs(
+                type -> Optional.ofNullable(recipes.get(type)), type -> Optional.ofNullable(kinds.get(type)),
+                type -> List.of(), type -> Optional.ofNullable(materialPrices.get(type)), type -> Optional.ofNullable(salePrices.get(type)),
+                type -> Optional.ofNullable(adjusted.get(type)), type -> Optional.ofNullable(volumes.get(type)),
+                type -> offers.getOrDefault(type, BlueprintOffer.MARKET)))
+                .evaluate(PRODUCT);
+    }
+
+    @Test
+    void aPartTheFacilityDoesNotBuildIsBoughtAndAProductWithAGapHasNoCost() {
+        recipes.put(PRODUCT, new Recipe(PRODUCT, 1, 600, List.of(new RecipeMaterial(PART, 10))));
+        recipes.put(PART, new Recipe(PART, 1, 100, List.of(new RecipeMaterial(ORE, 10))));
+        kinds.put(PART, kind(TechLevel.ONE, ProductClass.OTHER));
+        materialPrices.put(PART, new BigDecimal("1000"));
+        adjusted.put(PART, BigDecimal.ZERO);
+        parts = PartsMode.BUILD;
+
+        var partNotBuilt = evaluateWith(type -> type.equals(PART) ? new FacilityAnswer.NotOffered()
+                : new FacilityAnswer.Terms(FacilityTerms.NONE));
+        var productGap = evaluateWith(type -> type.equals(PRODUCT) ? new FacilityAnswer.MissingIndex()
+                : new FacilityAnswer.Terms(FacilityTerms.NONE));
+
+        assertThat(partNotBuilt.parts().bought()).containsExactly(PART);
+        is(partNotBuilt.costPerUnit(), "9000");
+        assertThat(productGap.costPerUnit()).isNull();
+        assertThat(productGap.marginPercent()).isNull();
+        assertThat(productGap.warnings()).contains(new ItemWarning(Kind.MISSING_COST_INDEX, PRODUCT));
+    }
+
     @Test
     void anItemWithNoRecipeCannotBeEvaluated() {
         recipes.clear();

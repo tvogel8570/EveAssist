@@ -49,20 +49,32 @@ public final class ItemEvaluation {
     }
 
     private final AnalysisSettings settings;
-    private final FacilityTerms facility;
+    /** What the facility gives each item's job, or null when none is chosen. */
+    private final Function<TypeId, FacilityAnswer> facility;
     private final Inputs inputs;
     private final PartChoice parts;
     private final ProjectCosting costing;
 
-    /** @param facility the chosen facility's terms, or empty when none is chosen */
+    /** @param facility the chosen facility's terms for every item alike, or empty when none is chosen */
     public ItemEvaluation(AnalysisSettings settings, Optional<FacilityTerms> facility, Inputs inputs) {
+        this(settings, facility.<Function<TypeId, FacilityAnswer>>map(terms -> type -> new FacilityAnswer.Terms(terms)).orElse(null),
+                inputs);
+    }
+
+    /**
+     * @param facility what the chosen facility gives each item's manufacturing job, or null when none is chosen. A part the
+     *        facility has no terms for is bought, and a product with none has no cost
+     */
+    public ItemEvaluation(AnalysisSettings settings, Function<TypeId, FacilityAnswer> facility, Inputs inputs) {
         this.settings = settings;
-        this.facility = facility.orElse(null);
+        this.facility = facility;
         this.inputs = inputs;
         this.parts = new PartChoice(inputs.recipes(), inputs.materialPrices(), inputs.adjustedPrices(),
                 part -> inputs.kinds().apply(part).filter(ItemRules::buildableAsPart)
                         // a part whose blueprint cannot be bought, or has no price, is itself bought
                         .filter(kind -> offer(part, kind).costKnown())
+                        // nor can a part the facility does not build or has no index for
+                        .filter(kind -> facility == null || facility.apply(part) instanceof FacilityAnswer.Terms)
                         .map(kind -> new PartChoice.Build(terms(part, kind), offer(part, kind).costPerRun())));
         this.costing = new ProjectCosting(inputs.recipes(), inputs.materialPrices(), inputs.adjustedPrices(), inputs.volumes());
     }
@@ -91,9 +103,17 @@ public final class ItemEvaluation {
         if (facility == null) {
             warnings.add(new ItemWarning(ItemWarning.Kind.NO_FACILITY, product));
         }
-        // the product's own blueprint, and those of the parts that are built
+        // the product's own blueprint, and those of the parts that are built, and where they are built
         for (var demand : cost.demands()) {
             var type = demand.type();
+            if (facility != null) {
+                switch (facility.apply(type)) {
+                    case FacilityAnswer.MissingIndex ignored -> warnings.add(new ItemWarning(ItemWarning.Kind.MISSING_COST_INDEX, type));
+                    case FacilityAnswer.NotOffered ignored -> warnings.add(new ItemWarning(ItemWarning.Kind.NOT_OFFERED, type));
+                    case FacilityAnswer.Terms ignored -> {
+                    }
+                }
+            }
             var offer = offer(type, inputs.kinds().apply(type).orElseThrow());
             if (offer.source() == BlueprintOffer.Source.CONTRACT) {
                 warnings.add(new ItemWarning(ItemWarning.Kind.CONTRACT_BLUEPRINT, type));
@@ -114,7 +134,8 @@ public final class ItemEvaluation {
         BigDecimal profit = null;
         BigDecimal margin = null;
         boolean complete = warnings.stream().noneMatch(warning -> warning.kind() == ItemWarning.Kind.UNPRICED_MATERIAL
-                || warning.kind() == ItemWarning.Kind.UNPRICED_BLUEPRINT);
+                || warning.kind() == ItemWarning.Kind.UNPRICED_BLUEPRINT || warning.kind() == ItemWarning.Kind.MISSING_COST_INDEX
+                || warning.kind() == ItemWarning.Kind.NOT_OFFERED);
         if (complete) {
             costPerUnit = cost.deliveredCost().divide(BigDecimal.valueOf(units), SCALE, RoundingMode.HALF_UP);
             if (sale != null) {
@@ -153,12 +174,17 @@ public final class ItemEvaluation {
         return ItemRules.fromNpcsOrContracts(kind) ? inputs.blueprints().apply(type) : BlueprintOffer.MARKET;
     }
 
+    /** The facility's terms for the item's job; none where no facility is chosen or it gives none. */
+    private FacilityTerms facilityTerms(TypeId type) {
+        return facility != null && facility.apply(type) instanceof FacilityAnswer.Terms(var terms) ? terms : FacilityTerms.NONE;
+    }
+
     private JobTerms terms(TypeId type, ProductKind kind) {
         var efficiency = ItemRules.efficiency(kind, offer(type, kind));
         var builder = settings.builder();
         var skills = inputs.timeSkills().apply(type).stream()
                 .map(skill -> new ProductSkill(builder.level(skill.skill()), skill.percentPerLevel())).toList();
-        return new JobTerms(efficiency.me(), efficiency.te(), facility == null ? FacilityTerms.NONE : facility,
+        return new JobTerms(efficiency.me(), efficiency.te(), facilityTerms(type),
                 new BuilderTerms(builder.industry(), builder.advancedIndustry(), skills, builder.implantTimePercent()));
     }
 }
