@@ -225,4 +225,80 @@ class AnalysisBrowserIT extends IntegrationTest {
         assertThat(page.isChecked("input[name=includeNoMargin]")).isFalse();
         assertThat(page.locator("#result-table tbody tr[data-expand]").count()).isEqualTo(2);
     }
+
+    /** The panel beside the list (option C of documentation/mockups/analysis-filtering.html, the developer, 2026-12-03). */
+    @Test
+    void thePanelFiltersTheListWithoutLoadingThePageAndClearsAgain() {
+        page.check("#branch-2");
+        page.click("#save-settings");
+        page.locator("#analysis-done").waitFor();
+        page.click("#run-analysis");
+        page.locator("#result-table").waitFor();
+        page.uncheck("input[name=includeNoMargin]");
+        page.fill("input[name=minIskPerDay]", "0");
+        page.fill("input[name=minDaysTraded]", "0");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 2");
+        page.evaluate("() => window.notReloaded = true");
+
+        // a part of the name, applied after the pause; the box keeps its text and the focus
+        page.locator("#filter-name").pressSequentially("haul");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 1");
+        assertThat(page.textContent("#result-table tbody tr[data-expand]")).contains("Test Hauler");
+        assertThat(page.inputValue("#filter-name")).isEqualTo("haul");
+        assertThat(page.evaluate("() => document.activeElement.id")).isEqualTo("filter-name");
+        assertThat(page.textContent("#result-not-matching")).contains("1 not matching");
+
+        // cleared, both are back, and the page never loaded again
+        page.click("#panel-clear");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 2");
+        assertThat(page.inputValue("#filter-name")).isEmpty();
+
+        // a group of the result, ticked, keeps what is under it: the panel says how many
+        var group = page.locator("#panel-groups input[name=group]").first();
+        assertThat(page.textContent("#panel-groups li")).contains("2");
+        group.check();
+        page.waitForFunction("() => !document.querySelector('.htmx-request')");
+        assertThat(page.locator("#result-table tbody tr[data-expand]").count()).isEqualTo(2);
+        assertThat(page.evaluate("() => window.notReloaded")).isEqualTo(true);
+    }
+
+    /** Option B as a second layout of the same filters, chosen by a switch and kept in the browser (the developer, 2026-12-03). */
+    @Test
+    void theFiltersCanBeChipsAboveTheListWhichTakeOverWhatWasChosenAndStayChosenAfterALoad() {
+        page.check("#branch-2");
+        page.click("#save-settings");
+        page.locator("#analysis-done").waitFor();
+        page.click("#run-analysis");
+        page.locator("#result-table").waitFor();
+        page.uncheck("input[name=includeNoMargin]");
+        page.fill("input[name=minIskPerDay]", "0");
+        page.fill("input[name=minDaysTraded]", "0");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 2");
+        page.locator("#filter-name").pressSequentially("haul");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 1");
+
+        page.click("[data-filter-layout=top]");
+
+        // the chips take over the name, and the panel beside the list is off, so nothing is sent twice
+        assertThat(page.locator("#result-chips").isVisible()).isTrue();
+        assertThat(page.locator("#result-panel").isVisible()).isFalse();
+        assertThat(page.inputValue("#filter-name-top")).isEqualTo("haul");
+        assertThat(page.evaluate("() => document.querySelector('#result-panel').disabled")).isEqualTo(true);
+
+        // a group's chip filters at once, as one choice
+        page.fill("#filter-name-top", "");
+        page.press("#filter-name-top", "Enter");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 2");
+        page.locator("#result-chips label:has(input[name=group])").first().click();
+        page.waitForFunction("() => !document.querySelector('.htmx-request')");
+        var id = UUID.fromString(page.url().substring(page.url().lastIndexOf('/') + 1).split("[?#]")[0]);
+        assertThat(jdbc.sql("SELECT cardinality(filter_groups) FROM analysis WHERE public_id = :id").param("id", id).query(Integer.class).single())
+                .isEqualTo(1);
+
+        // the layout is kept in this browser, and what is chosen with the analysis
+        page.reload();
+        page.locator("#result-table").waitFor();
+        assertThat(page.locator("#result-chips").isVisible()).isTrue();
+        assertThat(page.locator("#result-chips input[name=group]:checked").count()).isEqualTo(1);
+    }
 }

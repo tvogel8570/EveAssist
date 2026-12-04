@@ -138,6 +138,73 @@
         redrawFacility(form, parts);
     });
 
+    // The filters of an analysis's result come in two layouts, a panel beside the list and chips above it, of the same fields
+    // (templates/analyses/page.html). Only the one in use is enabled, as a disabled fieldset is not sent; switching copies what
+    // is chosen into the other, and the layout is kept in this browser. Without storage, or without script, it is the panel.
+    const FILTER_LAYOUT_KEY = 'eveassist.analysis.filterLayout';
+
+    function filterLayout(form, layout, copy) {
+        const from = form.querySelector(`fieldset[data-panel]:not([data-panel="${layout}"])`);
+        const to = form.querySelector(`fieldset[data-panel="${layout}"]`);
+        if (!from || !to) {
+            return;
+        }
+        if (copy) {
+            to.querySelectorAll('input[type=search]').forEach(input => input.value = from.querySelector('input[type=search]')?.value ?? '');
+            to.querySelectorAll('input[type=checkbox]').forEach(input => {
+                input.checked = !!from.querySelector(`input[type=checkbox][name="${input.name}"][value="${input.value}"]:checked`);
+            });
+        }
+        from.disabled = true;
+        from.classList.add('hidden');
+        to.disabled = false;
+        to.classList.remove('hidden');
+        if (layout === 'top') {
+            to.classList.add('flex');
+        }
+        form.dataset.layout = layout;
+        form.querySelectorAll('[data-filter-layout]').forEach(button => button.classList.toggle('btn-ghost', button.dataset.filterLayout !== layout));
+    }
+
+    document.addEventListener('click', event => {
+        const button = event.target.closest('[data-filter-layout]');
+        if (!button?.form) {
+            return;
+        }
+        filterLayout(button.form, button.dataset.filterLayout, true);
+        try {
+            localStorage.setItem(FILTER_LAYOUT_KEY, button.dataset.filterLayout);
+        } catch (ignored) {
+            // nothing to do: the layout is just not kept
+        }
+    });
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const form = document.querySelector('#filter-form');
+        let layout = null;
+        try {
+            layout = localStorage.getItem(FILTER_LAYOUT_KEY);
+        } catch (ignored) {
+            // the panel, as without storage
+        }
+        if (form && layout === 'top') {
+            filterLayout(form, 'top', false);
+        }
+    });
+
+    // "Clear these filters" empties the name and unticks what the filters chose, in the layout in use, then tells the form it
+    // changed once, so that the list is drawn again once.
+    document.addEventListener('click', event => {
+        const button = event.target.closest('[data-clear-panel]');
+        const panel = button?.closest('fieldset[data-panel]');
+        if (!panel) {
+            return;
+        }
+        panel.querySelectorAll('input[type=search]').forEach(input => input.value = '');
+        panel.querySelectorAll('input[type=checkbox]').forEach(input => input.checked = false);
+        button.form?.dispatchEvent(new Event('change', {bubbles: true}));
+    });
+
     // The solar system search works from the keyboard: Down goes from the box to the first system listed, Up and Down move
     // along the list (Up from the first goes back to the box), and Enter picks the system with focus, a button. Enter in
     // the box picks the first system listed: without this it would send the whole form and save the facility.

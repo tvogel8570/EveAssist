@@ -22,6 +22,26 @@
 </li>
 
 <!--/* The three fee boxes: choosing a selling basis puts its starting fees here, and what stands is what is used. */-->
+<!--/*
+    A market group of the result in the panel beside the list: a box that lists the items under it, its count, and the groups
+    inside it, open where a group inside is ticked.
+*/-->
+<li th:fragment="panelBranch(node, chosen, opened)" class="flex flex-col">
+    <label class="flex cursor-pointer items-center justify-between gap-2 py-0.5">
+        <span class="flex items-center gap-2"><input type="checkbox" class="checkbox checkbox-xs checkbox-primary" name="group" th:value="${node.id}"
+               th:id="'panel-group-' + ${node.id}" th:checked="${chosen.contains(node.id)}"><span th:text="${node.name}">Group</span></span>
+        <span class="text-xs opacity-60 num" th:text="${node.items}">1</span>
+    </label>
+    <details class="ml-5" th:if="${!#lists.isEmpty(node.children)}" th:open="${opened.contains(node.id)}">
+        <summary class="flex w-fit cursor-pointer select-none items-center gap-1 text-xs opacity-70">
+            <span th:replace="~{fragments/chevron :: chevron}"></span><span th:text="#{analysis.panel.inside}">Groups inside</span>
+        </summary>
+        <ul class="ml-1">
+            <th:block th:each="child : ${node.children}"><li th:replace="~{analyses/fragments :: panelBranch(${child}, ${chosen}, ${opened})}"></li></th:block>
+        </ul>
+    </details>
+</li>
+
 <div th:fragment="fees(fees)" id="fee-fields" class="contents">
     <label class="form-control"><span class="text-xs opacity-70" th:text="#{analysis.salesTax}">Sales tax, %</span>
         <input class="input input-sm w-full" type="number" step="any" min="0" max="100" required name="salesTaxPercent" th:value="${fees.salesTaxPercent.stripTrailingZeros().toPlainString()}"></label>

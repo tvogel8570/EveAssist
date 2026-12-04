@@ -133,6 +133,27 @@ An invented Tech II item is costed as if the user **invents the copies**, from a
 - **The breakdown** shows the decryptor chosen, the chance, the runs of a copy, the attempts expected for the item's
   runs, and the cost of the datacores, the decryptor, the Tech I copy and the two fees.
 
+### Filtering a result
+
+Decided with the developer on 2026-12-03 (option C of [the mockup](../mockups/analysis-filtering.html)). **Built** 2026-12-03.
+
+- **A stored result can be filtered without running again**: by the item's **name** (contains, ui-conventions' search
+  box), its **market groups** (a tree of the groups in the result, with counts, any number ticked), its **tech level**,
+  **only invented** items, and **hiding items with no figure** (the ⛔ warnings). The developer asked for it after
+  finding no ships in the first 200 rows of a run of every group: they rank 241st and below by margin.
+- **A panel beside the list**, starting at the result, below the Groups and Costing and selling sections, which decide
+  what is run. The filters only choose what is shown: no Save, no run, and the result is never out of date for them.
+- **Kept with the analysis**, as the volume filters are.
+- **Two layouts of the same filters, both kept** (the developer, 2026-12-03): the panel beside the list (option C) and
+  chips above it (option B: a chip for each top group and each tech level, with their counts). A switch above the result
+  chooses, kept in the browser; without script it is the panel. Only the layout in use is sent, and switching carries
+  what is chosen across. The chips offer the top groups only.
+- **Tech levels are those the SDE gives: I, II and III.** Faction, storyline and officer items are tech I here (only
+  invention and tier three change the level), so the mockup's separate *Faction* choice is not offered; it would need
+  the SDE's meta groups.
+- **The panel's counts are of the whole result**, whatever is filtered, and what it hides is said as *not matching the
+  filters beside the list*, before the volume filters count what they hide of the rest.
+
 ## What it would sell for
 
 - The user **chooses the selling basis**, which sets the price the products fetch and **the fees to start from**

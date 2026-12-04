@@ -6,6 +6,7 @@ import java.util.List;
  * A stored result as the filters list it, highest margin first and those without one last.
  *
  * @param total every item of the result
+ * @param notMatching hidden by what the panel beside the list chooses
  * @param belowVolume hidden by the two volume filters
  * @param unobtainable of the rest, hidden because the blueprint cannot be bought
  * @param noMarginHidden of the rest, hidden for having no margin
@@ -14,7 +15,7 @@ import java.util.List;
  *        say once with its fix rather than in every row: none chosen, or an index or a service it lacks
  */
 public record ResultList(
-        List<AnalysisRow> rows, int total, int belowVolume, int unobtainable, int noMarginHidden, int withoutMargin,
+        List<AnalysisRow> rows, int total, int notMatching, int belowVolume, int unobtainable, int noMarginHidden, int withoutMargin,
         java.util.Map<com.eveassist.industry.internal.analysis.domain.ItemWarning.Kind, Integer> researchGaps) {
 
     /** The problems of the research facility, in the order the page says them. */

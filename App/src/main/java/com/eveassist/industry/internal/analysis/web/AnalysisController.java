@@ -113,6 +113,14 @@ class AnalysisController {
         model.addAttribute("researchFacility", research == null ? null
                 : listed.stream().filter(facility -> facility.id().equals(research)).findFirst().orElse(null));
         result(viewer, analysisId, show, model);
+        if (overview.lastRun() != null) {
+            var panel = queries.panel(viewer, analysisId);
+            model.addAttribute("panel", panel);
+            // the groups above a ticked one, so that the panel's tree opens down to what is ticked
+            model.addAttribute("panelOpened", above(panel.groups(), overview.analysis().filters().groups()));
+            model.addAttribute("techLevels", List.of(com.eveassist.sde.TechLevel.values()));
+            model.addAttribute("noFigureCategory", com.eveassist.industry.internal.analysis.domain.ItemWarning.Category.NO_FIGURE);
+        }
         return "analyses/page";
     }
 
@@ -122,7 +130,7 @@ class AnalysisController {
         var shown = Math.max(0, Math.min(show, list.rows().size()));
         model.addAttribute("list", list);
         model.addAttribute("researchGapKinds", com.eveassist.industry.internal.analysis.application.ResultList.RESEARCH_GAPS);
-        model.addAttribute("warningCategories", List.of(ResultRow.Category.values()));
+        model.addAttribute("warningCategories", List.of(com.eveassist.industry.internal.analysis.domain.ItemWarning.Category.values()));
         var locale = org.springframework.context.i18n.LocaleContextHolder.getLocale();
         model.addAttribute("rows", list.rows().subList(0, shown).stream()
                 .map(row -> ResultRow.of(row, (kind, names) -> messages.getMessage("analysis.warning." + kind, new Object[] {names}, locale)))
@@ -134,9 +142,15 @@ class AnalysisController {
     @PostMapping("/{id}/filters")
     String filter(Viewer viewer, @PathVariable UUID id, @RequestParam int minDaysTraded, @RequestParam BigDecimal minIskPerDay,
             @RequestParam(defaultValue = "false") boolean showUnobtainable,
-            @RequestParam(defaultValue = "false") boolean includeNoMargin, Model model) {
+            @RequestParam(defaultValue = "false") boolean includeNoMargin, @RequestParam(defaultValue = "") String name,
+            @RequestParam(name = "group", required = false) List<Integer> groups,
+            @RequestParam(name = "tech", required = false) List<com.eveassist.sde.TechLevel> techLevels,
+            @RequestParam(defaultValue = "false") boolean onlyInvented, @RequestParam(defaultValue = "false") boolean hideNoFigure,
+            Model model) {
         var analysisId = new AnalysisId(id);
-        var filters = new ResultFilters(minDaysTraded, minIskPerDay, showUnobtainable, includeNoMargin);
+        var filters = new ResultFilters(minDaysTraded, minIskPerDay, showUnobtainable, includeNoMargin, name,
+                groups == null ? Set.of() : Set.copyOf(groups), techLevels == null ? Set.of() : Set.copyOf(techLevels), onlyInvented,
+                hideNoFigure);
         filters.requireEnterable();
         editing.filter(viewer, analysisId, filters);
         model.addAttribute("overview", queries.get(viewer, analysisId));

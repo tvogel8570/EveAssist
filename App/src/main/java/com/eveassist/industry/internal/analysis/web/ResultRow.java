@@ -17,22 +17,12 @@ import java.util.stream.Collectors;
  */
 record ResultRow(AnalysisRow row, List<Notice> notices) {
 
-    /** What a warning means for the item's figures, worst first. */
-    enum Category {
-        /** The item has no cost or no margin, or its blueprint cannot be had: its margin does not count. */
-        NO_FIGURE,
-        /** The figure is an estimate, or leaves something out. */
-        ROUGH,
-        /** The figure is sound, but the market may not pay the price. */
-        MARKET
-    }
-
     /** @param text the warning as the page says it in full */
-    record Notice(String kind, Category category, String text) {
+    record Notice(String kind, ItemWarning.Category category, String text) {
     }
 
     /** The warnings of one category, as the row counts them. */
-    record Count(Category category, List<Notice> notices) {
+    record Count(ItemWarning.Category category, List<Notice> notices) {
 
         public int count() {
             return notices.size();
@@ -46,21 +36,9 @@ record ResultRow(AnalysisRow row, List<Notice> notices) {
 
     /** The categories that have warnings, worst first. */
     public List<Count> counts() {
-        return Arrays.stream(Category.values())
+        return Arrays.stream(ItemWarning.Category.values())
                 .map(category -> new Count(category, notices.stream().filter(notice -> notice.category() == category).toList()))
                 .filter(count -> count.count() > 0).toList();
-    }
-
-    /** Every kind of warning has a category; a new kind does not compile until it is given one. */
-    static Category categoryOf(ItemWarning.Kind kind) {
-        return switch (kind) {
-            case UNPRICED_MATERIAL, UNPRICED_BLUEPRINT, NO_SALE_PRICE, UNOBTAINABLE_BLUEPRINT, MISSING_COST_INDEX, NOT_OFFERED,
-                 NO_FACILITY, NO_RESEARCH_FACILITY, COPYING_MISSING_INDEX, COPYING_NOT_OFFERED, INVENTION_MISSING_INDEX,
-                 INVENTION_NOT_OFFERED -> Category.NO_FIGURE;
-            case UNPRICED_SURPLUS, MISSING_ADJUSTED_PRICE, MISSING_VOLUME, CONTRACT_BLUEPRINT, EARLIER_CONTRACT_PRICE,
-                 INVENTION_ESTIMATED -> Category.ROUGH;
-            case PRICE_ABOVE_TRADED -> Category.MARKET;
-        };
     }
 
     /**
@@ -76,7 +54,7 @@ record ResultRow(AnalysisRow row, List<Notice> notices) {
                 .forEach(warning -> byKind.computeIfAbsent(ResultList.RESEARCH_GAPS.contains(warning.kind()) ? "RESEARCH_GAP"
                         : warning.kind().name(), key -> new java.util.ArrayList<>()).add(warning));
         var notices = byKind.entrySet().stream()
-                .map(entry -> new Notice(entry.getKey(), categoryOf(entry.getValue().getFirst().kind()),
+                .map(entry -> new Notice(entry.getKey(), entry.getValue().getFirst().kind().category(),
                         text.apply(entry.getKey(), entry.getValue().stream().map(AnalysisRow.Warning::name).collect(Collectors.joining(", ")))))
                 .sorted(Comparator.comparing(Notice::category))
                 .toList();

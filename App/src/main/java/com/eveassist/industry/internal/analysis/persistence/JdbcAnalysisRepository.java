@@ -47,6 +47,7 @@ class JdbcAnalysisRepository implements AnalysisRepository {
                 a.implant_time_percent, a.isk_per_cubic_meter, a.material_price_side, a.parts_mode, a.selling_basis,
                 a.broker_fee_percent, a.sales_tax_percent, a.flat_fee, a.ran_at, a.ran_version, a.ran_sde_version, a.ran_with_facility,
                 a.prices_as_of, a.min_days_traded, a.min_isk_per_day, a.show_unobtainable, a.include_no_margin,
+                a.filter_name, a.filter_groups, a.filter_tech_levels, a.filter_only_invented, a.filter_hide_no_figure,
                 EXISTS (SELECT 1 FROM facility changed WHERE changed.id IN (a.facility_id, a.research_facility_id)
                     AND changed.updated_at > a.ran_at) AS facility_changed
             FROM analysis a LEFT JOIN facility f ON f.id = a.facility_id LEFT JOIN facility r ON r.id = a.research_facility_id
@@ -107,8 +108,16 @@ class JdbcAnalysisRepository implements AnalysisRepository {
                 rs.getTimestamp("prices_as_of").toInstant());
         return new AnalysisOverview(new Analysis(new AnalysisId(rs.getObject("public_id", UUID.class)), rs.getString("name"),
                 rs.getLong("version"), settings, branches,
-                new ResultFilters(rs.getInt("min_days_traded"), rs.getBigDecimal("min_isk_per_day"),
-                        rs.getBoolean("show_unobtainable"), rs.getBoolean("include_no_margin"))), run, rs.getBoolean("facility_changed"));
+                filters(rs)), run, rs.getBoolean("facility_changed"));
+    }
+
+    private static ResultFilters filters(ResultSet rs) throws SQLException {
+        var groups = java.util.Arrays.stream((Integer[]) rs.getArray("filter_groups").getArray()).collect(java.util.stream.Collectors.toSet());
+        var levels = java.util.Arrays.stream((String[]) rs.getArray("filter_tech_levels").getArray())
+                .map(level -> com.eveassist.sde.TechLevel.valueOf(upper(level))).collect(java.util.stream.Collectors.toSet());
+        return new ResultFilters(rs.getInt("min_days_traded"), rs.getBigDecimal("min_isk_per_day"), rs.getBoolean("show_unobtainable"),
+                rs.getBoolean("include_no_margin"), rs.getString("filter_name"), groups, levels, rs.getBoolean("filter_only_invented"),
+                rs.getBoolean("filter_hide_no_figure"));
     }
 
     @Override
@@ -181,11 +190,15 @@ class JdbcAnalysisRepository implements AnalysisRepository {
     public boolean filter(Viewer viewer, AnalysisId id, ResultFilters filters) {
         return jdbc.sql("""
                 UPDATE analysis SET min_days_traded = :days, min_isk_per_day = :isk, show_unobtainable = :unobtainable,
-                    include_no_margin = :noMargin
+                    include_no_margin = :noMargin, filter_name = :name, filter_groups = :groups, filter_tech_levels = :levels,
+                    filter_only_invented = :invented, filter_hide_no_figure = :noFigure
                 WHERE public_id = :id AND owner_account_id = :owner
                 """)
                 .param("days", filters.minDaysTraded()).param("isk", filters.minIskPerDay())
                 .param("unobtainable", filters.showUnobtainable()).param("noMargin", filters.includeNoMargin())
+                .param("name", filters.name()).param("groups", filters.groups().stream().sorted().toArray(Integer[]::new))
+                .param("levels", filters.techLevels().stream().sorted().map(level -> level.name().toLowerCase(java.util.Locale.ROOT)).toArray(String[]::new))
+                .param("invented", filters.onlyInvented()).param("noFigure", filters.hideNoFigure())
                 .param("id", id.value()).param("owner", viewer.accountId().value()).update() > 0;
     }
 

@@ -28,9 +28,9 @@ class ResultRowTest {
 
         // one kind is one warning whatever it names, and the two research gaps are one
         assertThat(row.counts()).extracting(ResultRow.Count::category, ResultRow.Count::count).containsExactly(
-                org.assertj.core.groups.Tuple.tuple(ResultRow.Category.NO_FIGURE, 2),
-                org.assertj.core.groups.Tuple.tuple(ResultRow.Category.ROUGH, 1),
-                org.assertj.core.groups.Tuple.tuple(ResultRow.Category.MARKET, 1));
+                org.assertj.core.groups.Tuple.tuple(ItemWarning.Category.NO_FIGURE, 2),
+                org.assertj.core.groups.Tuple.tuple(ItemWarning.Category.ROUGH, 1),
+                org.assertj.core.groups.Tuple.tuple(ItemWarning.Category.MARKET, 1));
         assertThat(row.notices()).extracting(ResultRow.Notice::text)
                 .startsWith("UNPRICED_MATERIAL: Ore, Gas").contains("RESEARCH_GAP: Item, Item").endsWith("PRICE_ABOVE_TRADED: Item");
         assertThat(row.counts().getFirst().texts()).isEqualTo("UNPRICED_MATERIAL: Ore, Gas · RESEARCH_GAP: Item, Item");

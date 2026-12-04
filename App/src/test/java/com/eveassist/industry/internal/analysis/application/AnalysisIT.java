@@ -800,6 +800,49 @@ class AnalysisIT extends IntegrationTest {
         }
     }
 
+    /** The panel beside the list (option C of documentation/mockups/analysis-filtering.html, the developer, 2026-12-03). */
+    @Test
+    void thePanelsFiltersAreKeptWithTheAnalysisAndChooseFromTheStoredResultByTheSde() {
+        var owner = owner();
+        var id = editing.create(owner, "Everything", Set.of(2, 4));
+        price(FREIGHTER, "100000", "100000");
+        price(TEST_SCIENCE, "100", "100");
+        price(OTHER_SCIENCE, "50", "50");
+        store();
+        runs.run(owner, id);
+        var everything = queries.result(owner, id).total();
+
+        var chosen = new ResultFilters(0, BigDecimal.ZERO, true, true, "  ZETA ", Set.of(4), Set.of(com.eveassist.sde.TechLevel.TWO), true, false);
+        editing.filter(owner, id, chosen);
+
+        var kept = queries.get(owner, id).analysis().filters();
+        assertThat(kept.name()).isEqualTo("ZETA");
+        assertThat(kept.groups()).containsExactly(4);
+        assertThat(kept.techLevels()).containsExactly(com.eveassist.sde.TechLevel.TWO);
+        assertThat(kept.onlyInvented()).isTrue();
+        // only the invented freighter: a Zeta, in group 4, tech II
+        var list = queries.result(owner, id);
+        assertThat(list.rows()).extracting(AnalysisRow::typeId).containsExactly(FREIGHTER.value());
+        assertThat(list.notMatching()).isEqualTo(everything - 1);
+
+        // the panel counts the whole result, whatever is filtered
+        var panel = queries.panel(owner, id);
+        assertThat(panel.groups()).extracting(BranchNode::id).contains(2, 4);
+        assertThat(panel.invented()).isEqualTo(1);
+        assertThat(panel.at(com.eveassist.sde.TechLevel.TWO)).isEqualTo(1);
+        assertThat(panel.groups().stream().mapToInt(BranchNode::items).sum()).isEqualTo(everything);
+
+        var exported = accountData.stream().map(source -> source.sections(owner.accountId()))
+                .filter(sections -> sections.containsKey("analyses")).findFirst().orElseThrow().get("analyses");
+        assertThat(exported).singleElement().satisfies(analysis -> assertThat(analysis).containsEntry("filterName", "ZETA")
+                .containsEntry("filterMarketGroups", List.of(4)).containsEntry("filterTechLevels", List.of("two"))
+                .containsEntry("filterOnlyInvented", true).containsEntry("filterHideNoFigure", false));
+
+        // cleared, everything is listed again
+        editing.filter(owner, id, new ResultFilters(0, BigDecimal.ZERO, true, true));
+        assertThat(queries.result(owner, id).rows()).hasSize(everything);
+    }
+
     @Test
     void deletingAnAnalysisRemovesIt() {
         var owner = owner();

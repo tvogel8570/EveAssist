@@ -7,6 +7,16 @@ import org.jmolecules.ddd.annotation.ValueObject;
 @ValueObject
 public record ItemWarning(Kind kind, TypeId type) {
 
+    /** What a warning means for the item's figures, worst first (the developer, 2026-12-03). */
+    public enum Category {
+        /** The item has no cost or no margin, or its blueprint cannot be had: its margin does not count. */
+        NO_FIGURE,
+        /** The figure is an estimate, or leaves something out. */
+        ROUGH,
+        /** The figure is sound, but the market may not pay the price. */
+        MARKET
+    }
+
     public enum Kind {
         /** A bought material has no price, so there is no margin. */
         UNPRICED_MATERIAL,
@@ -48,6 +58,20 @@ public record ItemWarning(Kind kind, TypeId type) {
         /** None of the research facility's services invents, so the item has no cost. */
         INVENTION_NOT_OFFERED,
         /** The price the item is sold at is far above what it has traded at. */
-        PRICE_ABOVE_TRADED
+        PRICE_ABOVE_TRADED;
+
+        /**
+         * Every kind has a category, and a new kind does not compile until it is given one. No facility or no research
+         * facility leaves fees out, so the figure is rough rather than missing.
+         */
+        public Category category() {
+            return switch (this) {
+                case UNPRICED_MATERIAL, UNPRICED_BLUEPRINT, NO_SALE_PRICE, UNOBTAINABLE_BLUEPRINT, MISSING_COST_INDEX, NOT_OFFERED,
+                     COPYING_MISSING_INDEX, COPYING_NOT_OFFERED, INVENTION_MISSING_INDEX, INVENTION_NOT_OFFERED -> Category.NO_FIGURE;
+                case UNPRICED_SURPLUS, MISSING_ADJUSTED_PRICE, MISSING_VOLUME, CONTRACT_BLUEPRINT, EARLIER_CONTRACT_PRICE,
+                     INVENTION_ESTIMATED, NO_FACILITY, NO_RESEARCH_FACILITY -> Category.ROUGH;
+                case PRICE_ABOVE_TRADED -> Category.MARKET;
+            };
+        }
     }
 }

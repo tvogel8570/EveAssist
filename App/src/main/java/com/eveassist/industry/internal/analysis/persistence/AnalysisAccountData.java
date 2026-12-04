@@ -28,7 +28,8 @@ class AnalysisAccountData implements AccountDataSource {
                     r.public_id AS research_facility_id, a.industry_level, a.advanced_industry_level, a.implant_time_percent,
                     a.isk_per_cubic_meter, a.material_price_side, a.parts_mode, a.selling_basis, a.broker_fee_percent,
                     a.sales_tax_percent, a.flat_fee, a.ran_at, a.min_days_traded, a.min_isk_per_day, a.show_unobtainable,
-                    a.include_no_margin
+                    a.include_no_margin, a.filter_name, a.filter_groups, a.filter_tech_levels, a.filter_only_invented,
+                    a.filter_hide_no_figure
                 FROM analysis a LEFT JOIN facility f ON f.id = a.facility_id LEFT JOIN facility r ON r.id = a.research_facility_id
                 WHERE a.owner_account_id = :owner ORDER BY a.name, a.id
                 """)
@@ -55,6 +56,11 @@ class AnalysisAccountData implements AccountDataSource {
                     line.put("minIskPerDay", rs.getBigDecimal("min_isk_per_day"));
                     line.put("showUnobtainableBlueprints", rs.getBoolean("show_unobtainable"));
                     line.put("includeItemsWithoutMargin", rs.getBoolean("include_no_margin"));
+                    line.put("filterName", rs.getString("filter_name"));
+                    line.put("filterMarketGroups", java.util.List.of((Integer[]) rs.getArray("filter_groups").getArray()));
+                    line.put("filterTechLevels", java.util.List.of((String[]) rs.getArray("filter_tech_levels").getArray()));
+                    line.put("filterOnlyInvented", rs.getBoolean("filter_only_invented"));
+                    line.put("filterHideNoFigure", rs.getBoolean("filter_hide_no_figure"));
                     var ran = rs.getTimestamp("ran_at");
                     line.put("lastRun", ran == null ? null : ran.toInstant().toString());
                     line.put("marketGroups", marketGroups(analysis));
