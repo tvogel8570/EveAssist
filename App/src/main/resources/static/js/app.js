@@ -563,7 +563,14 @@
         showError(status === 409 ? 'conflict' : status === 422 ? 'invalid' : 'failed');
     });
 
-    document.addEventListener('htmx:error', () => showError('failed'));
+    // A request htmx cancels on purpose, because a newer one replaces it (hx-sync), did not fail: it is not said. Pressing
+    // Enter in the analysis's name filter did this, and showed "That did not work" for a filter that was saved (2026-12-04).
+    document.addEventListener('htmx:error', event => {
+        if (event.detail?.error?.name === 'AbortError') {
+            return;
+        }
+        showError('failed');
+    });
 
     // Units of a plan product. A number the plan cannot hold (not whole, below 1 or above the largest) is refused here with
     // the reason, and the number the plan holds is put back, so the box never shows what the plan does not have. The event

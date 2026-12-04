@@ -139,7 +139,7 @@
              use is enabled, so a filter is never sent twice (app.js, data-filter-layout), and the side panel is the one without script */-->
         <form id="filter-form" class="grid gap-3 lg:data-[layout=side]:grid-cols-[16rem_minmax(0,1fr)] items-start" data-layout="side"
               th:with="f=${analysis.filters}" th:attr="hx-post=@{/analyses/{id}/filters(id=${analysis.id.value})}"
-              hx-trigger="change, input changed delay:2s from:#filter-days, input changed delay:2s from:#filter-isk, input changed delay:2s from:#filter-name, search from:#filter-name, input changed delay:2s from:#filter-name-top, search from:#filter-name-top, submit"
+              hx-trigger="change, input changed delay:2s from:#filter-days, input changed delay:2s from:#filter-isk, input changed delay:2s from:#filter-name, input changed delay:2s from:#filter-name-top, submit"
               hx-target="#result-list" hx-swap="outerHTML" hx-sync="this:replace">
         <fieldset id="result-panel" data-panel="side" class="rounded-box bg-base-200 p-3 text-sm flex flex-col gap-3 lg:sticky lg:top-2 min-w-0 border-0 m-0">
             <input id="filter-name" class="input input-sm w-full" type="search" name="name" autocomplete="off" maxlength="100"

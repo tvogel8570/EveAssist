@@ -301,4 +301,39 @@ class AnalysisBrowserIT extends IntegrationTest {
         assertThat(page.locator("#result-chips").isVisible()).isTrue();
         assertThat(page.locator("#result-chips input[name=group]:checked").count()).isEqualTo(1);
     }
+
+    /**
+     * The developer pressed Enter after typing in the name filter and was told "That did not work" (2026-12-04): Enter sent
+     * the form twice, and the first request, cancelled by the second, was taken for a failure.
+     */
+    @Test
+    void enterInTheNameFilterAppliesItOnceAndSaysNoError() {
+        page.check("#branch-2");
+        page.click("#save-settings");
+        page.locator("#analysis-done").waitFor();
+        page.click("#run-analysis");
+        page.locator("#result-table").waitFor();
+        page.fill("input[name=minIskPerDay]", "0");
+        page.fill("input[name=minDaysTraded]", "0");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 2");
+        // the volume boxes' own pauses run out before the name is typed
+        page.waitForTimeout(2500);
+        page.waitForFunction("() => !document.querySelector('.htmx-request')");
+        var sent = new java.util.concurrent.atomic.AtomicInteger();
+        page.onRequest(request -> {
+            // leaving the days box for the name box sends the days box's change, with no name yet: only the name's are counted
+            if (request.url().endsWith("/filters") && String.valueOf(request.postData()).contains("name=haul")) {
+                sent.incrementAndGet();
+            }
+        });
+
+        page.locator("#filter-name").pressSequentially("haul");
+        page.keyboard().press("Enter");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 1");
+
+        // Enter sent it at once, as one request, and nothing failed
+        assertThat(sent.get()).isEqualTo(1);
+        page.waitForTimeout(500);
+        assertThat(page.locator("#error-toast").isVisible()).isFalse();
+    }
 }
