@@ -2,7 +2,8 @@
 
 Status: drafted 2026-11-27. **The [order book](#order-book) and [history](#history) loaders (build steps 1 and 2) are
 built**, step 3: the items, the run, its storage and plain pages, and step 4: the filters. The
-[decisions below](#decisions-the-developer-2026-11-27) are **agreed**; the rest is **proposed**.
+[decisions below](#decisions-the-developer-2026-11-27) are **agreed**; the rest is **proposed**. Tech II was worked
+out further on 2026-12-02 (blueprints that cannot be invented).
 The requirements are in [Market analysis](../requirements/market-analysis.md), and the chosen page is
 [mocked up](../mockups/market-analysis-page.html).
 
@@ -64,7 +65,7 @@ analysis](#running-an-analysis)).
 |---|---|---|
 | `esi` | Reading a region's whole order book and an item's market history | Public routes |
 | `market` | The two loaders, their tables and a public read service: prices, history figures and blueprint copy prices for many items at once | Public data, so no viewer. |
-| `sde` | The market tree, the items under a branch, each item's kind (tech level, capital ship, capital part), and each recipe's blueprint with whether NPCs sell it | In memory, as the other industry data ([agreed](data.md#costing-in-memory)). `Recipe` does not name its blueprint today |
+| `sde` | The market tree, the items under a branch, each item's kind (tech level, capital ship, capital part), and each recipe's blueprint with whether NPCs sell it and, for Tech II, whether it can be invented | In memory, as the other industry data ([agreed](data.md#costing-in-memory)). `Recipe` does not name its blueprint today |
 | `industry` | A feature folder `internal.analysis` (`domain`, `application`, `persistence`, `web`) | Uses `costing`, `facility`, `project` (for its defaults and to start a project) and `shared`. One line in the feature table of `ArchitectureRules` |
 
 No new module dependency is needed: `industry` may already use `identity`, `sde` and `market`.
@@ -84,6 +85,37 @@ could use it later.
 - A loader reads `GET /markets/10000002/orders?order_type=all`, keeps Jita 4-4 orders, works out each item's buy and sell
   price with the existing `PriceRule`, and **stores only the prices**: one row per item in `market_price`
   (`region_id`, `type_id`, `sell`, `buy`, `as_of`). The region is The Forge, with prices from Jita 4-4. A run replaces the rows in one transaction.
+- **Sell depth** (built 2026-12-04, the developer asked for it after [the Jita scammer check](../jita-scammer.md)). The loader
+  also keeps the region's sell orders away from Jita 4-4, and stores four figures beside each item's price in `market_price`:
+  - `hub_sell_orders`: how many sell orders Jita 4-4 has.
+  - `sell_price_set_at`: the newest ESI `issued` among the sell orders `PriceRule` takes for the sell price. ESI sets `issued`
+    when an order is placed and again when its price changes.
+  - `outside_lowest_sell`: the cheapest sell order in The Forge away from Jita 4-4.
+  - `outside_units_below_sell`: the units for sale away from Jita 4-4 priced below Jita's sell price.
+
+  They are figures, not a rule: how a hub price only a few asks hold up is told from a real one is still open.
+  `PriceSnapshotService.jita` reads them with the prices, in one query, so both come from the same load.
+  - **An analysis run keeps them** (built 2026-12-04, the developer chose layout B of
+    `documentation/mockups/analysis-sell-depth.html`). Each item's breakdown document gets a `market` part: the four figures,
+    the time the order book was read, the history's traded average and units a day, the cost per unit, and the margin at
+    Jita's price, at the cheapest sell order elsewhere and at the traded average. They are of the run, like the sale price:
+    to see the market now, run the analysis again. A breakdown stored before has no `market` part, and its row shows none.
+  - The row that opens under an item shows the market first, across the row (`MarketCheck`): a ladder of the cost, traded
+    average, cheapest elsewhere and Jita price on a log scale, then four groups side by side (Jita sell side, elsewhere in
+    The Forge, traded over the history's 15 days with Jita's price over the traded average, and the three margins). Nothing
+    is coloured as good or bad, except that a negative margin is red, as elsewhere on the page. The margin formula is
+    `Fees.sale`, which the run's own margin uses too.
+  - **What an opened item shows** is a switch above the list, "Opening an item shows: Market · Build · Both", which the
+    browser keeps (`localStorage`, as the filter layout is kept); **Market** when it keeps nothing. With Market, each item has
+    a "Show how it is built" link for its own build (the developer, 2026-12-04: `documentation/mockups/analysis-market-first.html`,
+    options A and C, C the default). The switch is a per-browser convenience, so another computer starts on Market. A breakdown
+    stored before the market figures shows its build whatever is chosen.
+
+  Orders in
+  player structures count as away from the hub when ESI lists them in the region's book, though a structure's access list
+  may keep a buyer out. Rows from before the change have the four null until the next load. **Cost:** the sell orders
+  elsewhere stay in memory until the load is stored, roughly 30–40 MB for The Forge's sell side (about 280,000 orders on
+  2026-12-04); an estimate, not yet measured.
 - **`jita_order` and `jita_fetch` are not touched.** Plans and projects keep fetching item by item. Writing the book into
   those tables would mix an older bulk copy with newer per-item answers and their cached `ETag`s.
   - The cost: two sources of Jita prices, which can differ by a few minutes. Moving plans and projects to the snapshot
@@ -249,6 +281,14 @@ for a part of a day (loads from 03:30 on). A full day of 48 has not been timed t
   a module or rig for one.
 - Tech II is the meta groups Tech II and Structure Tech II, Tech III is Tech III, and everything else, with or without a
   meta group, is level one.
+- **Tech II components are level one** by this rule: Advanced Components and Advanced Capital Components have no meta
+  group, and are ranked and built as parts already ([checked](../requirements/market-analysis.md#tech-ii-blueprints)).
+- **Built** (2026-12-02, the first part of step 6): `ProductKind.invented` says whether a product's blueprint **is
+  invented**, that is, whether an invention job (`industryActivityProducts`, activity 8) makes it. Of 1,068 published
+  Tech II products, 20 cannot be (the Polarized weapons and 8 ships). `MarketProduct` does not carry it.
+- `ProductClass.POLARIZED_WEAPON`: the SDE has no mark for them (they are in the ordinary weapon groups), so
+  `ProductKinds` lists the 12 products by id (34272 to 34294, even ids), as it lists the capital groups. **A new
+  Polarized weapon has to be added there.**
 
 ## Running an analysis
 
@@ -258,7 +298,10 @@ for a part of a day (loads from 03:30 on). A full day of 48 has not been timed t
 One use case, synchronous:
 
 1. Load the analysis; take the level one items under its branches from `sde`, leaving out
-   [recipes that need their own product](https://github.com/tvogel8570/EveAssist/issues/76). Tech II comes in step 6.
+   [recipes that need their own product](https://github.com/tvogel8570/EveAssist/issues/76), and the **Tech II items that
+   cannot be invented** (built 2026-12-02, `ItemRules.fromNpcsOrContracts`), which follow the blueprint rule below.
+   Invented Tech II is not ranked yet: it waits for [invention](invention.md), which takes the place of the typed cost
+   per branch (the developer, 2026-12-02).
 2. Read the price snapshot (`PriceSnapshotService`) for the items and everything below them. With no snapshot the run is
    refused. **Refresh the adjusted prices**, as costing a project does, because nothing else keeps them current. ESI
    keeps them for an hour, and a failed refresh uses the stored ones. **This departs from the first proposal that a run
@@ -273,15 +316,42 @@ One use case, synchronous:
 - An item with an unpriced material has **no cost, profit or margin**. One that cannot be sold at the selling basis has a
   cost and no margin.
 - Jobs are cut at **least cost**, the built-in split of a project.
-- **Blueprints** (`BlueprintOffers`), for level one items and parts: one **NPCs sell** has no cost counted. One they
+- **Blueprints** (`BlueprintOffers`), for level one items and parts, and Tech II ones that cannot be invented (built
+  2026-12-02, [the developer's rule](../requirements/market-analysis.md#tech-ii)): one **NPCs sell** has no cost counted. One they
   do not sell is charged at its contract price per run, at ME 0 / TE 0, with a "rough" warning. One that neither
   offers marks its item **unobtainable**, and as a part it is **bought** (the developer, 2026-11-30). "NPCs sell" is
   that the SDE table `crpNPCCorporationTrades` lists the blueprint
   ([checked](../requirements/market-analysis.md#having-a-market-group-was-not-enough)). Contracts are asked for the
   copies at ME 0 / TE 0; where only better ones are offered their price is used and the item still costed at 0 / 0. A
   run asks for all those prices in **one read** before it costs anything (`MarketService.bpcPrices`).
-- **Parts.** Tech II and III parts are **bought**, because their blueprint cost is not worked out, except capital parts,
-  which are built at ME 10 / TE 10.
+- **Polarized weapons** (built 2026-12-02; the rule is the
+  [developer's](../requirements/market-analysis.md#tech-ii)): always the contract source, **never
+  unobtainable**. With no contract the offer is `NO_CONTRACT_PRICE`: the item has an `UNPRICED_BLUEPRINT` warning and
+  **no cost, profit or margin**, as with an unpriced material, it is costed as a copy at ME 0 / TE 0, and as a part it
+  is bought.
+  - **The last contract price** is reused when no contract offers one (the developer, 2026-12-02; built the same day).
+    Contracts that leave ESI's list are deleted (`ContractRepository`), so the price is kept in its own `market` table,
+    `bpc_price_last` (`region_id`, `type_id`, `me`, `te`, `per_run`, `match`, `offers`, `runs_offered`, `as_of`), public
+    data with no owner like the other market tables, which support may read.
+  - `ContractPrices.recordLastPrices` prices every blueprint the open stored contracts offer copies of, at ME 0 / TE 0,
+    and replaces those rows. A blueprint no longer offered keeps its row. It runs at the end of every loader run, even
+    one that stopped early (a price is only replaced by a newer one), and after a single refresh
+    (`MarketService.refreshContracts`). Its log line says how many were kept and how long it took.
+  - `MarketService.lastBpcPrices` reads them. `BlueprintOffers` asks, in one read, only for the Polarized blueprints that
+    `bpcPrices` gave nothing for, and makes an `EARLIER_CONTRACT` offer: costed as a contract one at ME 0 / TE 0, with
+    the warnings `CONTRACT_BLUEPRINT` (rough) and `EARLIER_CONTRACT_PRICE`. The breakdown's `Built.earlierPriceFrom` is
+    the quote's `as_of`, when that price was found. Other blueprints never use a kept price.
+  - A Polarized blueprint with no current and no kept price keeps the `NO_CONTRACT_PRICE` offer.
+  - Kept for every blueprint, not only the 12, so that the rule can be widened without waiting for prices to build
+    up (the developer, 2026-12-02). One row per blueprint, region, ME and TE, updated in place, so it needs no
+    retention rule: The Forge's contracts offered copies of **2,920** blueprint types on 2026-12-02, 1,075 of them at
+    exactly ME 0 / TE 0.
+  - **In the application**, run by the developer on 2026-12-02: the first loader run after the change read 281 new
+    contracts and **kept 2,592 prices in 310 ms**, pricing and writing together, of an 11.9 s run. The table then held
+    2,592 rows (921 priced from exact ME 0 / TE 0 copies, the rest from better ones), **360 kB** with its index, and a
+    price for all 12 Polarized blueprints. One run on the development computer; not yet seen in production.
+- **Parts.** Invented Tech II and Tech III parts are **bought**, because their blueprint cost is not worked out, except
+  capital parts, which are built at ME 10 / TE 10. A Tech II part that cannot be invented follows the blueprint rule.
 - **Cheapest** (`PartChoice` in `costing`, agreed as an estimate): a part's unit cost is its materials, at their
   cheapest, plus its job fee, worked out once per run for a batch of 100 runs, and compared with its price. A part with
   no price is built. A part with a price is bought when its materials cannot be priced. A recipe that leads back to itself
@@ -314,8 +384,8 @@ One use case, synchronous:
 
 ## Tables
 
-**Market data is public and belongs to no account.** `market_price`, `market_history`, `market_history_month` and
-`market_history_fetch` are keyed by region and item (and day or month). They have **no owner column and no foreign key to an account or a character**, so deleting either
+**Market data is public and belongs to no account.** `market_price`, `market_history`, `market_history_month`,
+`market_history_fetch` and `bpc_price_last` are keyed by region and item (and day or month). They have **no owner column and no foreign key to an account or a character**, so deleting either
 **never deletes them**. Only the loaders replace rows, and only the retention rule above removes history. A test deletes
 an account and checks that the history is still there.
 
@@ -408,7 +478,7 @@ Each step is merged on its own, with its tests, and is useful or observable by i
 | 3. First ranking | `sde` additions, `analysis` tables, named analyses, branches, Tech I run with cheapest parts, a plain sorted list | A few items worked by hand against the result |
 | 4. Filters | Volume filters, price warning, hiding unobtainable blueprints, contract prices | Cases from the measured data (Gnosis, a thin item, a copy-only blueprint) |
 | 5. Page | Settings sections, panel, sorting, show more, CSV, breadcrumb | Browser tests; a look at 1440 px and below |
-| 6. Tech II and projects | Typed costs per branch, Start a project | An analysis item and the project started from it have the same materials and blueprint cost, and the same install cost while the adjusted prices are unchanged |
+| 6. Tech II and projects | Whether a Tech II blueprint can be invented, the blueprint rule for Tech II that cannot be, and the last contract price (built 2026-12-02), invention in place of typed costs per branch (the developer, 2026-12-02), Start a project | An analysis item and the project started from it have the same materials and blueprint cost, and the same install cost while the adjusted prices are unchanged |
 
 ## Open questions
 

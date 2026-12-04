@@ -15,7 +15,7 @@ import java.util.UUID;
 
 /** The settings form as the page sends it: every field each time, and the ticked branches. */
 record AnalysisForm(
-        Long expectedVersion, List<Integer> branch, String facility, PriceSide materialPrice, PartsMode parts,
+        Long expectedVersion, List<Integer> branch, String facility, String researchFacility, PriceSide materialPrice, PartsMode parts,
         SellingBasis selling, BigDecimal salesTaxPercent, BigDecimal brokerFeePercent, BigDecimal flatFee,
         BigDecimal haulingPerCubicMeter, Integer industry, Integer advancedIndustry, BigDecimal implantTimePercent) {
 
@@ -30,9 +30,10 @@ record AnalysisForm(
     /** The form has no field for the skills of single blueprints, so those of the analysis stay. */
     AnalysisSettings applyTo(AnalysisSettings current) {
         var chosen = facility == null || facility.isBlank() ? null : new FacilityId(UUID.fromString(facility));
+        var research = researchFacility == null || researchFacility.isBlank() ? null : new FacilityId(UUID.fromString(researchFacility));
         var builder = new ProjectBuilder(required(industry), required(advancedIndustry), required(implantTimePercent),
                 current.builder().skillLevels());
-        var entered = new AnalysisSettings(chosen, builder, haulingPerCubicMeter, materialPrice, parts, selling,
+        var entered = new AnalysisSettings(chosen, research, builder, haulingPerCubicMeter, materialPrice, parts, selling,
                 new Fees(salesTaxPercent, brokerFeePercent, flatFee));
         entered.requireEnterable();
         return entered;

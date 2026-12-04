@@ -42,7 +42,7 @@ class PartChoiceTest {
     }
 
     private PartChoice choice() {
-        return new PartChoice(type -> Optional.ofNullable(recipes.get(type)), type -> Optional.ofNullable(prices.get(type)),
+        return PartChoice.withOneWay(type -> Optional.ofNullable(recipes.get(type)), type -> Optional.ofNullable(prices.get(type)),
                 type -> Optional.ofNullable(adjusted.get(type)),
                 type -> terms.containsKey(type) ? Optional.ofNullable(terms.get(type)).map(PartChoice.Build::of)
                         : Optional.of(new PartChoice.Build(new JobTerms(me, 0, facility, BuilderTerms.NONE),
@@ -190,5 +190,45 @@ class PartChoiceTest {
         var first = shared.partsOf(PRODUCT, PartsMode.CHEAPEST);
 
         assertThat(shared.partsOf(PRODUCT, PartsMode.CHEAPEST)).isEqualTo(first);
+    }
+
+    /** A part with several ways to be built, as an invented part has one for each decryptor option (step 5). */
+    private PartChoice withWays(java.util.List<PartChoice.Build> ways) {
+        return new PartChoice(type -> Optional.ofNullable(recipes.get(type)), type -> Optional.ofNullable(prices.get(type)),
+                type -> Optional.ofNullable(adjusted.get(type)), type -> type.equals(PLATE) ? ways : java.util.List.of());
+    }
+
+    /**
+     * A way's largest job is the job its estimate is costed at: a plate of 10 ore at ME 2 uses 10 ore in a job of one run,
+     * but 9.8 a run in the batch of 100. At 9.9 on the market, a way of 1-run copies buys the plate, and a way with no
+     * limit builds it.
+     */
+    @Test
+    void aWaysLargestJobIsTheJobItsEstimateIsCostedAt() {
+        recipe(PRODUCT, PLATE, 1);
+        recipe(PLATE, ORE, 10);
+        price(ORE, "1");
+        price(PLATE, "9.9");
+        var terms = new JobTerms(2, 0, FacilityTerms.NONE, BuilderTerms.NONE);
+
+        assertThat(withWays(java.util.List.of(new PartChoice.Build(terms, BigDecimal.ZERO, 1L))).partsOf(PRODUCT, PartsMode.CHEAPEST).bought())
+                .containsExactly(PLATE);
+        assertThat(withWays(java.util.List.of(new PartChoice.Build(terms, BigDecimal.ZERO))).partsOf(PRODUCT, PartsMode.CHEAPEST).built())
+                .containsExactly(PLATE);
+    }
+
+    @Test
+    void theCheapestOfSeveralWaysIsComparedAndIsTheWayThePartIsBuiltBy() {
+        recipe(PRODUCT, PLATE, 1);
+        recipe(PLATE, ORE, 10);
+        price(ORE, "1");
+        price(PLATE, "12");
+        var dearer = new PartChoice.Build(new JobTerms(0, 0, FacilityTerms.NONE, BuilderTerms.NONE), new BigDecimal("3"));
+        var cheaper = new PartChoice.Build(new JobTerms(0, 0, FacilityTerms.NONE, BuilderTerms.NONE), BigDecimal.ONE);
+        var choice = withWays(java.util.List.of(dearer, cheaper));
+
+        // 10 ore and 1 of blueprint is 11, under the 12 of the market, which 13 by the dearer way is not
+        assertThat(choice.partsOf(PRODUCT, PartsMode.CHEAPEST).built()).containsExactly(PLATE);
+        assertThat(choice.wayOf(PLATE)).containsSame(cheaper);
     }
 }

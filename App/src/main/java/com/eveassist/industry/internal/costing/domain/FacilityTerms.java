@@ -17,22 +17,36 @@ import org.jmolecules.ddd.annotation.ValueObject;
  * @param systemCostIndexPercent the system's cost index for this activity
  * @param taxPercent the facility's tax
  * @param sccSurchargePercent the SCC surcharge, a rate CCP sets, so it is given and not fixed in code
+ * @param rigCostPercent the rigs' reduction of the job fee, already scaled for the system's security. It multiplies with
+ *        the structure's: 0.90 x 0.96 for a 10% rig in a 4% structure (read in the game on 2026-12-02, copying jobs C1
+ *        and C2). Only copying, invention and research rigs have one, so it is 0 for manufacturing
  */
 @ValueObject
 public record FacilityTerms(
         BigDecimal structureMaterialPercent, BigDecimal rigMaterialPercent,
         BigDecimal structureTimePercent, BigDecimal rigTimePercent,
         BigDecimal structureCostPercent, BigDecimal systemCostIndexPercent,
-        BigDecimal taxPercent, BigDecimal sccSurchargePercent) {
+        BigDecimal taxPercent, BigDecimal sccSurchargePercent, BigDecimal rigCostPercent) {
 
     /** A facility with no bonuses, no index and no taxes, which is what a plan assumes. */
     public static final FacilityTerms NONE = new FacilityTerms(
             BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
             BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
 
+    /** With no rig cost bonus, as for every manufacturing job. */
+    public FacilityTerms(
+            BigDecimal structureMaterialPercent, BigDecimal rigMaterialPercent,
+            BigDecimal structureTimePercent, BigDecimal rigTimePercent,
+            BigDecimal structureCostPercent, BigDecimal systemCostIndexPercent,
+            BigDecimal taxPercent, BigDecimal sccSurchargePercent) {
+        this(structureMaterialPercent, rigMaterialPercent, structureTimePercent, rigTimePercent, structureCostPercent,
+                systemCostIndexPercent, taxPercent, sccSurchargePercent, BigDecimal.ZERO);
+    }
+
     public FacilityTerms {
         for (BigDecimal percent : new BigDecimal[] {structureMaterialPercent, rigMaterialPercent, structureTimePercent,
-                rigTimePercent, structureCostPercent, systemCostIndexPercent, taxPercent, sccSurchargePercent}) {
+                rigTimePercent, structureCostPercent, systemCostIndexPercent, taxPercent, sccSurchargePercent,
+                rigCostPercent}) {
             if (percent == null || percent.signum() < 0 || percent.compareTo(BigDecimal.valueOf(100)) > 0) {
                 throw new IllegalArgumentException("A facility percentage must be from 0 to 100, was " + percent);
             }

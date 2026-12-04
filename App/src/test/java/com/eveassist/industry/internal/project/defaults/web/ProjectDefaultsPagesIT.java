@@ -62,7 +62,8 @@ class ProjectDefaultsPagesIT extends IntegrationTest {
 
     private UUID facilityOf(String sub) {
         var id = UUID.randomUUID();
-        jdbc.sql("INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Test Azbel')")
+        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Test Azbel') RETURNING id), s AS (INSERT INTO facility_service (facility_id, service) SELECT id, 'manufacturing_plant' FROM f) "
+                + "INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', 0 FROM f")
                 .param("id", id).param("owner", viewerFor(sub).accountId().value()).update();
         return id;
     }
@@ -165,6 +166,38 @@ class ProjectDefaultsPagesIT extends IntegrationTest {
         page(sub).andExpect(content().string(containsString("id=\"never-saved\"")));
     }
 
+    /** A facility that copies and invents: a Research Lab and an Invention Lab. */
+    private UUID laboratoryOf(String sub) {
+        var id = UUID.randomUUID();
+        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Test Lab') RETURNING id) "
+                        + "INSERT INTO facility_service (facility_id, service) SELECT id, s FROM f, unnest(ARRAY['research_lab', 'invention_lab']) s")
+                .param("id", id).param("owner", viewerFor(sub).accountId().value()).update();
+        return id;
+    }
+
+    @Test
+    void theResearchFacilityIsChosenBesideTheDefaultFacilityAndOnesThatNeitherCopyNorInventSaySo() throws Exception {
+        var sub = newSub();
+        var builds = facilityOf(sub);
+        var lab = laboratoryOf(sub);
+
+        page(sub).andExpect(content().string(containsString("id=\"default-research-facility\"")))
+                .andExpect(content().string(containsString("Test Azbel (no copying or invention)")))
+                .andExpect(content().string(containsString(">Test Lab</option>")));
+
+        mvc.perform(form(sub, builds.toString(), "", "20", "3").param("defaultResearchFacility", lab.toString()))
+                .andExpect(redirectedUrl("/project-defaults")).andExpect(flash().attribute("saved", "saved"));
+        assertThat(defaults.researchFacility(viewerFor(sub))).contains(new FacilityId(lab));
+        page(sub).andExpect(content().string(matchesPattern(
+                "(?s).*<select id=\"default-research-facility\".*?<option value=\"" + lab + "\"\\s+selected=\"selected\">Test Lab</option>.*")));
+
+        // empty is none, and another account's facility is refused
+        mvc.perform(form(sub, builds.toString(), "", "20", "3").param("defaultResearchFacility", ""));
+        assertThat(defaults.researchFacility(viewerFor(sub))).isEmpty();
+        mvc.perform(form(sub, builds.toString(), "", "20", "3").param("defaultResearchFacility", laboratoryOf(newSub()).toString()))
+                .andExpect(flash().attribute("error", "facility"));
+    }
+
     @Test
     void resettingReturnsToTheBuiltInValues() throws Exception {
         var sub = newSub();
@@ -182,13 +215,11 @@ class ProjectDefaultsPagesIT extends IntegrationTest {
         var sub = newSub();
         page(sub).andExpect(content().string(containsString("data-goto=\"/facilities?from=defaults\"")));
         mvc.perform(get("/facilities?from=defaults").with(signedIn(sub))).andExpect(content().string(containsString("id=\"back-to-defaults\"")))
-                .andExpect(content().string(containsString("name=\"from\" value=\"defaults\"")));
+                .andExpect(content().string(containsString("href=\"/facilities/new?from=defaults\"")));
         mvc.perform(get("/facilities?from=elsewhere").with(signedIn(sub))).andExpect(content().string(not(containsString("id=\"back-to-defaults\""))));
 
         mvc.perform(post("/facilities").with(signedIn(sub)).with(csrf()).param("from", "defaults").param("name", "New Azbel")
-                        .param("structureMaterialPercent", "1").param("rigMaterialPercent", "0").param("structureTimePercent", "20")
-                        .param("rigTimePercent", "0").param("structureCostPercent", "4").param("systemCostIndexPercent", "2")
-                        .param("taxPercent", "0").param("sccSurchargePercent", "4"))
+                        .param("structure", "35826").param("index-manufacturing", "2"))
                 .andExpect(redirectedUrl("/project-defaults"));
 
         page(sub).andExpect(content().string(containsString("New Azbel")));

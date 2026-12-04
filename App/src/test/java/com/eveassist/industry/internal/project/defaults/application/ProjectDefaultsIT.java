@@ -58,7 +58,8 @@ class ProjectDefaultsIT extends IntegrationTest {
 
     private FacilityId facilityOf(Viewer viewer) {
         var id = UUID.randomUUID();
-        jdbc.sql("INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel')")
+        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id), s AS (INSERT INTO facility_service (facility_id, service) SELECT id, 'manufacturing_plant' FROM f) "
+                + "INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', 0 FROM f")
                 .param("id", id).param("owner", viewer.accountId().value()).update();
         return new FacilityId(id);
     }
@@ -165,16 +166,55 @@ class ProjectDefaultsIT extends IntegrationTest {
     }
 
     @Test
+    void theResearchFacilityIsKeptBesideTheOtherDefaultsUntilItIsDeletedOrTheDefaultsAreReset() {
+        var owner = viewerFor(newSub());
+        var builds = facilityOf(owner);
+        var researches = facilityOf(owner);
+        assertThat(defaults.researchFacility(owner)).isEmpty();
+
+        defaults.save(owner, chosen(builds), researches);
+
+        assertThat(defaults.researchFacility(owner)).contains(researches);
+        assertThat(defaults.view(owner).researchFacility()).isEqualTo(researches);
+        // saving the project settings alone keeps it
+        defaults.save(owner, chosen(null));
+        assertThat(defaults.researchFacility(owner)).contains(researches);
+        // chosen as none, it is none
+        defaults.save(owner, chosen(builds), null);
+        assertThat(defaults.researchFacility(owner)).isEmpty();
+
+        defaults.save(owner, chosen(builds), researches);
+        facilities.delete(owner, researches);
+        assertThat(defaults.researchFacility(owner)).isEmpty();
+        assertSame(defaults.of(owner), chosen(builds));
+
+        defaults.save(owner, chosen(builds), builds);
+        defaults.reset(owner);
+        assertThat(defaults.researchFacility(owner)).isEmpty();
+    }
+
+    @Test
+    void anotherAccountsFacilityCannotBeTheResearchFacility() {
+        var owner = viewerFor(newSub());
+        var other = viewerFor(newSub());
+
+        assertThatThrownBy(() -> defaults.save(other, chosen(null), facilityOf(owner))).isInstanceOf(FacilityNotFoundException.class);
+        assertThat(defaults.researchFacility(other)).isEmpty();
+    }
+
+    @Test
     void theDefaultsAreInTheAccountsExportAndGoWithTheAccount() {
         var owner = viewerFor(newSub());
         var facility = facilityOf(owner);
         assertThat(section(owner)).isEmpty();
-        defaults.save(owner, chosen(facility));
+        defaults.save(owner, chosen(facility), facility);
 
         var rows = section(owner);
 
         assertThat(rows).singleElement().satisfies(row -> {
-            assertThat(row).containsEntry("priceBasis", "split").containsEntry("defaultFacility", "Azbel").containsEntry("industry", 5);
+            assertThat(row).containsEntry("priceBasis", "split").containsEntry("defaultFacility", "Azbel").containsEntry("industry", 5)
+                    .containsEntry("defaultResearchFacility", "Azbel")
+                    .containsEntry("defaultResearchFacilityId", facility.value().toString());
             assertThat(row.get("skills").toString()).contains("11442").contains("Nanite Engineering").contains("level=3");
         });
         assertThat(section(viewerFor(newSub()))).isEmpty();

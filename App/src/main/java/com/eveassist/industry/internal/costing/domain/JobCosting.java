@@ -35,21 +35,30 @@ public final class JobCosting {
         List<RecipeMaterial> used = uses.stream()
                 .map(use -> new RecipeMaterial(use.material(), use.quantity()))
                 .toList();
+        var value = estimatedItemValue(recipe, runs, adjustedPrices);
+        int unpriced = (int) recipe.materials().stream()
+                .filter(material -> adjustedPrices.apply(material.material()).isEmpty()).count();
+        var install = installCostLines(value, terms.facility());
+        return new JobCost(recipe.product(), runs, Math.multiplyExact(runs, recipe.unitsPerRun()), used,
+                seconds(recipe.secondsPerRun(), runs, terms), value, install.total(), unpriced, uses,
+                timeBreakdown(recipe.secondsPerRun(), runs, terms), install);
+    }
+
+    /**
+     * The estimated item value of that many runs: the base quantity of each material, before any efficiency, at ESI's
+     * adjusted price. A material with no adjusted price counts as nothing, as the game does.
+     */
+    public static BigDecimal estimatedItemValue(
+            Recipe recipe, long runs, Function<TypeId, Optional<BigDecimal>> adjustedPrices) {
         var value = BigDecimal.ZERO;
-        int unpriced = 0;
         for (RecipeMaterial material : recipe.materials()) {
             var price = adjustedPrices.apply(material.material());
             if (price.isPresent()) {
                 value = value.add(price.get().multiply(BigDecimal.valueOf(material.quantity()))
                         .multiply(BigDecimal.valueOf(runs)));
-            } else {
-                unpriced++;
             }
         }
-        var install = installCostLines(value, terms.facility());
-        return new JobCost(recipe.product(), runs, Math.multiplyExact(runs, recipe.unitsPerRun()), used,
-                seconds(recipe.secondsPerRun(), runs, terms), value, install.total(), unpriced, uses,
-                timeBreakdown(recipe.secondsPerRun(), runs, terms), install);
+        return value;
     }
 
     /**
@@ -130,8 +139,9 @@ public final class JobCosting {
     }
 
     /**
-     * The job fee is the estimated item value times the system cost index, less the structure's bonus. The facility tax
-     * and the SCC surcharge are taken from the whole estimated item value, and the bonus does not touch them.
+     * The job fee is the estimated item value times the system cost index, less the structure's and the rigs' bonuses,
+     * which multiply. The facility tax and the SCC surcharge are taken from the whole estimated item value, and the
+     * bonuses do not touch them. For copying and invention the value given is the job cost base, 2% of it.
      */
     public static BigDecimal installCost(BigDecimal estimatedItemValue, FacilityTerms facility) {
         return installCostLines(estimatedItemValue, facility).total();
@@ -140,7 +150,7 @@ public final class JobCosting {
     /** The install cost in the lines of the game's cost hover. */
     public static InstallCostBreakdown installCostLines(BigDecimal estimatedItemValue, FacilityTerms facility) {
         var jobFee = estimatedItemValue.multiply(facility.systemCostIndexPercent()).movePointLeft(2);
-        var gross = jobFee.multiply(reduction(facility.structureCostPercent()));
+        var gross = jobFee.multiply(reduction(facility.structureCostPercent())).multiply(reduction(facility.rigCostPercent()));
         var tax = estimatedItemValue.multiply(facility.taxPercent()).movePointLeft(2);
         var scc = estimatedItemValue.multiply(facility.sccSurchargePercent()).movePointLeft(2);
         return new InstallCostBreakdown(estimatedItemValue, facility.systemCostIndexPercent(), jobFee,

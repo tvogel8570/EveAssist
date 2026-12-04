@@ -87,6 +87,7 @@ class HttpEsiClientTest {
         assertThat(result.data().getFirst().buy()).isFalse();
         assertThat(result.data().get(1).buy()).isTrue();
         assertThat(result.data().getFirst().locationId()).isEqualTo(60003760L);
+        assertThat(result.data().getFirst().issued()).isEqualTo(Instant.parse("2026-11-01T00:00:00Z"));
         assertThat(stored.values()).singleElement().satisfies(entry -> assertThat(entry.etag()).isEqualTo("\"abc\""));
         esi.verify();
     }

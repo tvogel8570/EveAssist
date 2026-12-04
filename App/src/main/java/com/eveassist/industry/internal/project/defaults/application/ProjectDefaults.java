@@ -47,7 +47,8 @@ public class ProjectDefaults {
                 .entrySet().stream()
                 .map(group -> new ProjectDefaultsView.SkillGroup(group.getKey(), group.getValue()))
                 .toList();
-        return new ProjectDefaultsView(config, saved.isPresent(), facilities.list(viewer), groups);
+        return new ProjectDefaultsView(config, defaults.researchFacility(viewer).orElse(null), saved.isPresent(), facilities.list(viewer),
+                groups);
     }
 
     /** The account's defaults: what it saved, or the built-in values. */
@@ -56,13 +57,31 @@ public class ProjectDefaults {
         return defaults.find(viewer).orElseGet(ProjectConfig::defaults);
     }
 
-    /** A skill at level 0 is what a skill with no level means, so it is not kept: a new project does not start with a row for every skill there is. */
+    /**
+     * The facility the account copies and invents in, which a new analysis starts from (step 4); empty when none was chosen
+     * or it has been deleted.
+     */
+    @Transactional(readOnly = true)
+    public java.util.Optional<com.eveassist.industry.FacilityId> researchFacility(Viewer viewer) {
+        return defaults.researchFacility(viewer);
+    }
+
+    /** Saves the project settings and keeps the research facility the account has. */
     public void save(Viewer viewer, ProjectConfig chosen) {
+        save(viewer, chosen, defaults.researchFacility(viewer).orElse(null));
+    }
+
+    /**
+     * A skill at level 0 is what a skill with no level means, so it is not kept: a new project does not start with a row for every skill there is.
+     *
+     * @param researchFacility the facility to copy and invent in, or null for none
+     */
+    public void save(Viewer viewer, ProjectConfig chosen, com.eveassist.industry.FacilityId researchFacility) {
         var builder = chosen.builder();
         var trained = builder.skillLevels().entrySet().stream().filter(skill -> skill.getValue() > 0)
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         defaults.save(viewer, chosen.withBuilder(
-                new ProjectBuilder(builder.industry(), builder.advancedIndustry(), builder.implantTimePercent(), trained)));
+                new ProjectBuilder(builder.industry(), builder.advancedIndustry(), builder.implantTimePercent(), trained)), researchFacility);
     }
 
     /** Returns to the built-in values. */

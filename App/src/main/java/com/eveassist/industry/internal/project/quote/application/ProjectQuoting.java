@@ -4,7 +4,12 @@ import com.eveassist.identity.Viewer;
 import com.eveassist.industry.FacilityId;
 import com.eveassist.industry.ProjectId;
 import com.eveassist.industry.internal.costing.domain.FacilityTerms;
-import com.eveassist.industry.internal.facility.application.FacilityTermsLookup;
+import com.eveassist.industry.internal.facility.application.FacilityOverview;
+import com.eveassist.industry.internal.facility.application.FacilityQueries;
+import com.eveassist.industry.internal.facility.domain.FacilityService;
+import com.eveassist.industry.internal.facility.domain.TaxCategory;
+import com.eveassist.sde.IndustryActivity;
+import com.eveassist.sde.SdeService;
 import com.eveassist.industry.internal.project.application.ProjectChanged;
 import com.eveassist.industry.internal.project.application.CostingFreshness;
 import com.eveassist.industry.internal.project.application.ProjectChangedException;
@@ -34,17 +39,21 @@ public class ProjectQuoting {
     private final ProjectRepository projects;
     private final ProjectCostingRepository costings;
     private final ProjectQuoteRepository quotes;
-    private final FacilityTermsLookup facilities;
+    private final FacilityQueries facilities;
+    private final SdeService sde;
+    private final com.eveassist.industry.internal.facility.application.FacilityJobTerms jobTerms;
     private final CostingFreshness freshness;
     private final QuoteLines quoteLines;
     private final Clock clock;
 
     ProjectQuoting(ProjectRepository projects, ProjectCostingRepository costings, ProjectQuoteRepository quotes,
-            FacilityTermsLookup facilities, CostingFreshness freshness, QuoteLines quoteLines, Clock clock) {
+            FacilityQueries facilities, SdeService sde, com.eveassist.industry.internal.facility.application.FacilityJobTerms jobTerms, CostingFreshness freshness, QuoteLines quoteLines, Clock clock) {
         this.projects = projects;
         this.costings = costings;
         this.quotes = quotes;
         this.facilities = facilities;
+        this.sde = sde;
+        this.jobTerms = jobTerms;
         this.freshness = freshness;
         this.quoteLines = quoteLines;
         this.clock = clock;
@@ -149,11 +158,21 @@ public class ProjectQuoting {
     }
 
     /** What each facility of the viewer's that is asked for does now. A facility that is not the viewer's, or is gone, is not in it. */
-    private Map<FacilityId, FacilityTerms> termsOf(Viewer viewer, Set<FacilityId> ids) {
-        Map<FacilityId, FacilityTerms> terms = new HashMap<>();
-        for (var id : ids) {
-            facilities.termsOf(viewer, id).ifPresent(found -> terms.put(id, found));
-        }
-        return terms;
+    private Map<FacilityId, QuoteInputs.FacilityState> termsOf(Viewer viewer, Set<FacilityId> ids) {
+        Map<FacilityId, QuoteInputs.FacilityState> states = new HashMap<>();
+        facilities.overviews(viewer, ids).forEach((id, facility) -> states.put(id, state(facility,
+                jobTerms.manufacturingBasis(viewer, id).orElseThrow())));
+        return states;
+    }
+
+    private QuoteInputs.FacilityState state(FacilityOverview facility, FacilityTerms basis) {
+        var band = facility.solarSystemId() == null ? facility.securityBand()
+                : sde.solarSystem(facility.solarSystemId()).map(system -> system.band()).orElse(null);
+        return new QuoteInputs.FacilityState(basis, facility.rigs().stream().map(rig -> rig.value()).toList(),
+                band == null ? null : band.name().toLowerCase(java.util.Locale.ROOT),
+                facility.services().stream().anyMatch(service -> service.runs(IndustryActivity.MANUFACTURING)),
+                facility.taxes().getOrDefault(TaxCategory.MANUFACTURING_CAPITALS, java.math.BigDecimal.ZERO),
+                facility.taxes().getOrDefault(TaxCategory.MANUFACTURING_SUPER_CAPITALS, java.math.BigDecimal.ZERO),
+                !facility.indices().containsKey(IndustryActivity.MANUFACTURING));
     }
 }

@@ -34,6 +34,13 @@ public record ProjectWarning(Kind kind, TypeId type) {
         TOO_FEW_RUNS,
         /** An item is built where no facility has been chosen, so its install cost is left out and the cost is too low. */
         NO_FACILITY,
+        /**
+         * An item's facility has no manufacturing cost index, so its install cost is left out and the cost is too low. A gap,
+         * as the requirements ask of a missing index: it is not taken as 0.
+         */
+        MISSING_COST_INDEX,
+        /** None of the item's facility's services builds it, so it cannot be built there as costed. */
+        NOT_OFFERED,
         /** A job uses a blueprint original, which is always available and so is easy to use without meaning to. A notice. */
         USES_ORIGINAL,
         /** One run already takes longer than the time bound, so a job is over it. A notice: the bound cannot be met. */

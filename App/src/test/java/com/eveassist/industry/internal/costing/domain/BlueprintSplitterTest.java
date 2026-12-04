@@ -121,6 +121,23 @@ class BlueprintSplitterTest {
         assertThat(jobs).allSatisfy(job -> assertThat(JobCosting.seconds(900, job.runs(), job.terms())).isLessThanOrEqualTo(1_000_000));
     }
 
+    /** An invented copy makes at most its runs: 10 runs from 1-run copies are 10 jobs (agreed: one copy a job). */
+    @Test
+    void noJobIsLargerThanTheLargestJobGivenAndTheRemainderIsLast() {
+        var terms = new JobTerms(2, 4, FacilityTerms.NONE, BuilderTerms.NONE);
+
+        assertThat(BlueprintSplitter.cut(RECIPE, 10, terms, BigDecimal.ONE, BlueprintKind.TYPED, SplitPolicy.LEAST_COST, 1L))
+                .extracting(ProjectJob::runs).containsExactly(1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L, 1L);
+        assertThat(BlueprintSplitter.cut(RECIPE, 25, terms, BigDecimal.ONE, BlueprintKind.TYPED, SplitPolicy.LEAST_COST, 10L))
+                .extracting(ProjectJob::runs).containsExactly(10L, 10L, 5L);
+        // with none, the 30-day limit alone
+        assertThat(BlueprintSplitter.cut(RECIPE, 25, terms, BigDecimal.ONE, BlueprintKind.TYPED, SplitPolicy.LEAST_COST, null))
+                .extracting(ProjectJob::runs).containsExactly(25L);
+        // the time bound still divides evenly where it limits more than the copy
+        assertThat(BlueprintSplitter.cut(RECIPE, 25, terms, BigDecimal.ONE, BlueprintKind.TYPED,
+                SplitPolicy.LEAST_COST.withMaxJobSeconds(7200L), 20L)).allSatisfy(job -> assertThat(job.runs()).isLessThanOrEqualTo(10L));
+    }
+
     @Test
     void aTimeBoundThatLimitsNothingChangesNothing() {
         var bound = SplitPolicy.LEAST_COST.withMaxJobSeconds(100L * 86400);

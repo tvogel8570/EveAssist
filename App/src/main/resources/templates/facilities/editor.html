@@ -1,0 +1,274 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head><title th:text="${id != null} ? ${form.name} : #{facilities.newTitle}">Facility</title></head>
+<body>
+<!--/*
+    A facility's own page, layout A of documentation/mockups/facility-activities.html: one form with the name and structure,
+    where it is and its cost indices, its bonuses, services and rigs, its taxes, and what a job there gets, worked out. The
+    parts that depend on other fields (place, fitting, summary) are drawn again by /facilities/redraw as the form changes;
+    app.js says which (data-facility-form).
+*/-->
+<main class="max-w-5xl mx-auto p-4">
+    <p class="text-sm mb-1"><a id="back-to-list" class="link" th:href="@{${listUrl}}"
+                               th:text="#{facilities.backToList}">Back to facilities</a></p>
+    <h1 class="area-title text-xl font-semibold" th:text="${id != null} ? ${form.name} : #{facilities.newTitle}">Facility</h1>
+    <p class="text-sm opacity-70 mb-3" th:text="#{facilities.editorIntro}">Everything a job here depends on.</p>
+
+    <div id="error" th:if="${facilityError != null}" class="alert alert-error my-3" role="alert"><span th:text="#{'facility.error.' + ${facilityError}}">Error</span></div>
+
+    <form id="facility-form" class="group flex flex-col gap-4" data-track-unsaved data-facility-form method="post"
+          th:action="${id != null} ? @{/facilities/{id}(id=${id})} : @{/facilities}">
+        <input type="hidden" name="project" th:value="${project}" th:if="${project != null}">
+        <input type="hidden" name="from" value="defaults" th:if="${fromDefaults}">
+        <input type="hidden" name="facility" th:value="${id}" th:if="${id != null}">
+        <input type="hidden" name="parts" value="summary">
+
+        <section class="rounded-box bg-base-200 p-4">
+            <div class="grid gap-3 sm:grid-cols-2">
+                <label class="form-control"><span class="text-xs opacity-70" th:text="#{facilities.name}">Name</span>
+                    <input id="facility-name" class="input input-sm w-full" name="name" required maxlength="100" autocomplete="off" pattern=".*\S.*"
+                           th:value="${form.name}"></label>
+                <label class="form-control"><span class="text-xs opacity-70" th:text="#{facilities.structure}">Structure</span>
+                    <select id="facility-structure" class="select select-sm w-full" name="structure">
+                        <option value="" th:text="#{facilities.structureNone}">Not said</option>
+                        <optgroup th:label="#{facilities.structuresUpwell}">
+                            <option th:each="structure : ${structures}" th:value="${structure.type.value}" th:text="${structure.name}"
+                                    th:selected="${form.structure == '' + structure.type.value}">Azbel</option>
+                        </optgroup>
+                        <optgroup th:label="#{facilities.structuresOther}">
+                            <option value="npc_station" th:text="#{facility.type.npc_station}" th:selected="${form.structure == 'npc_station'}">NPC station</option>
+                            <option value="upwell_no_bonus" th:text="#{facility.type.upwell_no_bonus}" th:selected="${form.structure == 'upwell_no_bonus'}">Upwell structure, no bonus</option>
+                        </optgroup>
+                    </select></label>
+            </div>
+        </section>
+
+        <section th:replace="~{facilities/editor :: place(false)}"></section>
+        <section th:replace="~{facilities/editor :: fitting(false)}"></section>
+
+        <section class="rounded-box bg-base-200 p-4">
+            <h2 class="font-semibold mb-1" th:text="#{facilities.taxes}">Taxes</h2>
+            <p class="text-xs opacity-70 mb-3" th:text="#{facilities.taxesHelp}">As your structure's profile sets them.</p>
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <label class="form-control" th:each="category : ${taxCategories}"><span class="text-xs opacity-70" th:text="#{'facility.taxName.' + ${category.key()}} + ', %'">Manufacturing</span>
+                    <input class="input input-sm w-full" type="number" step="any" min="0" max="100" th:name="'tax-' + ${category.key()}"
+                           th:value="${form.taxes.get(category)}"></label>
+                <label class="form-control"><span class="text-xs opacity-70" th:text="#{facilities.scc}">SCC surcharge, %</span>
+                    <input class="input input-sm w-full" type="number" step="any" min="0" max="100" name="sccSurchargePercent"
+                           th:value="${form.sccSurchargePercent}"></label>
+            </div>
+        </section>
+
+        <section th:replace="~{facilities/editor :: summary(false)}"></section>
+
+        <div class="flex flex-wrap items-center gap-3">
+            <button id="save-facility" class="btn btn-sm btn-primary group-data-[dirty]:btn-warning" type="submit"
+                    th:text="${id != null} ? #{facilities.save} : #{facilities.create}">Save</button>
+            <span class="hidden group-data-[dirty]:inline text-xs text-warning" data-unsaved-note th:text="#{project.unsaved}">Unsaved changes</span>
+        </div>
+    </form>
+    <span id="facility-redraw" hidden th:attr="hx-post=@{/facilities/redraw}" hx-trigger="facility-redraw from:body"
+          hx-include="#facility-form" hx-swap="none" hx-sync="this:replace"></span>
+</main>
+
+<!--/* What /facilities/redraw answers: the parts asked for, each swapped out of band. */-->
+<th:block th:fragment="redraw">
+    <th:block th:if="${parts.contains('place')}"><section th:replace="~{facilities/editor :: place(true)}"></section></th:block>
+    <th:block th:if="${parts.contains('fitting')}"><section th:replace="~{facilities/editor :: fitting(true)}"></section></th:block>
+    <th:block th:if="${parts.contains('summary')}"><section th:replace="~{facilities/editor :: summary(true)}"></section></th:block>
+    <th:block th:if="${!parts.contains('fitting') and fitting.known != null}" th:each="slot : ${#numbers.sequence(0, 2)}">
+        <div th:replace="~{facilities/editor :: rigEffect(${slot}, true)}"></div></th:block>
+</th:block>
+
+<!--/*
+    Where the facility is: a solar system, found by typing its name, or none and a security band; and the cost indices, the
+    system's (shared with the account's other facilities there) or the facility's own.
+*/-->
+<section th:fragment="place(oob)" id="facility-place" class="rounded-box bg-base-200 p-4" th:attr="hx-swap-oob=${oob} ? 'true' : null">
+    <h2 class="font-semibold mb-2" th:text="#{facilities.place}">Where it is</h2>
+    <input type="hidden" name="solarSystemId" th:value="${form.solarSystemId}">
+    <div th:if="${place != null}" class="flex flex-wrap items-center gap-2 mb-3">
+        <span id="facility-system" class="font-semibold" th:text="${place.system.name}">J100640</span>
+        <span class="badge badge-ghost badge-sm" th:text="#{'facility.band.' + ${place.system.band.name().toLowerCase()}}">Wormhole</span>
+        <button type="button" class="btn btn-xs btn-ghost" data-pick-system="" th:text="#{facilities.systemClear}">No system</button>
+    </div>
+    <div th:if="${place == null}" class="grid gap-3 sm:grid-cols-2 mb-3">
+        <div class="form-control relative"><span class="text-xs opacity-70" th:text="#{facilities.system}">Solar system</span>
+            <input id="system-search" class="input input-sm w-full" type="search" name="systemSearch" autocomplete="off"
+                   th:placeholder="#{facilities.systemSearch}" th:aria-label="#{facilities.systemSearch}"
+                   th:attr="hx-get=@{/facilities/systems}" hx-trigger="input changed delay:250ms, search" hx-target="#system-results"
+                   hx-sync="this:replace">
+            <div id="system-results" class="mt-1"></div>
+        </div>
+        <label class="form-control"><span class="text-xs opacity-70" th:text="#{facilities.band}">Security band</span>
+            <select id="facility-band" class="select select-sm w-full" name="securityBand">
+                <option value="" th:text="#{facilities.bandNotSaid}">Not said</option>
+                <option th:each="choice : ${bands}" th:value="${choice.name().toLowerCase()}" th:text="#{'facility.band.' + ${choice.name().toLowerCase()}}"
+                        th:selected="${form.securityBand == choice.name().toLowerCase()}">High-sec</option>
+            </select></label>
+        <p class="text-xs opacity-70 sm:col-span-2" th:text="#{facilities.systemNone}">No system needed.</p>
+    </div>
+
+    <h3 class="text-sm font-semibold mb-1" th:text="#{facilities.indices}">Cost indices</h3>
+    <p id="indices-shared" th:if="${place != null and place.otherFacilities > 0}" class="text-xs text-warning mb-2"
+       th:text="#{facilities.indicesShared(${place.otherFacilities}, ${place.system.name})}">Shared with 1 other facility.</p>
+    <p th:if="${place != null and place.otherFacilities == 0}" class="text-xs opacity-70 mb-2"
+       th:text="#{facilities.indicesSystem(${place.system.name})}">Typed for the system.</p>
+    <p th:if="${place == null}" class="text-xs opacity-70 mb-2" th:text="#{facilities.indicesOwn}">Its own indices.</p>
+    <div class="grid gap-3 sm:grid-cols-3">
+        <label class="form-control" th:each="activity : ${activities}">
+            <span class="text-xs opacity-70"><span th:text="#{'facility.activity.' + ${activity.esiName()}}">Manufacturing</span>, %
+                <span th:if="${indicesTypedAt.get(activity) != null}" class="opacity-70"
+                      th:text="${@ages.days(indicesTypedAt.get(activity)) == 0} ? #{facilities.indexTypedToday} : #{facilities.indexTyped(${@ages.days(indicesTypedAt.get(activity))})}">typed today</span></span>
+            <input class="input input-sm w-full" type="number" step="any" min="0" max="100" th:name="'index-' + ${activity.esiName()}"
+                   th:value="${form.indices.get(activity)}" th:placeholder="#{facilities.indexNone}"></label>
+    </div>
+    <p class="text-xs opacity-70 mt-2" th:text="#{facilities.indicesHelp}">Typed, not read from the game.</p>
+</section>
+
+<!--/* The solar systems that match what is typed; choosing one draws the place again with it. */-->
+<div th:fragment="systemResults" id="system-results" class="mt-1">
+    <ul th:if="${!systems.isEmpty()}" class="menu menu-sm bg-base-300 rounded-box">
+        <li th:each="system : ${systems}"><button type="button" th:attr="data-pick-system=${system.id}">
+            <span th:text="${system.name}">J100640</span>
+            <span class="badge badge-ghost badge-sm" th:text="#{'facility.band.' + ${system.band.name().toLowerCase()}}">Wormhole</span></button></li>
+    </ul>
+    <p th:if="${systems.isEmpty() and searched}" class="text-xs opacity-70" th:text="#{facilities.systemNotFound}">No system has that name.</p>
+</div>
+
+<!--/*
+    The structure's bonuses (its own from the SDE, or typed for one it does not know), the services it offers and the rigs
+    it has. Drawn again when the structure or the place changes, as they decide what can be fitted.
+*/-->
+<section th:fragment="fitting(oob)" id="facility-fitting" class="rounded-box bg-base-200 p-4" th:attr="hx-swap-oob=${oob} ? 'true' : null"
+         th:with="known=${fitting.known}, showTyped=${fitting.known == null or form.structureBonusesTyped}">
+    <h2 class="font-semibold mb-2" th:text="#{facilities.bonuses}">Structure bonuses</h2>
+    <p th:if="${known != null and !form.structureBonusesTyped}" id="bonuses-from-sde" class="text-sm opacity-70 mb-2"
+       th:text="#{facilities.bonusesFromSde(${known.name})}">The Azbel's own bonuses, from the SDE.</p>
+    <label th:if="${known != null and form.structureBonusesTyped}" class="flex items-start gap-2 mb-2">
+        <input type="checkbox" class="checkbox checkbox-sm" name="structureBonusesTyped" value="true" checked>
+        <span><span class="text-sm" th:text="#{facilities.keepTyped(${known.name})}">Keep the typed bonuses</span><br>
+            <span class="text-xs opacity-70" th:text="#{facilities.keepTypedHelp}">Kept from before.</span></span></label>
+    <p th:if="${known == null}" class="text-sm opacity-70 mb-2" th:text="#{facilities.bonusesTyped}">Typed.</p>
+    <div th:class="${showTyped} ? 'grid gap-3 sm:grid-cols-3' : 'hidden'">
+        <label class="form-control"><span class="text-xs opacity-70" th:text="#{facilities.structureMaterial}">Structure materials, %</span>
+            <input class="input input-sm w-full" type="number" step="any" min="0" max="100" name="structureMaterialPercent" th:value="${form.structureMaterialPercent}"></label>
+        <label class="form-control"><span class="text-xs opacity-70" th:text="#{facilities.structureTime}">Structure time, %</span>
+            <input class="input input-sm w-full" type="number" step="any" min="0" max="100" name="structureTimePercent" th:value="${form.structureTimePercent}"></label>
+        <label class="form-control"><span class="text-xs opacity-70" th:text="#{facilities.structureCost}">Structure job fee, %</span>
+            <input class="input input-sm w-full" type="number" step="any" min="0" max="100" name="structureCostPercent" th:value="${form.structureCostPercent}"></label>
+    </div>
+    <div th:class="${known == null or form.typedRigs()} ? 'grid gap-3 sm:grid-cols-3 mt-3' : 'hidden'">
+        <label class="form-control"><span class="text-xs opacity-70" th:text="#{facilities.rigMaterial}">Rig materials, %</span>
+            <input class="input input-sm w-full" type="number" step="any" min="0" max="100" name="rigMaterialPercent" th:value="${form.rigMaterialPercent}"></label>
+        <label class="form-control"><span class="text-xs opacity-70" th:text="#{facilities.rigTime}">Rig time, %</span>
+            <input class="input input-sm w-full" type="number" step="any" min="0" max="100" name="rigTimePercent" th:value="${form.rigTimePercent}"></label>
+        <p class="text-xs opacity-70 sm:col-span-3 self-end" th:text="#{facilities.typedRigsHelp}">Used for manufacturing while no rig is listed.</p>
+    </div>
+
+    <h2 class="font-semibold mt-4 mb-1" th:text="#{facilities.services}">Services</h2>
+    <p class="text-xs opacity-70 mb-2" th:text="#{facilities.servicesHelp}">What it offers decides the jobs it runs.</p>
+    <div id="facility-services" class="flex flex-wrap gap-x-5 gap-y-2">
+        <label class="flex items-center gap-2" th:each="choice : ${fitting.services}">
+            <input type="checkbox" class="checkbox checkbox-sm" name="service" th:value="${choice.service.key()}"
+                   th:checked="${form.services.contains(choice.service)}">
+            <span class="text-sm" th:text="${choice.name != null} ? ${choice.name} : #{'facility.service.' + ${choice.service.key()}}">Manufacturing Plant</span>
+            <span th:unless="${choice.allowed}" class="badge badge-error badge-sm whitespace-nowrap" th:text="#{facilities.notInBand}">not in this security</span>
+        </label>
+    </div>
+
+    <h2 class="font-semibold mt-4 mb-1" th:text="#{facilities.rigs}">Rigs</h2>
+    <p th:if="${form.structure == 'npc_station'}" class="text-xs opacity-70" th:text="#{facilities.rigsNpc}">An NPC station has no rigs.</p>
+    <p th:if="${known == null and form.structure != 'npc_station'}" class="text-xs opacity-70" th:text="#{facilities.rigsUnknown}">Choose the structure.</p>
+    <th:block th:if="${known != null}">
+        <p class="text-xs opacity-70 mb-2" th:text="#{facilities.rigsHelp(${known.name})}">The SDE's rigs that fit it.</p>
+        <p th:if="${band == null}" class="text-xs text-warning mb-2" th:text="#{facilities.rigsNeedPlace}">Choose a system or a band.</p>
+        <div class="flex flex-col gap-2">
+            <label class="form-control" th:each="slot : ${#numbers.sequence(0, 2)}"><span class="text-xs opacity-70" th:text="#{facilities.rigSlot(${slot + 1})}">Rig 1</span>
+                <select class="select select-sm w-full" name="rig" th:id="'rig-' + ${slot + 1}">
+                    <option value="" th:text="#{facilities.rigEmpty}">(empty slot)</option>
+                    <option th:each="rig : ${fitting.rigs}" th:value="${rig.type.value}" th:selected="${form.rig(slot) == '' + rig.type.value}"
+                            th:text="${rig.allowed} ? ${rig.name} : ${rig.name} + ' ' + #{facilities.rigNotInBand}">Standup M-Set …</option>
+                </select>
+                <div th:replace="~{facilities/editor :: rigEffect(${slot}, false)}"></div></label>
+        </div>
+    </th:block>
+</section>
+
+<!--/* What a job of each activity gets here, worked out from the form as the costing does. */-->
+<section th:fragment="summary(oob)" id="facility-summary" class="rounded-box bg-base-200 p-4" th:attr="hx-swap-oob=${oob} ? 'true' : null">
+    <h2 class="font-semibold mb-1" th:text="#{facilities.summary}">What a job here gets</h2>
+    <p th:if="${summary == null}" id="summary-refused" class="text-sm text-warning" th:text="#{facilities.summaryRefused}">Nothing can be worked out yet.</p>
+    <div th:if="${summary != null}" class="overflow-x-auto">
+        <table class="table table-sm">
+            <thead><tr>
+                <th th:text="#{facilities.summaryActivity}">Activity</th>
+                <th class="text-right" th:text="#{facilities.summaryIndex}">Index</th>
+                <th class="text-right" th:text="#{facilities.summaryStructure}">Structure</th>
+                <th th:text="#{facilities.summaryRigs}">Rigs</th>
+                <th th:text="#{facilities.summaryTax}">Tax</th>
+            </tr></thead>
+            <tbody>
+            <tr th:each="row : ${summary}" th:id="'summary-' + ${row.activity.esiName()}">
+                <td th:text="#{'facility.activity.' + ${row.activity.esiName()}}">Manufacturing</td>
+                <th:block th:unless="${row.offered}">
+                    <td colspan="4" class="opacity-50" th:text="#{facilities.notOffered}">not offered here</td>
+                </th:block>
+                <th:block th:if="${row.offered}">
+                    <td class="text-right tabular-nums whitespace-nowrap">
+                        <span th:if="${row.index != null}" th:text="${row.index.stripTrailingZeros().toPlainString()} + '%'">2.16%</span>
+                        <span th:if="${row.index == null}" class="badge badge-warning badge-sm whitespace-nowrap" th:text="#{facilities.indexNone}">not typed</span></td>
+                    <td class="text-right tabular-nums whitespace-nowrap">
+                        <span th:replace="~{facilities/editor :: bonus(#{facilities.bonusMaterial}, ${row.structureMaterial})}"></span>
+                        <span th:replace="~{facilities/editor :: bonus(#{facilities.bonusTime}, ${row.structureTime})}"></span>
+                        <span th:replace="~{facilities/editor :: bonus(#{facilities.bonusCost}, ${row.structureCost})}"></span>
+                        <span th:if="${row.structureMaterial.signum() == 0 and row.structureTime.signum() == 0 and row.structureCost.signum() == 0}">—</span>
+                        <span th:if="${row.typed}" class="badge badge-ghost badge-sm" th:text="#{facilities.typedBadge}">typed</span></td>
+                    <td>
+                        <span th:if="${row.rigs.isEmpty()}">—</span>
+                        <div th:each="effect : ${row.rigs}" class="text-xs">
+                            <span th:text="${effect.rig != null} ? ${effect.rig} : #{facilities.rigTyped}">Rig</span>
+                            <span class="opacity-70" th:text="'(' + (${effect.target != null} ? ${effect.target} : #{facilities.rigAllJobs}) + ')'">(all jobs)</span>:
+                            <span th:if="${effect.factor == null}" class="badge badge-error badge-sm whitespace-nowrap" th:text="#{facilities.rigNotInBand}">not in this security</span>
+                            <th:block th:if="${effect.factor != null}">
+                                <span th:replace="~{facilities/editor :: bonus(#{facilities.bonusMaterial}, ${effect.material})}"></span>
+                                <span th:replace="~{facilities/editor :: bonus(#{facilities.bonusTime}, ${effect.time})}"></span>
+                                <span th:replace="~{facilities/editor :: bonus(#{facilities.bonusCost}, ${effect.cost})}"></span>
+                            </th:block>
+                        </div></td>
+                    <td class="text-xs">
+                        <div th:each="tax : ${row.taxes}" class="whitespace-nowrap"><span th:text="#{'facility.taxName.' + ${tax.key.key()}}">Manufacturing</span>
+                            <span class="tabular-nums" th:text="${tax.value.stripTrailingZeros().toPlainString()} + '%'">0%</span></div></td>
+                </th:block>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="text-xs opacity-70 mt-2" th:text="#{facilities.summaryHelp}">Worked out, not typed.</p>
+</section>
+
+<!--/* What the rig in a slot gives, for each activity and target, scaled for the security; drawn again with the summary. */-->
+<div th:fragment="rigEffect(slot, oob)" th:id="'rig-' + ${slot + 1} + '-effect'" class="text-xs opacity-80 mt-1"
+     th:attr="hx-swap-oob=${oob} ? 'true' : null" th:with="choice=${fitting.rig(form.rig(slot))}">
+    <th:block th:if="${choice != null}">
+        <div th:if="${band == null}" class="text-warning" th:text="#{facilities.rigNeedsPlace}">Its bonus depends on the security.</div>
+        <div th:if="${band != null and !choice.allowed}" class="text-error" th:text="#{facilities.rigNotInBand}">(not in this security)</div>
+        <th:block th:if="${band != null and choice.allowed}">
+            <div th:each="line : ${choice.effects}">
+                <span th:text="#{'facility.activity.' + ${line.activity.esiName()}}">Copying</span>
+                <span class="opacity-70" th:if="${line.effect.target != null}" th:text="'(' + ${line.effect.target} + ')'">(ships)</span>:
+                <span th:replace="~{facilities/editor :: bonus(#{facilities.bonusMaterial}, ${line.effect.material})}"></span>
+                <span th:replace="~{facilities/editor :: bonus(#{facilities.bonusTime}, ${line.effect.time})}"></span>
+                <span th:replace="~{facilities/editor :: bonus(#{facilities.bonusCost}, ${line.effect.cost})}"></span>
+                <span class="opacity-60" th:text="#{facilities.rigFactor(${line.effect.factor.stripTrailingZeros().toPlainString()}, #{'facility.band.' + ${band.name().toLowerCase()}})}">(SDE × 1.9 for low-sec)</span>
+            </div>
+        </th:block>
+    </th:block>
+</div>
+
+<!--/* One bonus, as "time −20%", or nothing when it is none. */-->
+<span th:fragment="bonus(label, percent)" th:if="${percent.signum() != 0}" class="mr-2"
+      th:text="${label} + ' −' + ${percent.stripTrailingZeros().toPlainString()} + '%'">time −20%</span>
+
+</body>
+</html>

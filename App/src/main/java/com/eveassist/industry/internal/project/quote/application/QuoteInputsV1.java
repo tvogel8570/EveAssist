@@ -94,10 +94,31 @@ public record QuoteInputsV1(
         }
     }
 
-    /** What a facility did to a job when the quote was costed. */
+    /**
+     * What a facility did to a manufacturing job when the quote was costed, so that a new version can say it has changed. The
+     * last five came with facilities by activity (2026-12-03); a quote stored before has none of them, and each is read as what
+     * was true then: no rigs, a facility that manufactures, and no Capitals or Super Capitals tax.
+     *
+     * @param rigTypeIds the rigs it listed, whose bonus for each item depends on the item
+     * @param securityBand the band its rigs were scaled for, or null when it had none
+     * @param manufactures whether one of its services ran manufacturing
+     * @param capitalsTaxPercent its Manufacturing – Capitals tax
+     * @param superCapitalsTaxPercent its Manufacturing – Super Capitals tax
+     * @param manufacturingIndexMissing it had no manufacturing cost index (came 2026-12-03, step 3f-1; a quote stored before
+     *        had one)
+     */
     public record FacilityValues(
             String id, BigDecimal structureMaterialPercent, BigDecimal rigMaterialPercent, BigDecimal structureTimePercent,
             BigDecimal rigTimePercent, BigDecimal structureCostPercent, BigDecimal systemCostIndexPercent, BigDecimal taxPercent,
-            BigDecimal sccSurchargePercent) {
+            BigDecimal sccSurchargePercent, List<Integer> rigTypeIds, String securityBand, Boolean manufactures,
+            BigDecimal capitalsTaxPercent, BigDecimal superCapitalsTaxPercent, Boolean manufacturingIndexMissing) {
+
+        public FacilityValues {
+            manufacturingIndexMissing = manufacturingIndexMissing != null && manufacturingIndexMissing;
+            rigTypeIds = rigTypeIds == null ? List.of() : List.copyOf(rigTypeIds);
+            manufactures = manufactures == null || manufactures;
+            capitalsTaxPercent = capitalsTaxPercent == null ? BigDecimal.ZERO : capitalsTaxPercent;
+            superCapitalsTaxPercent = superCapitalsTaxPercent == null ? BigDecimal.ZERO : superCapitalsTaxPercent;
+        }
     }
 }

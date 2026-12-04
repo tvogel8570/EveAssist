@@ -16,6 +16,12 @@ public interface FacilityRepository {
 
     Optional<FacilityOverview> find(Viewer viewer, FacilityId id);
 
+    /**
+     * The cost indices the viewer has typed for a solar system, which a new facility there starts with. Empty when none
+     * are.
+     */
+    java.util.Map<com.eveassist.sde.IndustryActivity, java.math.BigDecimal> systemIndices(Viewer viewer, int solarSystem);
+
     /** For each of the viewer's facilities, how many of their Draft projects use it, as the default or for an item. Quoted projects are not counted. */
     Map<FacilityId, Integer> draftProjectsUsing(Viewer viewer);
 

@@ -29,7 +29,7 @@ class SupportRolesIT {
      * (a quote holds a buyer's name and a note, which are another person's data). They move to the allowlist when the statement does.
      */
     private static final Set<String> EXCLUDED = Set.of("character_token", "spring_session", "spring_session_attributes",
-            "facility", "project", "project_default", "project_default_skill", "project_product", "project_bought_part", "project_item", "project_skill", "project_price",
+"facility", "facility_index", "facility_rig", "facility_tax", "facility_service", "system_index", "project", "project_default", "project_default_skill", "project_product", "project_bought_part", "project_item", "project_skill", "project_price",
             "project_quote", "project_costing", "project_trace",
             // analyses are an account's own choices, which the privacy statement does not cover yet either
             "analysis", "analysis_branch", "analysis_skill", "analysis_result");

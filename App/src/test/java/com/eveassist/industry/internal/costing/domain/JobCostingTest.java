@@ -593,4 +593,31 @@ class JobCostingTest {
         assertThatThrownBy(() -> JobCosting.cost(new Recipe(HULL, 1, 1, List.of()), 0, JobTerms.PLAN, t -> Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    /**
+     * Copying jobs read in the game on 2026-12-02 (requirements, Costing components, C1 and C2) in the Dodenvale Azbel, with a
+     * 10% copy cost rig: the cost is the manufacturing rule on a job cost base of 2% of the value, and the rig's bonus
+     * multiplies the structure's. The index, 3.72851%, is the hover's index line over its base.
+     */
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "Damage Control I x 200 runs, 1132200, 844, -115, 729, 906, 1635",
+            "Thorax x 10 runs, 87760100, 65443, -8900, 56543, 70208, 126751"})
+    void aCopyingJobsCostIsTheHoversLineByLine(String job, String value, long index, long bonuses, long gross, long scc,
+            long total) {
+        var azbel = new FacilityTerms(BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("20"), new BigDecimal("20"),
+                new BigDecimal("4"), new BigDecimal("3.72851"), BigDecimal.ZERO, new BigDecimal("4"), new BigDecimal("10"));
+
+        var cost = JobCosting.installCostLines(new BigDecimal(value).multiply(new BigDecimal("0.02")), azbel);
+
+        assertThat(whole(cost.jobFee())).isEqualTo(index);
+        assertThat(whole(cost.structureBonus())).isEqualTo(bonuses);
+        assertThat(whole(cost.grossCost())).isEqualTo(gross);
+        assertThat(whole(cost.sccSurcharge())).isEqualTo(scc);
+        assertThat(whole(cost.total())).isEqualTo(total);
+    }
+
+    private static long whole(BigDecimal amount) {
+        return amount.setScale(0, java.math.RoundingMode.HALF_UP).longValueExact();
+    }
 }

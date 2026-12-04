@@ -29,6 +29,7 @@ import com.eveassist.industry.internal.project.domain.ProjectConfig;
 import com.eveassist.industry.internal.project.domain.ProjectSettings;
 import com.eveassist.market.AdjustedPriceService;
 import com.eveassist.market.internal.MarketPriceRepository;
+import com.eveassist.market.SellDepth;
 import com.eveassist.market.internal.SnapshotPrice;
 import com.eveassist.market.internal.TradeHub;
 import com.eveassist.sde.TypeId;
@@ -53,6 +54,11 @@ class AnalysisIT extends IntegrationTest {
     private static final TypeId MINERAL = PILOTS_MINERAL;
     private static final TypeId DRONE = new TypeId(1022);
     private static final TypeId DRONE_BLUEPRINT = new TypeId(2022);
+    private static final TypeId FREIGHTER = new TypeId(1020);
+    private static final TypeId TEST_SCIENCE = new TypeId(4001);
+    private static final TypeId OTHER_SCIENCE = new TypeId(4002);
+    private static final TypeId POLARIZED = new TypeId(34272);
+    private static final TypeId POLARIZED_BLUEPRINT = new TypeId(34273);
     private static final Instant PRICED_AT = Instant.parse("2026-11-29T12:00:00Z");
 
     @Autowired
@@ -90,7 +96,7 @@ class AnalysisIT extends IntegrationTest {
     /** The Jita snapshot and The Forge's history are shared, and these tests set what they need of them. */
     @BeforeEach
     void jitaPrices() {
-        for (var table : new String[] {"market_history", "market_history_fetch"}) {
+        for (var table : new String[] {"market_history", "market_history_fetch", "bpc_price_last"}) {
             jdbc.sql("DELETE FROM " + table + " WHERE region_id = :region").param("region", TradeHub.JITA.regionId()).update();
         }
         prices.clear();
@@ -115,14 +121,18 @@ class AnalysisIT extends IntegrationTest {
 
     private FacilityId facilityOf(Viewer viewer) {
         var id = UUID.randomUUID();
-        jdbc.sql("INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel')")
+        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id), s AS (INSERT INTO facility_service (facility_id, service) SELECT id, 'manufacturing_plant' FROM f) "
+                + "INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', 0 FROM f")
                 .param("id", id).param("owner", viewer.accountId().value()).update();
         return new FacilityId(id);
     }
 
-    /** Every value differs from what a new analysis starts with, so that one that is not stored shows up. */
+    /**
+     * Every value differs from what a new analysis starts with, so that one that is not stored shows up. The facility is
+     * the research facility too.
+     */
     private static AnalysisSettings chosen(FacilityId facility) {
-        return new AnalysisSettings(facility, new ProjectBuilder(5, 4, new BigDecimal("4"), Map.of(NANITE, 3)),
+        return new AnalysisSettings(facility, facility, new ProjectBuilder(5, 4, new BigDecimal("4"), Map.of(NANITE, 3)),
                 new BigDecimal("300"), PriceSide.SPLIT, PartsMode.BUY, SellingBasis.BUY_ORDER,
                 new Fees(new BigDecimal("3.6"), new BigDecimal("1.25"), new BigDecimal("2500")));
     }
@@ -143,7 +153,7 @@ class AnalysisIT extends IntegrationTest {
     private void parts(Viewer viewer, AnalysisId id, PartsMode mode) {
         var current = queries.get(viewer, id).analysis();
         var was = current.settings();
-        editing.configure(viewer, id, current.version(), new AnalysisSettings(was.facility(), was.builder(),
+        editing.configure(viewer, id, current.version(), new AnalysisSettings(was.facility(), was.researchFacility(), was.builder(),
                 was.haulingPerCubicMeter(), was.materialPrice(), mode, was.selling(), was.fees()),
                 current.branches());
     }
@@ -173,6 +183,44 @@ class AnalysisIT extends IntegrationTest {
                 new ProjectBuilder(5, 4, new BigDecimal("4"), Map.of(NANITE, 3)), new BigDecimal("300"), PriceSide.SPLIT,
                 PartsMode.CHEAPEST, SellingBasis.SELL_ORDER,
                 new Fees(new BigDecimal("3.375"), new BigDecimal("1.5"), BigDecimal.ZERO)));
+    }
+
+    @Test
+    void aNewAnalysisCopiesTheDefaultResearchFacility() {
+        var owner = owner();
+        var research = facilityOf(owner);
+        defaults.save(owner, ProjectConfig.defaults(), research);
+
+        var id = editing.create(owner, "Modules", Set.of(2));
+        defaults.save(owner, ProjectConfig.defaults(), null);
+
+        assertThat(settingsOf(owner, id).researchFacility()).isEqualTo(research);
+        assertThat(settingsOf(owner, editing.create(owner, "Later", Set.of(2))).researchFacility()).isNull();
+    }
+
+    @Test
+    void deletingOrChangingTheResearchFacilityOfARunMakesTheResultOutOfDate() {
+        var owner = owner();
+        var id = editing.create(owner, "Goods", Set.of(2));
+        var research = facilityOf(owner);
+        var was = settingsOf(owner, id);
+        editing.configure(owner, id, 0, new AnalysisSettings(null, research, was.builder(), was.haulingPerCubicMeter(),
+                was.materialPrice(), was.parts(), was.selling(), was.fees()), Set.of(2));
+        runs.run(owner, id);
+        assertThat(queries.get(owner, id).resultOutOfDate()).isFalse();
+
+        jdbc.sql("UPDATE facility SET updated_at = clock_timestamp() + interval '1 second' WHERE public_id = :id")
+                .param("id", research.value()).update();
+        assertThat(queries.get(owner, id).resultOutOfDate()).isTrue();
+
+        // the change is in the past again, and a new run takes it in
+        jdbc.sql("UPDATE facility SET updated_at = clock_timestamp() - interval '1 hour' WHERE public_id = :id")
+                .param("id", research.value()).update();
+        runs.run(owner, id);
+        assertThat(queries.get(owner, id).resultOutOfDate()).isFalse();
+        jdbc.sql("DELETE FROM facility WHERE public_id = :id").param("id", research.value()).update();
+        assertThat(settingsOf(owner, id).researchFacility()).isNull();
+        assertThat(queries.get(owner, id).resultOutOfDate()).isTrue();
     }
 
     @Test
@@ -243,6 +291,11 @@ class AnalysisIT extends IntegrationTest {
         assertThatThrownBy(() -> runs.run(other, id)).isInstanceOf(AnalysisNotFoundException.class);
         assertThatThrownBy(() -> editing.configure(owner, id, 0, chosen(theirs), Set.of()))
                 .isInstanceOf(FacilityNotFoundException.class);
+        // nor as the research facility alone
+        var was = settingsOf(owner, id);
+        assertThatThrownBy(() -> editing.configure(owner, id, 0, new AnalysisSettings(null, theirs, was.builder(),
+                was.haulingPerCubicMeter(), was.materialPrice(), was.parts(), was.selling(), was.fees()), Set.of()))
+                .isInstanceOf(FacilityNotFoundException.class);
         assertThat(queries.get(owner, id).analysis().name()).isEqualTo("Mine");
         assertThat(queries.rows(owner, id)).hasSize(2);
     }
@@ -289,6 +342,56 @@ class AnalysisIT extends IntegrationTest {
         assertThat(run.pricesAsOf()).isEqualTo(PRICED_AT);
         assertThat(run.version()).isZero();
         assertThat(run.withFacility()).isFalse();
+    }
+
+    @Autowired
+    com.eveassist.industry.internal.facility.application.FacilityEditing facilityEditing;
+
+    /** A Raitaru (the Thukker rig is medium, as the Raitaru) in low-sec with no index, no SCC and no typed bonus, so that only its rigs and services show. */
+    private FacilityId raitaruWith(Viewer viewer, java.util.List<com.eveassist.sde.TypeId> rigs,
+            java.util.Set<com.eveassist.industry.internal.facility.domain.FacilityService> services) {
+        var zero = BigDecimal.ZERO;
+        var terms = new com.eveassist.industry.internal.costing.domain.FacilityTerms(zero, zero, zero, zero, zero, zero, zero, zero);
+        return facilityEditing.add(viewer, new com.eveassist.industry.internal.facility.application.FacilityValues("Low Raitaru",
+                com.eveassist.industry.internal.facility.domain.StructureType.RAITARU.structure(), terms, null,
+                com.eveassist.sde.SecurityBand.LOW, Map.of(), rigs, Map.of(), services));
+    }
+
+    @Test
+    void aRigTheFacilityListsCountsForTheProductsItCovers() {
+        var owner = owner();
+        // the Thukker rig takes 3.7% x 1.9 off the materials of the component's group in low-sec; the hauler is not covered
+        var facility = raitaruWith(owner, java.util.List.of(new com.eveassist.sde.TypeId(45640)),
+                java.util.Set.of(com.eveassist.industry.internal.facility.domain.FacilityService.MANUFACTURING_PLANT));
+        var id = editing.create(owner, "Goods", Set.of(2));
+        var was = settingsOf(owner, id);
+        editing.configure(owner, id, 0, new AnalysisSettings(facility, was.builder(), was.haulingPerCubicMeter(), was.materialPrice(),
+                was.parts(), was.selling(), was.fees()), Set.of(2));
+
+        runs.run(owner, id);
+
+        // 10 runs at ME 10 and 7.03%: 100 x 0.9 x 0.9297 = 83.67, so 84 tritanium at 5, and 41.84, so 42 of the mineral at 10
+        is(row(owner, id, COMPONENT).costPerUnit(), "84");
+        assertThat(row(owner, id, COMPONENT).warnings()).extracting(AnalysisRow.Warning::kind)
+                .doesNotContain(ItemWarning.Kind.NOT_OFFERED, ItemWarning.Kind.MISSING_COST_INDEX);
+    }
+
+    @Test
+    void aFacilityThatDoesNotBuildLeavesItsItemsWithoutACost() {
+        var owner = owner();
+        var facility = raitaruWith(owner, java.util.List.of(),
+                java.util.Set.of(com.eveassist.industry.internal.facility.domain.FacilityService.RESEARCH_LAB));
+        var id = editing.create(owner, "Goods", Set.of(2));
+        var was = settingsOf(owner, id);
+        editing.configure(owner, id, 0, new AnalysisSettings(facility, was.builder(), was.haulingPerCubicMeter(), was.materialPrice(),
+                was.parts(), was.selling(), was.fees()), Set.of(2));
+
+        runs.run(owner, id);
+
+        var component = row(owner, id, COMPONENT);
+        assertThat(component.costPerUnit()).isNull();
+        assertThat(component.marginPercent()).isNull();
+        assertThat(component.warnings()).extracting(AnalysisRow.Warning::kind).contains(ItemWarning.Kind.NOT_OFFERED);
     }
 
     @Test
@@ -344,23 +447,147 @@ class AnalysisIT extends IntegrationTest {
     }
 
     @Test
-    void onlyLevelOneProductsAreRanked() {
+    void anInventedProductIsRankedFromCopiesInventedFromItsCheapestSource() {
         var owner = owner();
-        // branch 4 holds a tech II freighter, a silo that needs itself and a level one drone
+        // branch 4 holds a tech II freighter whose blueprint is invented, a silo that needs itself and a level one drone
         var id = editing.create(owner, "Others", Set.of(4));
+        price(FREIGHTER, "100000", "100000");
+        price(TEST_SCIENCE, "100", "100");
+        price(OTHER_SCIENCE, "50", "50");
+        store();
 
-        assertThat(runs.run(owner, id)).isEqualTo(1);
+        assertThat(runs.run(owner, id)).isEqualTo(2);
 
-        assertThat(queries.rows(owner, id)).extracting(AnalysisRow::typeId).containsExactly(DRONE.value());
-        assertThat(queries.get(owner, id).lastRun()).isNotNull();
+        // from the hauler's blueprint, which NPCs sell: 8 datacores, 800, at 25% x 1.4583 = 36.46% for 3 runs is 731.43
+        // a run; the drone's, which no NPC sells and no contract offers, is no source. One run of 5 tritanium at 5 is 25
+        var freighter = row(owner, id, FREIGHTER);
+        assertThat(freighter.costPerUnit()).isCloseTo(new BigDecimal("756.43"), org.assertj.core.data.Offset.offset(new BigDecimal("0.5")));
+        assertThat(freighter.unobtainable()).isFalse();
+        assertThat(freighter.warnings()).extracting(AnalysisRow.Warning::kind)
+                .contains(ItemWarning.Kind.INVENTION_ESTIMATED, ItemWarning.Kind.NO_RESEARCH_FACILITY)
+                .doesNotContain(ItemWarning.Kind.CONTRACT_BLUEPRINT);
+
+        // the copy kept, and the time to invent it, which a level one item has none of
+        assertThat(queries.breakdown(owner, id, FREIGHTER.value()).invented()).singleElement().satisfies(copy -> {
+            assertThat(copy.sourceName()).isEqualTo("Test Hauler");
+            assertThat(copy.decryptorTypeId()).isNull();
+            assertThat(copy.runs()).isEqualTo(3);
+            assertThat(copy.techOneCopyBought()).isFalse();
+            // 1 run from 3-run copies at 36.46%: 0.914 attempts
+            assertThat(copy.attempts()).isCloseTo(new BigDecimal("0.9143"), org.assertj.core.data.Offset.offset(new BigDecimal("0.0001")));
+        });
+        assertThat(freighter.inventionSeconds()).isPositive();
+        assertThat(row(owner, id, DRONE).inventionSeconds()).isNull();
+        assertThat(queries.breakdown(owner, id, DRONE.value()).invented()).isEmpty();
+
+        // a copy of the drone's blueprint at 10 a run: 300 of datacores and 10, at 43.75% for 1 run, is 708.57 a run
+        contracts(new PublicContract(9_700_101, "item_exchange", new BigDecimal("50"), 5, Instant.now().minusSeconds(60),
+                Instant.now().plusSeconds(86400), 60003760L, 0.01));
+        runs.run(owner, id);
+
+        var fromContract = row(owner, id, FREIGHTER);
+        assertThat(fromContract.costPerUnit()).isCloseTo(new BigDecimal("733.57"), org.assertj.core.data.Offset.offset(new BigDecimal("0.5")));
+        assertThat(fromContract.warnings()).contains(new AnalysisRow.Warning(ItemWarning.Kind.CONTRACT_BLUEPRINT, DRONE.value(), "Zeta Drone"));
+        assertThat(queries.breakdown(owner, id, FREIGHTER.value()).invented()).singleElement()
+                .satisfies(copy -> assertThat(copy.techOneCopyBought()).isTrue());
+
+        // a breakdown stored before invented copies were kept reads as having none
+        jdbc.sql("UPDATE analysis_result SET breakdown = breakdown - 'invented' WHERE type_id = :type AND analysis_id = "
+                        + "(SELECT id FROM analysis WHERE public_id = :id)").param("type", FREIGHTER.value()).param("id", id.value()).update();
+        assertThat(queries.breakdown(owner, id, FREIGHTER.value()).invented()).isEmpty();
     }
 
     private void contracts(PublicContract... offered) {
+        contractsFor(DRONE_BLUEPRINT, offered);
+    }
+
+    /** Each contract offers a copy of the blueprint: 5 runs at ME 0 and TE 0. */
+    private void contractsFor(TypeId blueprint, PublicContract... offered) {
         for (var contract : offered) {
-            // a copy of the drone's blueprint: 5 runs at ME 0 and TE 0
-            esi.contract(contract, List.of(new PublicContractItem(1, DRONE_BLUEPRINT.value(), 1, true, true, 0, 0, 5)));
+            esi.contract(contract, List.of(new PublicContractItem(1, blueprint.value(), 1, true, true, 0, 0, 5)));
         }
         market.refreshContracts(100);
+    }
+
+    @Test
+    void aPolarizedWeaponIsRankedAndChargedForItsBlueprintFromContracts() {
+        var owner = owner();
+        // branch 5 holds the Polarized weapon, a Tech II item whose blueprint cannot be invented
+        var id = editing.create(owner, "Sleeper", Set.of(5));
+        price(POLARIZED, "1000", "900");
+        store();
+        contractsFor(POLARIZED_BLUEPRINT, new PublicContract(9_700_101, "item_exchange", new BigDecimal("1000"), 5,
+                Instant.now().minusSeconds(60), Instant.now().plusSeconds(86400), 60003760L, 0.01));
+
+        runs.run(owner, id);
+
+        // 200 a run. 10 runs at ME 0 use 100 tritanium at 5, and the copy costs 2,000: 250 a weapon
+        var weapon = row(owner, id, POLARIZED);
+        is(weapon.costPerUnit(), "250");
+        assertThat(weapon.unobtainable()).isFalse();
+        assertThat(weapon.warnings()).extracting(AnalysisRow.Warning::kind).contains(ItemWarning.Kind.CONTRACT_BLUEPRINT);
+    }
+
+    @Test
+    void aPolarizedWeaponNoContractOffersIsListedWithoutAMarginAndNotAsUnobtainable() {
+        var owner = owner();
+        var id = editing.create(owner, "Sleeper", Set.of(5));
+        price(POLARIZED, "1000", "900");
+        store();
+        contractsFor(POLARIZED_BLUEPRINT);
+
+        runs.run(owner, id);
+
+        var weapon = row(owner, id, POLARIZED);
+        assertThat(weapon.unobtainable()).isFalse();
+        assertThat(weapon.marginPercent()).isNull();
+        assertThat(weapon.costPerUnit()).isNull();
+        assertThat(weapon.warnings()).extracting(AnalysisRow.Warning::kind).contains(ItemWarning.Kind.UNPRICED_BLUEPRINT);
+        // listed, as an item without a margin is at first
+        assertThat(queries.result(owner, id).rows()).extracting(AnalysisRow::typeId).containsExactly(POLARIZED.value());
+        assertThat(queries.result(owner, id).unobtainable()).isZero();
+    }
+
+    @Test
+    void aPolarizedWeaponNoContractOffersNowIsChargedAtTheLastPriceFoundAndSaysWhen() {
+        var owner = owner();
+        var id = editing.create(owner, "Sleeper", Set.of(5));
+        price(POLARIZED, "1000", "900");
+        store();
+        contractsFor(POLARIZED_BLUEPRINT, new PublicContract(9_700_102, "item_exchange", new BigDecimal("1000"), 5,
+                Instant.now().minusSeconds(60), Instant.now().plusSeconds(86400), 60003760L, 0.01));
+        var found = market.lastBpcPrices(List.of(POLARIZED_BLUEPRINT), 0, 0).get(POLARIZED_BLUEPRINT).asOf();
+        esi.withdrawContracts();
+        market.refreshContracts(100);
+
+        runs.run(owner, id);
+
+        // as when the contract was there: 200 a run, so 250 a weapon
+        var weapon = row(owner, id, POLARIZED);
+        is(weapon.costPerUnit(), "250");
+        assertThat(weapon.warnings()).extracting(AnalysisRow.Warning::kind)
+                .contains(ItemWarning.Kind.CONTRACT_BLUEPRINT, ItemWarning.Kind.EARLIER_CONTRACT_PRICE)
+                .doesNotContain(ItemWarning.Kind.UNPRICED_BLUEPRINT);
+        assertThat(queries.breakdown(owner, id, POLARIZED.value()).built())
+                .extracting(AnalysisBreakdownV1.Built::me, AnalysisBreakdownV1.Built::earlierPriceFrom)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(0, found));
+    }
+
+    @Test
+    void anotherBlueprintNoContractOffersNowIsStillUnobtainableWhateverItsLastPrice() {
+        var owner = owner();
+        var id = editing.create(owner, "Drones", Set.of(4));
+        price(DRONE, "1000", "900");
+        store();
+        contracts(new PublicContract(9_700_103, "item_exchange", new BigDecimal("1000"), 5, Instant.now().minusSeconds(60),
+                Instant.now().plusSeconds(86400), 60003760L, 0.01));
+        esi.withdrawContracts();
+        market.refreshContracts(100);
+
+        runs.run(owner, id);
+
+        assertThat(market.lastBpcPrices(List.of(DRONE_BLUEPRINT), 0, 0)).containsKey(DRONE_BLUEPRINT);
+        assertThat(row(owner, id, DRONE).unobtainable()).isTrue();
     }
 
     @Test
@@ -395,12 +622,13 @@ class AnalysisIT extends IntegrationTest {
         runs.run(owner, id);
 
         assertThat(row(owner, id, DRONE).unobtainable()).isTrue();
-        assertThat(queries.result(owner, id).rows()).isEmpty();
+        // the invented freighter beside it has no sale price here: it is listed, without a margin
+        assertThat(queries.result(owner, id).rows()).extracting(AnalysisRow::typeId).containsExactly(FREIGHTER.value());
         assertThat(queries.result(owner, id).unobtainable()).isEqualTo(1);
 
         editing.filter(owner, id, new ResultFilters(10, new BigDecimal("10000000"), true, true));
 
-        assertThat(queries.result(owner, id).rows()).extracting(AnalysisRow::typeId).containsExactly(DRONE.value());
+        assertThat(queries.result(owner, id).rows()).extracting(AnalysisRow::typeId).contains(DRONE.value());
     }
 
     private void traded(TypeId type, String average, long volume, int days) {
@@ -408,6 +636,43 @@ class AnalysisIT extends IntegrationTest {
         history.store(TradeHub.JITA.regionId(), type, java.util.stream.IntStream.range(0, days)
                 .mapToObj(back -> new MarketHistoryDay(latest.minusDays(back), new BigDecimal(average), new BigDecimal(average),
                         new BigDecimal(average), volume, 1)).toList(), List.of(), PRICED_AT);
+    }
+
+    /** Layout B of documentation/mockups/analysis-sell-depth.html, chosen by the developer on 2026-12-04. */
+    @Test
+    void aRunKeepsWhatTheMarketSaidOfEachSalePriceAndTheMarginAtThePricesItGives() {
+        var owner = owner();
+        var id = editing.create(owner, "Goods", Set.of(2));
+        // three Jita asks, the cheapest changed 3 minutes before the book was read, and 433 units elsewhere from 1,000
+        snapshot.replace(TradeHub.JITA.regionId(), prices,
+                Map.of(HAULER, new SellDepth(3, PRICED_AT.minusSeconds(180), new BigDecimal("1000.00"), 433L)), PRICED_AT);
+        // 15 days of 100 units at 1,200
+        traded(HAULER, "1200", 100, 15);
+
+        runs.run(owner, id);
+
+        var market = queries.breakdown(owner, id, HAULER.value()).market();
+        assertThat(market.pricesAsOf()).isEqualTo(PRICED_AT);
+        assertThat(market.hubSellOrders()).isEqualTo(3);
+        assertThat(market.sellPriceSetAt()).isEqualTo(PRICED_AT.minusSeconds(180));
+        is(market.outsideLowestSell(), "1000");
+        assertThat(market.outsideUnitsBelowSell()).isEqualTo(433L);
+        is(market.tradedAverage(), "1200");
+        is(market.unitsPerDay(), "100");
+        is(market.costPerUnit(), "612");
+        is(market.marginAtSale(), "82.885");
+        // fees take 4.875%: 951.25 less 612 is 339.25 of 1,000; 1,141.50 less 612 is 529.50 of 1,200
+        is(market.marginAtOutsideLowest(), "33.925");
+        is(market.marginAtTradedAverage(), "44.125");
+
+        // a price stored without its depth, and an item that has not traded: the figures are there, but empty
+        var component = queries.breakdown(owner, id, COMPONENT.value()).market();
+        assertThat(component.pricesAsOf()).isEqualTo(PRICED_AT);
+        assertThat(component.hubSellOrders()).isNull();
+        assertThat(component.outsideLowestSell()).isNull();
+        assertThat(component.tradedAverage()).isNull();
+        assertThat(component.marginAtOutsideLowest()).isNull();
+        is(component.marginAtSale(), "50.125");
     }
 
     @Test
@@ -487,7 +752,7 @@ class AnalysisIT extends IntegrationTest {
         var owner = owner();
         var id = editing.create(owner, "Goods", Set.of(2));
         var facility = facilityOf(owner);
-        jdbc.sql("UPDATE facility SET system_cost_index_percent = 5, scc_surcharge_percent = 0 WHERE public_id = :id").param("id", facility.value()).update();
+        jdbc.sql("WITH i AS (UPDATE facility_index SET index_percent = 5 WHERE activity = 'manufacturing' AND facility_id = (SELECT id FROM facility WHERE public_id = :id)) UPDATE facility SET scc_surcharge_percent = 0 WHERE public_id = :id").param("id", facility.value()).update();
         var was = settingsOf(owner, id);
         editing.configure(owner, id, 0, new AnalysisSettings(facility, was.builder(), was.haulingPerCubicMeter(),
                 was.materialPrice(), was.parts(), was.selling(), was.fees()), Set.of(2));
@@ -554,7 +819,7 @@ class AnalysisIT extends IntegrationTest {
                 .filter(sections -> sections.containsKey("analyses")).findFirst().orElseThrow().get("analyses");
 
         assertThat(exported).singleElement().satisfies(analysis -> {
-            assertThat(analysis).containsEntry("name", "Goods").containsEntry("facility", "Azbel")
+            assertThat(analysis).containsEntry("name", "Goods").containsEntry("facility", "Azbel").containsEntry("researchFacility", "Azbel")
                     .containsEntry("sellingBasis", "buy_order");
             assertThat((BigDecimal) analysis.get("flatFee")).isEqualByComparingTo("2500");
             assertThat(analysis).containsEntry("minDaysTraded", 7).containsEntry("showUnobtainableBlueprints", true)
@@ -571,6 +836,49 @@ class AnalysisIT extends IntegrationTest {
             assertThat(jdbc.sql("SELECT count(*) FROM " + table + " WHERE analysis_id = :id").param("id", row)
                     .query(Integer.class).single()).as(table).isZero();
         }
+    }
+
+    /** The panel beside the list (option C of documentation/mockups/analysis-filtering.html, the developer, 2026-12-03). */
+    @Test
+    void thePanelsFiltersAreKeptWithTheAnalysisAndChooseFromTheStoredResultByTheSde() {
+        var owner = owner();
+        var id = editing.create(owner, "Everything", Set.of(2, 4));
+        price(FREIGHTER, "100000", "100000");
+        price(TEST_SCIENCE, "100", "100");
+        price(OTHER_SCIENCE, "50", "50");
+        store();
+        runs.run(owner, id);
+        var everything = queries.result(owner, id).total();
+
+        var chosen = new ResultFilters(0, BigDecimal.ZERO, true, true, "  ZETA ", Set.of(4), Set.of(com.eveassist.sde.TechLevel.TWO), true, false);
+        editing.filter(owner, id, chosen);
+
+        var kept = queries.get(owner, id).analysis().filters();
+        assertThat(kept.name()).isEqualTo("ZETA");
+        assertThat(kept.groups()).containsExactly(4);
+        assertThat(kept.techLevels()).containsExactly(com.eveassist.sde.TechLevel.TWO);
+        assertThat(kept.onlyInvented()).isTrue();
+        // only the invented freighter: a Zeta, in group 4, tech II
+        var list = queries.result(owner, id);
+        assertThat(list.rows()).extracting(AnalysisRow::typeId).containsExactly(FREIGHTER.value());
+        assertThat(list.notMatching()).isEqualTo(everything - 1);
+
+        // the panel counts the whole result, whatever is filtered
+        var panel = queries.panel(owner, id);
+        assertThat(panel.groups()).extracting(BranchNode::id).contains(2, 4);
+        assertThat(panel.invented()).isEqualTo(1);
+        assertThat(panel.at(com.eveassist.sde.TechLevel.TWO)).isEqualTo(1);
+        assertThat(panel.groups().stream().mapToInt(BranchNode::items).sum()).isEqualTo(everything);
+
+        var exported = accountData.stream().map(source -> source.sections(owner.accountId()))
+                .filter(sections -> sections.containsKey("analyses")).findFirst().orElseThrow().get("analyses");
+        assertThat(exported).singleElement().satisfies(analysis -> assertThat(analysis).containsEntry("filterName", "ZETA")
+                .containsEntry("filterMarketGroups", List.of(4)).containsEntry("filterTechLevels", List.of("two"))
+                .containsEntry("filterOnlyInvented", true).containsEntry("filterHideNoFigure", false));
+
+        // cleared, everything is listed again
+        editing.filter(owner, id, new ResultFilters(0, BigDecimal.ZERO, true, true));
+        assertThat(queries.result(owner, id).rows()).hasSize(everything);
     }
 
     @Test
@@ -596,7 +904,8 @@ class AnalysisIT extends IntegrationTest {
         runs.run(owner, id);
         assertThat(queries.get(owner, id).resultOutOfDate()).isFalse();
 
-        jdbc.sql("UPDATE facility SET system_cost_index_percent = 8, updated_at = clock_timestamp() + interval '1 second' WHERE public_id = :id")
+        jdbc.sql("WITH i AS (UPDATE facility_index SET index_percent = 8 WHERE activity = 'manufacturing' AND facility_id = (SELECT id FROM facility WHERE public_id = :id)) "
+                + "UPDATE facility SET updated_at = clock_timestamp() + interval '1 second' WHERE public_id = :id")
                 .param("id", facility.value()).update();
 
         assertThat(queries.get(owner, id).resultOutOfDate()).isTrue();
@@ -606,7 +915,7 @@ class AnalysisIT extends IntegrationTest {
     @Test
     void amountsFarAboveAnyRealOneAreRefusedAsTheyAreEntered() {
         var huge = new BigDecimal("1e19");
-        var was = AnalysisSettings.from(com.eveassist.industry.internal.project.domain.ProjectConfig.defaults());
+        var was = AnalysisSettings.from(com.eveassist.industry.internal.project.domain.ProjectConfig.defaults(), null);
 
         assertThatThrownBy(() -> new ResultFilters(1, huge, false, true).requireEnterable()).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new Fees(BigDecimal.ONE, BigDecimal.ONE, huge).requireEnterable())
@@ -637,7 +946,7 @@ class AnalysisIT extends IntegrationTest {
                 was.materialPrice(), was.parts(), was.selling(), was.fees()), Set.of(2));
         // the change is saved after the run has read the facility and before it ends
         doAnswer(call -> {
-            jdbc.sql("UPDATE facility SET system_cost_index_percent = 8, updated_at = clock_timestamp() WHERE public_id = :id")
+            jdbc.sql("WITH i AS (UPDATE facility_index SET index_percent = 8 WHERE activity = 'manufacturing' AND facility_id = (SELECT id FROM facility WHERE public_id = :id)) UPDATE facility SET updated_at = clock_timestamp() WHERE public_id = :id")
                     .param("id", facility.value()).update();
             return call.callRealMethod();
         }).when(adjustedPrices).refresh();

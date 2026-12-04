@@ -73,7 +73,53 @@ public class AnalysisQueries {
     /** The stored result as the analysis's filters list it. */
     public ResultList result(Viewer viewer, AnalysisId id) {
         var filters = get(viewer, id).analysis().filters();
-        return filtering.apply(analyses.rows(viewer, id), filters);
+        var facts = facts();
+        return filtering.apply(analyses.rows(viewer, id), filters, type -> facts.getOrDefault(type, ItemFacts.UNKNOWN));
+    }
+
+    /**
+     * What the panel beside a result offers: the market groups its items are in, as a tree with how many items each holds,
+     * and how many items each other choice would keep. Counted over the whole result, whatever is filtered.
+     */
+    public ResultPanel panel(Viewer viewer, AnalysisId id) {
+        get(viewer, id);
+        var rows = analyses.rows(viewer, id);
+        var facts = facts();
+        var counts = new HashMap<Integer, Integer>();
+        var levels = new java.util.EnumMap<com.eveassist.sde.TechLevel, Integer>(com.eveassist.sde.TechLevel.class);
+        int invented = 0;
+        int noFigure = 0;
+        for (var row : rows) {
+            var item = facts.getOrDefault(row.typeId(), ItemFacts.UNKNOWN);
+            item.groups().forEach(group -> counts.merge(group, 1, Integer::sum));
+            if (item.techLevel() != null) {
+                levels.merge(item.techLevel(), 1, Integer::sum);
+            }
+            invented += item.invented() ? 1 : 0;
+            noFigure += row.warnings().stream().anyMatch(warning -> warning.kind().category()
+                    == com.eveassist.industry.internal.analysis.domain.ItemWarning.Category.NO_FIGURE) ? 1 : 0;
+        }
+        var children = sde.marketGroups().stream().filter(group -> counts.containsKey(group.id()))
+                .collect(Collectors.groupingBy(group -> Optional.ofNullable(group.parent())));
+        return new ResultPanel(nodes(null, children, counts), levels, invented, noFigure);
+    }
+
+    /** For every product on the market, by type id: its group and those above it, its tech level, and whether it is invented. */
+    private Map<Integer, ItemFacts> facts() {
+        var groups = sde.marketGroups();
+        var parents = new HashMap<Integer, Integer>();
+        groups.stream().filter(group -> group.parent() != null).forEach(group -> parents.put(group.id(), group.parent()));
+        var roots = groups.stream().filter(group -> group.parent() == null).map(MarketGroup::id).toList();
+        var facts = new HashMap<Integer, ItemFacts>();
+        for (var product : sde.marketProductsUnder(roots)) {
+            var above = new java.util.HashSet<Integer>();
+            for (Integer group = product.marketGroup(); group != null; group = parents.get(group)) {
+                above.add(group);
+            }
+            facts.put(product.type().value(), new ItemFacts(above, product.techLevel(),
+                    sde.productKind(product.type()).map(kind -> kind.invented()).orElse(false)));
+        }
+        return facts;
     }
 
     public AnalysisBreakdownV1 breakdown(Viewer viewer, AnalysisId id, int typeId) {

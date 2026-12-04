@@ -9,7 +9,9 @@ import com.eveassist.industry.internal.costing.domain.JobTerms;
 import com.eveassist.industry.internal.costing.domain.PlanPrice;
 import com.eveassist.industry.internal.costing.domain.ProductSkill;
 import com.eveassist.industry.internal.facility.application.FacilityNotFoundException;
-import com.eveassist.industry.internal.facility.application.FacilityTermsLookup;
+import com.eveassist.industry.internal.facility.application.ActivityTerms;
+import com.eveassist.industry.internal.facility.application.FacilityJobTerms;
+import com.eveassist.sde.IndustryActivity;
 import com.eveassist.industry.internal.project.application.ProjectChangedException;
 import com.eveassist.industry.internal.project.application.ProjectEntry;
 import com.eveassist.industry.internal.project.application.ProjectNotFoundException;
@@ -59,13 +61,13 @@ public class ProjectCostings {
 
     private final ProjectRepository projects;
     private final ProjectRecipes recipes;
-    private final FacilityTermsLookup facilities;
+    private final FacilityJobTerms facilities;
     private final AdjustedPriceService adjustedPrices;
     private final ProjectCostingRepository costings;
     private final Clock clock;
     private final String appCommit;
 
-    ProjectCostings(ProjectRepository projects, ProjectRecipes recipes, FacilityTermsLookup facilities,
+    ProjectCostings(ProjectRepository projects, ProjectRecipes recipes, FacilityJobTerms facilities,
             AdjustedPriceService adjustedPrices, ProjectCostingRepository costings, Clock clock,
             @Value("${eveassist.build.commit:dev}") String appCommit) {
         this.projects = projects;
@@ -128,7 +130,7 @@ public class ProjectCostings {
         var config = project.config();
         Map<TypeId, ProjectBuild> builds = new HashMap<>();
         var noFacility = new ArrayList<ProjectWarning>();
-        Map<FacilityId, FacilityTerms> read = new HashMap<>();
+        Map<FacilityId, java.util.function.Function<TypeId, ActivityTerms>> read = new HashMap<>();
         for (var type : recipes.builtItems(project)) {
             var item = project.items().getOrDefault(type, ProjectItem.typed(type));
             if (item.source() == BlueprintSource.OWNED) {
@@ -139,8 +141,14 @@ public class ProjectCostings {
             if (facilityId == null) {
                 noFacility.add(new ProjectWarning(Kind.NO_FACILITY, type));
             } else {
-                facility = read.computeIfAbsent(facilityId,
-                        key -> facilities.termsOf(viewer, key).orElseThrow(FacilityNotFoundException::new));
+                // the facility read once, and each item's terms its own: its rigs and its tax may differ
+                var terms = read.computeIfAbsent(facilityId, key -> facilities.forActivity(viewer, key, IndustryActivity.MANUFACTURING)
+                        .orElseThrow(FacilityNotFoundException::new)).apply(type);
+                switch (terms) {
+                    case ActivityTerms.Ready ready -> facility = ready.terms();
+                    case ActivityTerms.MissingIndex ignored -> noFacility.add(new ProjectWarning(Kind.MISSING_COST_INDEX, type));
+                    case ActivityTerms.NotOffered ignored -> noFacility.add(new ProjectWarning(Kind.NOT_OFFERED, type));
+                }
             }
             var builder = new BuilderTerms(config.builder().industry(), config.builder().advancedIndustry(), productSkills(type, config.builder()),
                     config.builder().implantTimePercent());

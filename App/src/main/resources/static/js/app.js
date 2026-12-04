@@ -110,24 +110,141 @@
         }
     });
 
-    // The facility form's "Fill the structure's bonuses" button copies the chosen structure's materials, time and job fee bonuses (which the page
-    // puts on the option as data-material, data-time and data-cost) into the form's fields. "Not said" has none, so it does nothing. The fields
-    // are told they changed, so that the form says it has unsaved changes.
+    // The facility page (templates/facilities/editor.html) draws its parts again from what its form holds, before it is
+    // saved: a change of the structure or the band draws what can be fitted, and choosing a system (a button that says
+    // data-pick-system, empty for none) draws the place too, with the indices kept for that system. Any change draws the
+    // summary. The form's "parts" field says which, and the hidden #facility-redraw sends the form when told. Choosing an
+    // NPC station proposes its 0.25% tax in every category still empty or 0.
+    function redrawFacility(form, parts) {
+        form.elements.parts.value = parts;
+        document.body.dispatchEvent(new CustomEvent('facility-redraw'));
+    }
+
+    document.addEventListener('change', event => {
+        const form = event.target.form;
+        const name = event.target.name;
+        if (!form || !form.hasAttribute('data-facility-form') || name === 'systemSearch') {
+            return;
+        }
+        if (name === 'structure' && event.target.value === 'npc_station') {
+            form.querySelectorAll('input[name^="tax-"]').forEach(input => {
+                if (input.value === '' || Number(input.value) === 0) {
+                    input.value = '0.25';
+                }
+            });
+        }
+        const parts = name === 'solarSystemId' ? 'place,fitting,summary'
+            : name === 'structure' || name === 'securityBand' ? 'fitting,summary' : 'summary';
+        redrawFacility(form, parts);
+    });
+
+    // The filters of an analysis's result come in two layouts, a panel beside the list and chips above it, of the same fields
+    // (templates/analyses/page.html). Only the one in use is enabled, as a disabled fieldset is not sent; switching copies what
+    // is chosen into the other, and the layout is kept in this browser. Without storage, or without script, it is the panel.
+    const FILTER_LAYOUT_KEY = 'eveassist.analysis.filterLayout';
+
+    function filterLayout(form, layout, copy) {
+        const from = form.querySelector(`fieldset[data-panel]:not([data-panel="${layout}"])`);
+        const to = form.querySelector(`fieldset[data-panel="${layout}"]`);
+        if (!from || !to) {
+            return;
+        }
+        if (copy) {
+            to.querySelectorAll('input[type=search]').forEach(input => input.value = from.querySelector('input[type=search]')?.value ?? '');
+            to.querySelectorAll('input[type=checkbox]').forEach(input => {
+                input.checked = !!from.querySelector(`input[type=checkbox][name="${input.name}"][value="${input.value}"]:checked`);
+            });
+        }
+        from.disabled = true;
+        from.classList.add('hidden');
+        to.disabled = false;
+        to.classList.remove('hidden');
+        if (layout === 'top') {
+            to.classList.add('flex');
+        }
+        form.dataset.layout = layout;
+        form.querySelectorAll('[data-filter-layout]').forEach(button => button.classList.toggle('btn-ghost', button.dataset.filterLayout !== layout));
+    }
+
     document.addEventListener('click', event => {
-        const button = event.target.closest('button[data-fill-structure]');
-        if (!button) {
+        const button = event.target.closest('[data-filter-layout]');
+        if (!button?.form) {
             return;
         }
-        const form = button.closest('form');
-        const option = form.querySelector('select[name=structureType]')?.selectedOptions[0];
-        if (!option || option.dataset.time === undefined) {
+        filterLayout(button.form, button.dataset.filterLayout, true);
+        try {
+            localStorage.setItem(FILTER_LAYOUT_KEY, button.dataset.filterLayout);
+        } catch (ignored) {
+            // nothing to do: the layout is just not kept
+        }
+    });
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const form = document.querySelector('#filter-form');
+        let layout = null;
+        try {
+            layout = localStorage.getItem(FILTER_LAYOUT_KEY);
+        } catch (ignored) {
+            // the panel, as without storage
+        }
+        if (form && layout === 'top') {
+            filterLayout(form, 'top', false);
+        }
+    });
+
+    // "Clear these filters" empties the name and unticks what the filters chose, in the layout in use, then tells the form it
+    // changed once, so that the list is drawn again once.
+    document.addEventListener('click', event => {
+        const button = event.target.closest('[data-clear-panel]');
+        const panel = button?.closest('fieldset[data-panel]');
+        if (!panel) {
             return;
         }
-        [['structureMaterialPercent', 'material'], ['structureTimePercent', 'time'], ['structureCostPercent', 'cost']].forEach(([field, key]) => {
-            const input = form.elements[field];
-            input.value = option.dataset[key];
-            input.dispatchEvent(new Event('input', {bubbles: true}));
-        });
+        panel.querySelectorAll('input[type=search]').forEach(input => input.value = '');
+        panel.querySelectorAll('input[type=checkbox]').forEach(input => input.checked = false);
+        button.form?.dispatchEvent(new Event('change', {bubbles: true}));
+    });
+
+    // The solar system search works from the keyboard: Down goes from the box to the first system listed, Up and Down move
+    // along the list (Up from the first goes back to the box), and Enter picks the system with focus, a button. Enter in
+    // the box picks the first system listed: without this it would send the whole form and save the facility.
+    document.addEventListener('keydown', event => {
+        const box = event.target.closest?.('#system-search');
+        const item = event.target.closest?.('#system-results button');
+        if (!box && !item) {
+            return;
+        }
+        const buttons = [...document.querySelectorAll('#system-results button')];
+        if (box) {
+            if (event.key === 'ArrowDown' && buttons.length) {
+                event.preventDefault();
+                buttons[0].focus();
+            } else if (event.key === 'Enter') {
+                event.preventDefault();
+                buttons[0]?.click();
+            }
+            return;
+        }
+        const at = buttons.indexOf(item);
+        if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            buttons[Math.min(at + 1, buttons.length - 1)].focus();
+        } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            (at === 0 ? document.getElementById('system-search') : buttons[at - 1]).focus();
+        }
+    });
+
+    document.addEventListener('click', event => {
+        const button = event.target.closest('[data-pick-system]');
+        const form = button?.closest('form[data-facility-form]');
+        if (!form) {
+            return;
+        }
+        const system = form.elements.solarSystemId;
+        system.value = button.dataset.pickSystem;
+        // told it changed, so that the form says it has unsaved changes and the place is drawn again
+        system.dispatchEvent(new Event('change', {bubbles: true}));
     });
 
     // A <details data-section="name"> is a section of a page that the user can open and close. Whether it is open is kept in this browser (local
@@ -446,7 +563,14 @@
         showError(status === 409 ? 'conflict' : status === 422 ? 'invalid' : 'failed');
     });
 
-    document.addEventListener('htmx:error', () => showError('failed'));
+    // A request htmx cancels on purpose, because a newer one replaces it (hx-sync), did not fail: it is not said. Pressing
+    // Enter in the analysis's name filter did this, and showed "That did not work" for a filter that was saved (2026-12-04).
+    document.addEventListener('htmx:error', event => {
+        if (event.detail?.error?.name === 'AbortError') {
+            return;
+        }
+        showError('failed');
+    });
 
     // Units of a plan product. A number the plan cannot hold (not whole, below 1 or above the largest) is refused here with
     // the reason, and the number the plan holds is put back, so the box never shows what the plan does not have. The event
@@ -538,6 +662,60 @@
         const direction = current?.column === heading.cellIndex ? -current.direction : -1;
         sorts.set(body.id, {column: heading.cellIndex, direction});
         applySort(body);
+    });
+
+    // What opening an analysis item shows: its market, its build, or both. The choice is kept by the browser and set on the html
+    // element, where the stylesheet reads it, so that it holds for rows opened later and lists drawn again. Market when the
+    // browser keeps nothing (the developer, 2026-12-04).
+    const OPEN_SHOWS_KEY = 'eveassist.analysis.openShows';
+    const OPEN_SHOWS = ['market', 'build', 'both'];
+
+    function openShows() {
+        let shows = null;
+        try {
+            shows = localStorage.getItem(OPEN_SHOWS_KEY);
+        } catch (ignored) {
+            // Market, as without storage
+        }
+        return OPEN_SHOWS.includes(shows) ? shows : 'market';
+    }
+
+    function markOpenShows(shows) {
+        document.documentElement.dataset.analysisShows = shows;
+        document.querySelectorAll('button[data-open-shows]').forEach(button => {
+            const chosen = button.dataset.openShows === shows;
+            button.classList.toggle('btn-primary', chosen);
+            button.setAttribute('aria-pressed', String(chosen));
+        });
+    }
+
+    markOpenShows(openShows());
+    document.addEventListener('DOMContentLoaded', () => markOpenShows(openShows()));
+    // the list is drawn again when its filters change, with the switch in it
+    document.addEventListener('htmx:afterSettle', () => markOpenShows(openShows()));
+
+    document.addEventListener('click', event => {
+        const button = event.target.closest('button[data-open-shows]');
+        if (!button) {
+            return;
+        }
+        markOpenShows(button.dataset.openShows);
+        try {
+            localStorage.setItem(OPEN_SHOWS_KEY, button.dataset.openShows);
+        } catch (ignored) {
+            // nothing to do: the choice is just not kept
+        }
+    });
+
+    // With Market, an item's link shows or hides its own build.
+    document.addEventListener('click', event => {
+        const button = event.target.closest('[data-toggle-build]');
+        const why = button?.closest('.analysis-why');
+        if (!why) {
+            return;
+        }
+        why.classList.toggle('build-open');
+        button.setAttribute('aria-expanded', String(why.classList.contains('build-open')));
     });
 
     // The inventory list: a row opens and closes the row below it, where htmx loads the places the first time.

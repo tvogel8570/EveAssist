@@ -146,6 +146,9 @@ Decided with the developer on 2026-11-25 ([issue #64](https://github.com/tvogel8
 
 - Each account keeps **project defaults**, which a new project starts from and can change for itself: **every project setting except the buyer and the note** (price basis, hauling rate, contract fee,
   time value, quote step, quote mode, margin, premium, split policy and longest job, default facility, Industry, Advanced Industry, implant) and a level for **each time-saving skill any blueprint requires**.
+- **A default research facility** for copying and invention (decided 2026-12-02 for [market analysis
+  invention](market-analysis.md#invention), **built** 2026-12-03). A new analysis copies it (step 4). Projects use it when they invent.
+  The dropdown says which facilities offer neither copying nor invention.
 - They are edited on **one page of their own** (`/project-defaults`), linked from the Projects list and from the account page. A project has no "save as my defaults" button. The page can reset to the built-in values, after asking.
 - Layout (the developer chose it from [the mockup](../mockups/project-defaults.html) on 2026-11-26): **every setting visible**, grouped as Costing, Job splitting and Quote, then a **Builder** block, with **one Save** in a bar that stays in view. The
   skills are all listed in a section of the Builder block that is closed by default, **under the game's skill groups**, with **Set all** for a group.
@@ -172,7 +175,10 @@ Decided with the developer on 2026-11-17: **pick per built item, from owned blue
   every job that uses it, so two jobs on the same original do not wait for each other and nothing is reserved. A BPC's
   runs are still limited, as above.
 - **Blueprint cost per run.** A BPC bought or invented, or a copy made, adds its price per run built. A BPO adds nothing
-  by default; the user may set a per-run depreciation for it. Prices for bought BPCs come from
+  by default; the user may set a per-run depreciation for it. **A Tech II original** (the developer has several at
+  ME 10 / TE 20, 2026-12-03) is costed today as a typed item at its ME and TE with a cost per run of 0 or its
+  depreciation; a plan's simplified costing (ME 10 / TE 20, no blueprint cost) already matches such an original. Read
+  from the user's blueprints once step 5 links them. Prices for bought BPCs come from
   [contract prices](market-logistics.md#contract-prices).
 
 ### Facilities
@@ -192,6 +198,102 @@ structure's rigs.
 - The structure's and the rigs' bonus values change with game patches, so they live in a table that can be updated
   without code, and the values are checked against the game and the
   [EVE developer documentation](https://developers.eveonline.com/docs/) before use. Not hard-coded in this file.
+
+#### Activities, systems, rigs and taxes
+
+Decided with the developer on 2026-12-02, for [invention](market-analysis.md#invention) and for **reactions**, which
+come to EveAssist soon and which the facility screen is to allow for now. **Not built.** The game readings behind it are
+in [Costing components](costing-detail.md#r1-and-m1-a-reaction-and-a-manufacturing-job-in-one-wormhole-system-2026-12-02)
+(I1 to I3, C1, C2, R1, M1).
+
+- **Activities.** A facility serves **manufacturing, ME research, TE research, copying, invention and reactions**, each
+  with its own index and rig bonuses (the developer added ME and TE research, 2026-12-02). ESI names their indices
+  `manufacturing`, `researching_material_efficiency`, `researching_time_efficiency`, `copying`, `invention` and
+  `reaction`.
+- **The system cost index belongs to the solar system and the activity**, not the facility: every facility in a system
+  uses the same one (R1 and M1, two structures in J100640, showed the same 0.14%). It is typed once for the system, and
+  **typed for now** for every system, until [#103](https://github.com/tvogel8570/EveAssist/issues/103) reads known
+  space from ESI as this section says above. So a facility has a **solar system**.
+- **The system is optional** (the developer, 2026-12-02): a user may not want to say where they do industry. A facility
+  with no system has **its own indices**, typed on it and shared with no other facility, and a **security band** (high,
+  low, or null-sec and wormhole) chosen instead, which is all the rigs' scaling needs. Its rigs and taxes are as for any
+  other. Choosing a system later offers the facility's indices as the system's where the system has none.
+- **Rigs are recorded as the rigs themselves**, chosen from the SDE's rigs, and EveAssist works out their bonuses: time,
+  material and cost (attributes 2593 to 2595 for engineering rigs, 2713 and 2714 for reactor rigs), scaled by the
+  rig's own factor for the system's security (attributes 2355 to 2357: a copy rig ×2.1 in null-sec, a reactor rig ×1.1).
+  This replaces typing the scaled percents. Which products or reactions a rig applies to is in the SDE too
+  (`indModifierSources` and `indTargetFilters`, found 2026-12-02, see
+  [Invention](../architecture/invention.md#facilities-by-activity-and-the-research-facility)): a target filter of
+  product categories and groups, or the whole activity.
+- **A reactor rig's material bonus works as a manufacturing rig's** (the developer, 2026-12-02): it is not read, since
+  the developer's Tatara has no rig.
+- **Refineries are no longer one type.** The Tatara shortens reactions ×0.75 (SDE attribute 2721) and the Athanor does
+  not, so both are structure types, which changes the decision of 2026-11-26 for refineries. Neither has a job cost or
+  material bonus for reactions. Reactions run only in refineries.
+- **Taxes are set as the game's structure profiles set them** (the developer's screenshot of a profile, 2026-12-02): a
+  rate for each of **Biochemical Reactions, Hybrid Reactions, Composite Reactions, Manufacturing, Manufacturing –
+  Capitals, Manufacturing – Super Capitals, Research and Invention**. The owner sets a rate for each access list, and
+  the user types the rate that applies to them. ME and TE research are under **Research**, and copying is taken to be
+too, which has not been read.
+- **Layout: A, one form** (the developer chose it from [the mockup](../mockups/facility-activities.html) on 2026-12-02):
+  name, structure and system; the system's cost indices; rigs; taxes; and what a job there gets, worked out (**built**
+  2026-12-03, step 3f of [Invention](../architecture/invention.md)). Most users
+  have at most three structures, so a separate list of systems would be too much.
+  - **The indices are typed on the facility form and kept for the system.** Typing them on one facility changes them for
+    every other facility in that system, and a **new facility in a system that has them starts with them**. The form
+    says when other facilities share them.
+  - **Nice to have:** the solar system chosen from a list that **filters as the user types**.
+  - **Pasting the industry window's hovers** ([#104](https://github.com/tvogel8570/EveAssist/issues/104)), if it is
+    built, starts from this screen.
+  - **Where it lives** (the developer, 2026-12-03): `/facilities` lists the facilities, one line each (structure,
+    system, services, how old the indices are), and **Add** and **Edit** open the facility's own page,
+    `/facilities/{id}`, with the whole form.
+  - **The structure's bonuses come from the SDE** for any structure it knows, shown and not typed. Typed bonuses stay
+    only for "another Upwell structure, no bonus" and a structure not said. A facility whose typed bonuses differ from
+    its structure's keeps them, so that no cost changes.
+  - **The solar system** is found by a search that lists matches as the user types, and is picked with the mouse or
+    with the arrow keys and Enter (the developer, 2026-12-03).
+  - **Rigs** are offered only as the structure can fit them: its group and its size (a medium rig for a Raitaru, a large
+    one for an Azbel), as the SDE says (the developer saw both sizes offered, 2026-12-03).
+  - **"What a job here gets"** is worked out again as the form changes, before it is saved, with the costing's rules.
+- **Skills:** a reaction takes the Reactions skill (−4% a level); an analysis takes it at V, as the others.
+
+#### Services: what a facility offers
+
+Decided with the developer on 2026-12-03, generalizing the NPC stations' Factory and Laboratory below to every facility.
+**Not built.** The design and the SDE facts are in
+[Invention](../architecture/invention.md#facilities-by-activity-and-the-research-facility).
+
+- **A facility offers only the activities its services enable**, and a job of another activity there has **no cost** and
+  says the facility does not offer it, as for an NPC station without a Laboratory (N2). An Azbel cannot run reactions,
+  and a refinery without a Manufacturing Plant cannot build.
+- **An Upwell structure's services are its service modules**, chosen on the form from those it can fit (the SDE says
+  which): Manufacturing Plant, Research Lab (or the Hyasyoda Research Lab), Invention Lab, Capital Shipyard,
+  Supercapital Shipyard, and the Biochemical, Composite and Hybrid Reactors.
+- **What each enables** is taken from their names until read: the plant manufacturing, a Research Lab ME and TE research
+  and copying, the Invention Lab invention, a reactor its kind of reaction, and the shipyards capitals and super capitals.
+  Copying under the Research Lab, and capitals needing a shipyard, are to be read.
+- **Facilities that exist keep what they do**: each gets the manufacturing service, so no cost changes.
+
+#### NPC stations
+
+Decided with the developer on 2026-12-02, after a spike into NPC-station industry and the readings
+[N1 to N3](costing-detail.md#n1-to-n3-manufacturing-and-invention-in-npc-stations-2026-12-02). EveAssist is built for
+Upwell structures first, but other users build in NPC stations, and the costing needs little more for them. **Not
+built.**
+
+- **An NPC station is a structure type** (as today), with **no structure bonus** for any activity (N1 to N3).
+- **It has no rigs.** The form offers none for it, and a facility of this type that lists rigs is refused.
+- **One facility tax**, proposed at **0.25%** (N1, N3), which applies to every tax category. The user can type over it.
+- **What the station offers is typed (the developer chose option (a))**: two boxes, **Factory** and **Laboratory**.
+  A Factory gives manufacturing, a Laboratory ME research, TE research, copying and invention. An activity the station
+  does not offer has **no cost**, and the job says the station does not offer it, rather than costing it with a 0%
+  index as the game's preview does (N2). An NPC station never offers **reactions**, which run only in refineries.
+- **Later, not now:** choosing the station by name from the SDE (`staStations` and `staOperationServices`), which would
+  fill the system and both boxes. It saves typing and cannot be typed wrong, but nothing in the costing needs it.
+- **Open:** whether an NPC station can build **capital ships**. The sources found in the spike (EVE University,
+  CCP articles) say capitals are built in an Azbel or Sotiyo, but none says outright that NPC stations cannot; a
+  reading settles it.
 
 #### System cost index of a wormhole system
 

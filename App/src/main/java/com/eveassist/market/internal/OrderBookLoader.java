@@ -22,8 +22,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Reads the whole order book of the trade hub's region and replaces the price snapshot with what its orders at the hub
- * give. It needs no signed-in user: the data is public and shared. One run at a time, and no database connection is held
- * while ESI is being asked.
+ * give, and with each item's sell depth, which the region's other sell orders give. It needs no signed-in user: the data
+ * is public and shared. One run at a time, and no database connection is held while ESI is being asked.
  */
 @Component
 public class OrderBookLoader {
@@ -136,16 +136,19 @@ public class OrderBookLoader {
     }
 
     private EsiResult<List<MarketOrder>> read() {
-        return esi.regionMarketOrders(hub.regionId(), order -> order.locationId() == hub.stationId(), parallel,
+        // the hub's orders give the prices; the sell orders elsewhere in the region give the sell depth
+        return esi.regionMarketOrders(hub.regionId(), order -> order.locationId() == hub.stationId() || !order.buy(), parallel,
                 this::stopped);
     }
 
     private String store(List<MarketOrder> orders) {
-        var priced = SnapshotPricing.prices(orders);
+        var items = SnapshotPricing.prices(orders, hub.stationId());
+        var priced = SnapshotPricing.pricesOnly(items);
+        var depths = SnapshotPricing.depthsOnly(items);
         var now = clock.instant();
         var stored = false;
         try {
-            prices.replace(hub.regionId(), priced, now);
+            prices.replace(hub.regionId(), priced, depths, now);
             statistics.record(hub.regionId(), priced, now);
             stored = true;
         } finally {
@@ -154,7 +157,9 @@ public class OrderBookLoader {
                 esi.forgetRegionMarketOrders(hub.regionId());
             }
         }
-        return priced.size() + " items priced from " + orders.size() + " orders at the hub";
+        var atHub = orders.stream().filter(order -> order.locationId() == hub.stationId()).count();
+        return priced.size() + " items priced from " + atHub + " orders at the hub, with " + (orders.size() - atHub)
+                + " sell orders elsewhere in the region";
     }
 
     private boolean stopped() {

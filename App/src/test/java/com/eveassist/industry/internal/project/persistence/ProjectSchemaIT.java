@@ -34,7 +34,9 @@ class ProjectSchemaIT extends IntegrationTest {
     }
 
     private long facility(UUID account) {
-        return jdbc.sql("INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id")
+        return jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id), "
+                + "s AS (INSERT INTO facility_service (facility_id, service) SELECT id, 'manufacturing_plant' FROM f), "
+                + "i AS (INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', 0 FROM f) SELECT id FROM f")
                 .param("id", UUID.randomUUID()).param("owner", account).query(Long.class).single();
     }
 
@@ -226,7 +228,7 @@ class ProjectSchemaIT extends IntegrationTest {
         assertRefused("INSERT INTO project_item (project_id, type_id, te) VALUES (" + project + ", 1, 21)");
         assertRefused("INSERT INTO project_product (project_id, type_id, quantity) VALUES (" + project + ", 1, 0)");
         assertRefused("INSERT INTO project_price (project_id, type_id, source, as_of) VALUES (" + project + ", 1, 'guess', now())");
-        assertRefused("UPDATE facility SET tax_percent = 101 WHERE id = " + facility(account));
+        assertRefused("INSERT INTO facility_tax (facility_id, category, tax_percent) VALUES (" + facility(account) + ", 'manufacturing', 101)");
     }
 
     private void assertRefused(String sql) {

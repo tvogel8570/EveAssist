@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Filtering a result</title>
+<style>
+:root{--bg:#1d232a;--panel:#232a33;--panel2:#2a323d;--line:#38424f;--text:#e6ebf2;--dim:#9aa7b8;--pri:#6d78f0;--ok:#35c28d;--warn:#e8b64a;--err:#ee6b7e;--info:#5fb3f0;--r:8px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+.bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:#3a2f12;border-bottom:1px solid #6b5518;color:#f3d98a}
+.bar button{background:#2a2410;color:#f3d98a;border:1px solid #6b5518;border-radius:6px;padding:4px 10px;cursor:pointer}
+.bar button.on{background:#f3d98a;color:#2a2410}
+main{max-width:1500px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 8px}
+.dim{color:var(--dim)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:10px}
+.row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+input[type=search],input[type=number],select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:inherit}
+input[type=search]{width:260px}input[type=number]{width:110px}
+label{display:inline-flex;gap:6px;align-items:center}
+.chip{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:99px;padding:2px 10px;cursor:pointer;user-select:none;font-size:13px}
+.chip.on{border-color:var(--pri);background:#6d78f033;color:#cdd2ff}
+.chip .c{color:var(--dim);font-size:12px}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}td.n{white-space:nowrap}
+.ok{color:var(--ok);font-weight:600}.neg{color:var(--err);font-weight:600}
+.w{margin-right:8px;font-weight:600}.w.r{color:var(--err)}.w.a{color:var(--warn)}.w.b{color:var(--info)}
+.layout{display:grid;grid-template-columns:260px 1fr;gap:12px}
+.side h3{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 4px}
+.side label{display:flex;justify-content:space-between;padding:2px 0}
+.side .c{color:var(--dim);font-size:12px}
+.tree ul{list-style:none;margin:0;padding-left:16px}.tree>ul{padding-left:0}
+.colf{display:block;width:100%;margin-top:4px;font-size:12px;padding:3px 6px}
+.about{max-width:1500px;margin:0 auto;padding:0 16px 24px;color:var(--dim)}
+.about li{margin-bottom:4px}
+.count{margin:4px 0 8px;font-size:13px}
+.clear{color:#aab2ff;cursor:pointer;text-decoration:underline}
+.tag{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:4px}
+details.sec{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-bottom:8px}
+details.sec>summary{cursor:pointer;padding:9px 12px;display:flex;gap:10px;align-items:baseline;list-style:none}
+details.sec>summary::before{content:'▶';color:#aab2ff;font-size:11px}details.sec[open]>summary::before{content:'▼'}
+details.sec>summary b{font-size:15px}details.sec .body{padding:4px 14px 12px}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+button.btn{background:var(--pri);color:#fff;border:0;border-radius:6px;padding:6px 14px;cursor:pointer;font:inherit}
+button.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+.divider{display:flex;align-items:center;gap:10px;color:var(--dim);font-size:13px;margin:16px 0 10px}
+.divider::before,.divider::after{content:'';flex:1;border-top:1px solid var(--line)}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.fields div{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--dim)}
+.fields div span{color:var(--text);font-size:14px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+.newtag{font-size:11px;color:#cdd2ff;background:#6d78f033;border-radius:4px;padding:0 5px;margin-left:6px}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Mockup, fake data</b>
+  <span style="width:14px"></span><span>Filtering the result:</span>
+  <button data-v="a">A Search + group</button>
+  <button data-v="b">B Search + chips</button>
+  <button data-v="c">C Side panel</button>
+  <button data-v="d">D Column filters</button>
+</div>
+<main id="app"></main>
+<div class="about">
+  <h3>About this mockup</h3>
+  <ul>
+    <li><b>Chosen: C</b> (the developer, 2026-12-03), and then <b>B</b> as well: both are on the page, with a switch between them.</li>
+    <li>The developer asked to filter a stored result by name, type and so on, rather than run again with fewer groups (2026-12-03). Every option filters what is already stored, at once, and is kept with the analysis like today's filters. The volume filters and the two boxes stay as they are.</li>
+    <li><b>A</b>: a name search and one market-group dropdown (top groups, and their groups under them), with tech level and "only invented". Small, and one more row above the list.</li>
+    <li><b>B</b>: a name search and chips: one chip per top group, with its count, any number on at once; chips for tech level; and the warning categories as chips, to hide items without a figure.</li>
+    <li><b>C</b>: a side panel beside the list, with the search, the groups as a tree with counts, tech level and warnings. The most room for choices, but it takes width from the list.</li>
+    <li><b>D</b>: a filter under each heading: text under Item, a lowest margin, a lowest ISK a day, a choice under Warnings. Like a spreadsheet, and needs nothing new above the list.</li>
+    <li><b>Where it sits:</b> Groups and Costing and selling stay at the top, closed with their summary, and decide what is <b>run</b>. Below the result's line, today's filter bar takes the new filters, which only choose what is <b>shown</b> of the stored result: no Save, no run, never out of date. In C the panel starts at the result, beside the table only. Open the sections to compare the Groups tree with C's filter tree.</li>
+    <li>The search applies after a pause of 2 seconds, or at once on Enter or leaving the box (UI conventions). The rows are a fake 40 of t2's 3,933.</li>
+  </ul>
+</div>
+<script>
+// name, top group, group, tech, invented, margin, cost, price, isk/day (M), days, warnings [red, amber, blue]
+const D=[
+ ['Hobgoblin II','Drones','Combat Drones','T2',1,16.1,241664,305759,1983,15,[0,1,0]],
+ ['Warrior II','Drones','Combat Drones','T2',1,19.1,240802,316623,3928,15,[0,1,0]],
+ ['Hammerhead II','Drones','Combat Drones','T2',1,14.2,666458,823587,2735,15,[0,1,0]],
+ ['Hobgoblin I','Drones','Combat Drones','T1',0,31.4,21000,30600,98,15,[0,0,0]],
+ ['Salvage Drone I','Drones','Salvage Drones','T1',0,22.0,41000,55000,40,15,[0,0,0]],
+ ['Damage Control II','Ship Equipment','Hull & Armor','T2',1,22.0,271796,371769,2403,15,[0,1,0]],
+ ['Large Shield Extender II','Ship Equipment','Shield','T2',1,27.0,576537,846287,3151,15,[0,1,0]],
+ ['Medium Armor Repairer II','Ship Equipment','Hull & Armor','T2',1,16.3,884978,1122937,672,15,[0,1,0]],
+ ['Heavy Assault Missile Launcher II','Ship Equipment','Turrets & Launchers','T2',1,17.0,842480,1078861,3247,15,[0,1,0]],
+ ['Medium Energy Ambit Extension II','Ship and Module Modifications','Rigs','T2',1,77.4,966384,5444029,16,11,[0,1,0]],
+ ['Large Core Defense Field Extender I','Ship and Module Modifications','Rigs','T1',0,41.2,310000,560000,120,15,[0,0,0]],
+ ['Polarized Torpedo Launcher','Ship Equipment','Turrets & Launchers','Faction',0,78.7,4469556,27185765,52,12,[0,1,0]],
+ ['Entropic Radiation Sink II','Ship Equipment','Turrets & Launchers','T2',1,52.8,885973,2095494,33,12,[0,2,0]],
+ ['Wideband Emission Limiter','Ship Equipment','Electronics','Faction',0,94.7,2595480,600000000,12,10,[0,1,1]],
+ ['Capital Energy Locus Coordinator II','Ship and Module Modifications','Rigs','T2',1,87.2,15223000,192400000,25,10,[0,1,1]],
+ ['Thorax','Ships','Cruisers','T1',0,6.3,10163503,11438851,704,15,[0,0,0]],
+ ['Ishkur','Ships','Frigates','T2',1,6.8,16541482,18734684,381,15,[0,1,0]],
+ ['Phobos','Ships','Cruisers','T2',1,2.4,185656198,200244954,1945,15,[0,1,0]],
+ ['Deimos','Ships','Cruisers','T2',1,6.2,126475029,142196552,3436,15,[0,1,0]],
+ ['Vexor','Ships','Cruisers','T1',0,8.9,11200000,12400000,820,15,[0,0,0]],
+ ['Catalyst','Ships','Destroyers','T1',0,11.5,980000,1120000,540,15,[0,0,0]],
+ ['Retriever','Ships','Mining Barges','T1',0,9.4,26800000,30100000,310,15,[0,0,0]],
+ ['Gaia','Ships','Battleships','T2',1,null,4305925717,null,0,0,[1,1,0]],
+ ['Chemosh','Ships','Dreadnoughts','Faction',0,null,50938758173,null,0,0,[1,1,0]],
+ ['Antimatter Charge M','Ammunition & Charges','Hybrid Charges','T1',0,28.0,52,72,410,15,[0,0,0]],
+ ['Void M','Ammunition & Charges','Hybrid Charges','T2',1,24.3,310,410,690,15,[0,1,0]],
+ ['Scourge Heavy Missile','Ammunition & Charges','Missiles','T1',0,26.1,180,244,305,15,[0,0,0]],
+ ['Nanite Repair Paste','Ammunition & Charges','Nanite Repair Paste','T1',0,-0.5,25355,26510,25648,15,[0,0,0]],
+ ['StrikeSnipe Ultra S','Ammunition & Charges','Projectile Ammo','T2',1,86.7,537,6399,2,6,[1,1,0]],
+ ['Standup Antaeus II','Structure Equipment','Structure Fighters','T2',1,70.0,23137415,92130610,41,13,[0,2,0]],
+ ['Standup Gungnir II','Structure Equipment','Structure Fighters','T2',1,47.4,29737301,62347647,22,11,[0,2,1]],
+ ['Standup Manufacturing Plant I','Structure Equipment','Service Modules','T1',0,18.6,8400000,10300000,260,15,[0,0,0]],
+ ['Standup M-Set Equipment Manufacturing Material Efficiency I','Structure Modifications','Engineering Rigs','T1',0,25.5,12500000,16800000,180,15,[0,0,0]],
+ ['Ansiblex Jump Bridge','Structures','Navigation Structures','T1',0,22.8,720804365,996528571,90,11,[0,1,0]],
+ ['Raitaru','Structures','Engineering Complexes','T1',0,14.1,560000000,652000000,320,15,[0,0,0]],
+ ['Standard Mindflood Booster','Implants & Boosters','Boosters','T1',0,null,null,4920906,8,9,[1,1,0]],
+ ["Neural Lace 'Blackglass' Net Intrusion 920-40",'Implants & Boosters','Implants','Faction',0,null,null,45451546,3,5,[1,1,0]],
+ ['Vorton Tuning System II','Ship Equipment','Turrets & Launchers','T2',1,37.2,26606361,45970000,18,10,[1,1,1]],
+ ['Mobile Tractor Unit','Planetary Infrastructure','Deployables','T1',0,19.7,4100000,5200000,150,15,[0,0,0]],
+ ['Prototype Cloaking Device I','Ship Equipment','Electronics','T1',0,33.0,1400000,2100000,230,15,[0,0,0]]];
+const TOPS=[...new Set(D.map(r=>r[1]))].sort();
+let S={v:'a',q:'',top:'',sub:'',tops:new Set(),tech:new Set(),inv:false,hideRed:false,minMargin:'',minIsk:'',wf:'all'};
+const isk=x=>x==null?'—':Math.round(x).toLocaleString('en-US');
+function shown(){return D.filter(r=>{
+ if(S.q&&!r[0].toLowerCase().includes(S.q.toLowerCase()))return false;
+ if(S.v==='a'||S.v==='d'){if(S.top&&r[1]!==S.top)return false;if(S.sub&&r[2]!==S.sub)return false}
+ if((S.v==='b'||S.v==='c')&&S.tops.size&&!S.tops.has(r[1])&&!S.tops.has(r[1]+'/'+r[2]))return false;
+ if(S.tech.size&&!S.tech.has(r[3]))return false;
+ if(S.inv&&!r[4])return false;
+ if(S.hideRed&&r[10][0]>0)return false;
+ if(S.v==='d'){if(S.minMargin!==''&&(r[5]==null||r[5]<+S.minMargin))return false;if(S.minIsk!==''&&r[8]<+S.minIsk)return false;
+  if(S.wf==='none'&&r[10].some(x=>x))return false;if(S.wf==='nored'&&r[10][0])return false;if(S.wf==='red'&&!r[10][0])return false}
+ return true}).sort((a,b)=>(b[5]??-1e9)-(a[5]??-1e9))}
+const count=f=>D.filter(f).length;
+function chip(key,val,label,n){const on=S[key].has(val);return `<span class="chip ${on?'on':''}" data-chip="${key}" data-val="${val}">${label}${n!=null?` <span class="c">${n}</span>`:''}</span>`}
+function search(){return `<input type="search" placeholder="Item name contains…" value="${S.q.replace(/"/g,'&quot;')}" data-q autocomplete="off">`}
+function filtersA(){const subs=S.top?[...new Set(D.filter(r=>r[1]===S.top).map(r=>r[2]))].sort():[];
+ return `<div class="card"><div class="dim" style="font-size:13px;margin-bottom:8px">${today()}</div><div class="row">${search()}<span class="newtag">new</span>
+  <label>Group <select data-top><option value="">All groups</option>${TOPS.map(t=>`<option ${t===S.top?'selected':''}>${t}</option>`).join('')}</select></label>
+  ${S.top?`<label>in <select data-sub><option value="">All of ${S.top}</option>${subs.map(s=>`<option ${s===S.sub?'selected':''}>${s}</option>`).join('')}</select></label>`:''}
+  <label>Tech <select data-techsel><option value="">Any</option>${['T1','T2','Faction'].map(t=>`<option ${S.tech.has(t)?'selected':''}>${t}</option>`).join('')}</select></label>
+  <label><input type="checkbox" data-inv ${S.inv?'checked':''}> Only invented</label>
+  <label><input type="checkbox" data-red ${S.hideRed?'checked':''}> Hide <span class="w r">⛔</span> no figure</label></div></div>`}
+function filtersB(){return `<div class="card"><div class="dim" style="font-size:13px;margin-bottom:8px">${today()}</div><div class="row">${search()}<span class="newtag">new</span><label><input type="checkbox" data-inv ${S.inv?'checked':''}> Only invented</label>
+  <label><input type="checkbox" data-red ${S.hideRed?'checked':''}> Hide <span class="w r">⛔</span> no figure</label></div>
+  <div class="row" style="margin-top:8px">${TOPS.map(t=>chip('tops',t,t,count(r=>r[1]===t))).join('')}</div>
+  <div class="row" style="margin-top:8px">${['T1','T2','Faction'].map(t=>chip('tech',t,t,count(r=>r[3]===t))).join('')}</div></div>`}
+function side(){return `<div class="card side">${search()}
+  <h3>Groups</h3><div class="tree"><ul>${TOPS.map(t=>{const subs=[...new Set(D.filter(r=>r[1]===t).map(r=>r[2]))].sort();
+   return `<li><label><span><input type="checkbox" data-side="${t}" ${S.tops.has(t)?'checked':''}> ${t}</span><span class="c">${count(r=>r[1]===t)}</span></label>
+   ${S.tops.has(t)||subs.some(s=>S.tops.has(t+'/'+s))?`<ul>${subs.map(s=>`<li><label><span><input type="checkbox" data-side="${t}/${s}" ${S.tops.has(t+'/'+s)?'checked':''}> ${s}</span><span class="c">${count(r=>r[2]===s)}</span></label></li>`).join('')}</ul>`:''}</li>`}).join('')}</ul></div>
+  <h3>Tech level</h3>${['T1','T2','Faction'].map(t=>`<label><span><input type="checkbox" data-tech="${t}" ${S.tech.has(t)?'checked':''}> ${t}</span><span class="c">${count(r=>r[3]===t)}</span></label>`).join('')}
+  <label><span><input type="checkbox" data-inv ${S.inv?'checked':''}> Only invented</span><span class="c">${count(r=>r[4])}</span></label>
+  <h3>Warnings</h3><label><span><input type="checkbox" data-red ${S.hideRed?'checked':''}> Hide <span class="w r">⛔</span> no figure</span><span class="c">${count(r=>r[10][0])}</span></label></div>`}
+function table(){const rows=shown();const d=S.v==='d';
+ const active=S.q||S.top||S.tops.size||S.tech.size||S.inv||S.hideRed||S.minMargin||S.minIsk||S.wf!=='all';
+ return `<div class="count">Showing ${rows.length} of ${D.length} listed${active?` · <span class="clear" data-clear>clear these filters</span>`:''}</div>
+ <div class="card" style="padding:0"><table><colgroup><col><col style="width:${d?'7rem':'4.5rem'}"><col style="width:7.5rem"><col style="width:7.5rem"><col style="width:${d?'7rem':'6.5rem'}"><col style="width:3.5rem"><col style="width:${d?'9rem':'7rem'}"></colgroup>
+ <thead><tr><th>Item${d?`<input class="colf" type="search" placeholder="contains…" data-q value="${S.q.replace(/"/g,'&quot;')}">
+   <select class="colf" data-top><option value="">All groups</option>${TOPS.map(t=>`<option ${t===S.top?'selected':''}>${t}</option>`).join('')}</select>`:''}</th>
+  <th class="n">Margin${d?`<input class="colf" type="number" placeholder="at least %" data-minm value="${S.minMargin}">`:''}</th>
+  <th class="n">Cost / unit</th><th class="n">Price / unit</th>
+  <th class="n">ISK / day${d?`<input class="colf" type="number" placeholder="at least M" data-mini value="${S.minIsk}">`:''}</th><th class="n">Days</th>
+  <th>Warnings${d?`<select class="colf" data-wf>${[['all','Any'],['none','None'],['nored','No ⛔'],['red','Only ⛔']].map(([v,l])=>`<option value="${v}" ${S.wf===v?'selected':''}>${l}</option>`).join('')}</select>`:''}</th></tr></thead>
+ <tbody>${rows.map(r=>`<tr><td>${r[0]}<span class="tag">${r[3]}${r[4]?' · invented':''}</span><div class="dim" style="font-size:12px">${r[1]} › ${r[2]}</div></td>
+  <td class="n">${r[5]==null?'<span class="dim">no margin</span>':`<span class="${r[5]<0?'neg':'ok'}">${r[5].toFixed(1)}%</span>`}</td>
+  <td class="n">${isk(r[6])}</td><td class="n">${isk(r[7])}</td><td class="n">${isk(r[8]*1e6)}</td><td class="n">${r[9]}</td>
+  <td>${r[10][0]?`<span class="w r">⛔ ${r[10][0]}</span>`:''}${r[10][1]?`<span class="w a">≈ ${r[10][1]}</span>`:''}${r[10][2]?`<span class="w b">↑ ${r[10][2]}</span>`:''}</td></tr>`).join('')}</tbody></table></div>`}
+const GROUPS=['Ammunition & Charges','Drones','Implants & Boosters','Manufacture & Research','Planetary Infrastructure','Ship Equipment',
+ 'Ship and Module Modifications','Ships','Special Edition Assets','Structure Equipment','Structure Modifications','Structures','Trade Goods'];
+function pageTop(){return `<div class="head"><h1 style="margin:0">t2</h1><button class="btn">Run again</button></div>
+ <details class="sec" id="sec-groups" ${OPEN.has('sec-groups')?'open':''}><summary><b>Groups</b><span class="dim">${GROUPS.join(', ')}</span></summary><div class="body">
+  <div class="dim" style="font-size:12px;margin-bottom:6px">What is <b>run</b>: a ticked group includes everything below it. A change needs Save and a run.</div>
+  ${GROUPS.map(g=>`<div><label><input type="checkbox" checked> ${g}</label></div>`).join('')}</div></details>
+ <details class="sec" id="sec-costing" ${OPEN.has('sec-costing')?'open':''}><summary><b>Costing and selling</b><span class="dim">Facility Dodenvale Azbel · research Dodenvale Azbel · materials at Jita split · cheapest parts · sell order</span></summary>
+  <div class="body"><div class="fields">${[['Facility','Dodenvale Azbel'],['Research facility','Dodenvale Azbel'],['Materials priced at','Jita split'],['Parts','Cheapest'],
+   ['Selling basis','Sell order'],['Sales tax, %','3.375'],['Broker fee, %','1.5'],['Hauling, ISK per m³','300'],['Industry / Advanced Industry','5 / 5']].map(([k,v])=>`<div>${k}<span>${v}</span></div>`).join('')}</div></div></details>
+ <div style="margin-bottom:6px"><button class="btn ghost">Save settings</button></div>
+ <div class="divider">Result of 2026-12-03 19:09 UTC · prices of 2026-12-03 18:00 UTC</div>`}
+function today(){return `<div>Show items with days traded, of 15, at least <b>10</b> · ISK traded a day at least <b>10,000,000</b> · ☐ Also unobtainable blueprints · ☑ Items without a margin</div>`}
+const OPEN=new Set();
+document.addEventListener('toggle',e=>{if(e.target.id&&e.target.id.startsWith('sec-'))e.target.open?OPEN.add(e.target.id):OPEN.delete(e.target.id)},true);
+function render(){const keep=document.activeElement&&document.activeElement.hasAttribute('data-q');
+ let h=pageTop();
+ if(S.v==='a')h+=filtersA()+table();
+ else if(S.v==='b')h+=filtersB()+table();
+ else if(S.v==='c')h+=`<div class="layout">${side()}<div><div class="card dim" style="font-size:13px">${today()}</div>${table()}</div></div>`;
+ else h+=`<div class="card dim" style="font-size:13px">${today()}</div>`+table();
+ document.getElementById('app').innerHTML=h;
+ document.querySelectorAll('.bar button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.v));
+ if(keep){const q=document.querySelector('[data-q]');q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
+let timer;
+document.addEventListener('input',e=>{const t=e.target;
+ if(t.hasAttribute('data-q')){clearTimeout(timer);S.q=t.value;timer=setTimeout(render,600)}
+ else if(t.hasAttribute('data-minm')){S.minMargin=t.value;clearTimeout(timer);timer=setTimeout(render,600)}
+ else if(t.hasAttribute('data-mini')){S.minIsk=t.value;clearTimeout(timer);timer=setTimeout(render,600)}});
+document.addEventListener('change',e=>{const t=e.target;
+ if(t.hasAttribute('data-top')){S.top=t.value;S.sub=''}
+ else if(t.hasAttribute('data-sub'))S.sub=t.value;
+ else if(t.hasAttribute('data-techsel')){S.tech=new Set(t.value?[t.value]:[])}
+ else if(t.hasAttribute('data-inv'))S.inv=t.checked;
+ else if(t.hasAttribute('data-red'))S.hideRed=t.checked;
+ else if(t.dataset.side){t.checked?S.tops.add(t.dataset.side):S.tops.delete(t.dataset.side)}
+ else if(t.dataset.tech){t.checked?S.tech.add(t.dataset.tech):S.tech.delete(t.dataset.tech)}
+ else if(t.hasAttribute('data-wf'))S.wf=t.value;
+ else return;render()});
+document.addEventListener('click',e=>{const t=e.target.closest('[data-v],[data-chip],[data-clear]');if(!t)return;
+ if(t.dataset.v){S={...S,v:t.dataset.v,q:'',top:'',sub:'',tops:new Set(),tech:new Set(),inv:false,hideRed:false,minMargin:'',minIsk:'',wf:'all'}}
+ else if(t.dataset.chip){const s=S[t.dataset.chip];s.has(t.dataset.val)?s.delete(t.dataset.val):s.add(t.dataset.val)}
+ else {S={...S,q:'',top:'',sub:'',tops:new Set(),tech:new Set(),inv:false,hideRed:false,minMargin:'',minIsk:'',wf:'all'}}
+ render()});
+render();
+</script>
+</body>
+</html>

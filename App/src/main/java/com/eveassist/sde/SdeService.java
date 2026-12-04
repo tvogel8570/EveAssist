@@ -1,6 +1,7 @@
 package com.eveassist.sde;
 
 import com.eveassist.sde.internal.IndustryData;
+import com.eveassist.sde.internal.StructureData;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -13,9 +14,57 @@ import org.springframework.stereotype.Service;
 public class SdeService {
 
     private final IndustryData data;
+    private final StructureData structures;
 
-    SdeService(IndustryData data) {
+    SdeService(IndustryData data, StructureData structures) {
         this.data = data;
+        this.structures = structures;
+    }
+
+    /** The Upwell structures that run industry jobs, with their own bonuses, by name. */
+    public List<UpwellStructure> industryStructures() {
+        return structures.structures();
+    }
+
+    public Optional<UpwellStructure> industryStructure(TypeId type) {
+        return structures.structure(type);
+    }
+
+    /** The industry rigs a structure can fit (its group, its size), by name. Outpost Conversion Rigs are left out. */
+    public List<StructureRig> rigsFor(UpwellStructure structure) {
+        return structures.rigsFor(structure);
+    }
+
+    public Optional<StructureRig> rig(TypeId type) {
+        return structures.rig(type);
+    }
+
+    public Optional<TargetFilter> targetFilter(int id) {
+        return structures.targetFilter(id);
+    }
+
+    /** Whether a bonus for that target filter applies to the type. A null filter applies to every job of its activity. */
+    public boolean covers(Integer targetFilter, TypeId type) {
+        return structures.covers(targetFilter, type);
+    }
+
+    /** The group of a published type, for rules the SDE's filters do not cover (a super capital, for a tax). */
+    public Optional<Integer> groupOf(TypeId type) {
+        return structures.groupOf(type);
+    }
+
+    /** A structure service module that runs industry jobs, with where it can be fitted. */
+    public Optional<ServiceModule> serviceModule(TypeId type) {
+        return structures.serviceModule(type);
+    }
+
+    public Optional<SolarSystem> solarSystem(int id) {
+        return structures.solarSystem(id);
+    }
+
+    /** Systems whose name contains the text, those that start with it first. */
+    public List<SolarSystem> searchSolarSystems(String text, int limit) {
+        return structures.searchSolarSystems(text, limit);
     }
 
     public String version() {
@@ -84,6 +133,16 @@ public class SdeService {
     /** The tech level and class of an item a manufacturing blueprint makes, or empty for any other item. */
     public Optional<ProductKind> productKind(TypeId product) {
         return data.productKind(product);
+    }
+
+    /** How a Tech II product's blueprint is invented, or empty for one that is not invented (or is not Tech II). */
+    public Optional<InventionRecipe> inventionOf(TypeId product) {
+        return data.inventionOf(product);
+    }
+
+    /** The 8 decryptors an invention can use, in the order of their ids. */
+    public List<Decryptor> decryptors() {
+        return data.decryptors();
     }
 
     /** The manufacturing blueprint of a product, or empty for an item none makes. */

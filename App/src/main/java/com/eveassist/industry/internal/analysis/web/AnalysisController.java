@@ -55,12 +55,15 @@ class AnalysisController {
     private final AnalysisEditing editing;
     private final AnalysisRuns runs;
     private final FacilityQueries facilities;
+    private final org.springframework.context.MessageSource messages;
 
-    AnalysisController(AnalysisQueries queries, AnalysisEditing editing, AnalysisRuns runs, FacilityQueries facilities) {
+    AnalysisController(AnalysisQueries queries, AnalysisEditing editing, AnalysisRuns runs, FacilityQueries facilities,
+            org.springframework.context.MessageSource messages) {
         this.queries = queries;
         this.editing = editing;
         this.runs = runs;
         this.facilities = facilities;
+        this.messages = messages;
     }
 
     @GetMapping
@@ -104,8 +107,20 @@ class AnalysisController {
         model.addAttribute("chosenNames", chosen.stream().filter(names::containsKey).map(names::get).sorted().toList());
         // chosen, and no longer offered: the market tree has changed with a new SDE
         model.addAttribute("missing", chosen.stream().filter(branch -> !names.containsKey(branch)).sorted().toList());
-        model.addAttribute("facilities", facilities.list(viewer).stream().map(FacilityListing::facility).toList());
+        var listed = facilities.list(viewer).stream().map(FacilityListing::facility).toList();
+        model.addAttribute("facilities", listed);
+        var research = overview.analysis().settings().researchFacility();
+        model.addAttribute("researchFacility", research == null ? null
+                : listed.stream().filter(facility -> facility.id().equals(research)).findFirst().orElse(null));
         result(viewer, analysisId, show, model);
+        if (overview.lastRun() != null) {
+            var panel = queries.panel(viewer, analysisId);
+            model.addAttribute("panel", panel);
+            // the groups above a ticked one, so that the panel's tree opens down to what is ticked
+            model.addAttribute("panelOpened", above(panel.groups(), overview.analysis().filters().groups()));
+            model.addAttribute("techLevels", List.of(com.eveassist.sde.TechLevel.values()));
+            model.addAttribute("noFigureCategory", com.eveassist.industry.internal.analysis.domain.ItemWarning.Category.NO_FIGURE);
+        }
         return "analyses/page";
     }
 
@@ -114,7 +129,12 @@ class AnalysisController {
         var list = queries.result(viewer, id);
         var shown = Math.max(0, Math.min(show, list.rows().size()));
         model.addAttribute("list", list);
-        model.addAttribute("rows", list.rows().subList(0, shown).stream().map(ResultRow::of).toList());
+        model.addAttribute("researchGapKinds", com.eveassist.industry.internal.analysis.application.ResultList.RESEARCH_GAPS);
+        model.addAttribute("warningCategories", List.of(com.eveassist.industry.internal.analysis.domain.ItemWarning.Category.values()));
+        var locale = org.springframework.context.i18n.LocaleContextHolder.getLocale();
+        model.addAttribute("rows", list.rows().subList(0, shown).stream()
+                .map(row -> ResultRow.of(row, (kind, names) -> messages.getMessage("analysis.warning." + kind, new Object[] {names}, locale)))
+                .toList());
         model.addAttribute("more", shown < list.rows().size() ? shown + ROWS_AT_A_TIME : null);
     }
 
@@ -122,9 +142,15 @@ class AnalysisController {
     @PostMapping("/{id}/filters")
     String filter(Viewer viewer, @PathVariable UUID id, @RequestParam int minDaysTraded, @RequestParam BigDecimal minIskPerDay,
             @RequestParam(defaultValue = "false") boolean showUnobtainable,
-            @RequestParam(defaultValue = "false") boolean includeNoMargin, Model model) {
+            @RequestParam(defaultValue = "false") boolean includeNoMargin, @RequestParam(defaultValue = "") String name,
+            @RequestParam(name = "group", required = false) List<Integer> groups,
+            @RequestParam(name = "tech", required = false) List<com.eveassist.sde.TechLevel> techLevels,
+            @RequestParam(defaultValue = "false") boolean onlyInvented, @RequestParam(defaultValue = "false") boolean hideNoFigure,
+            Model model) {
         var analysisId = new AnalysisId(id);
-        var filters = new ResultFilters(minDaysTraded, minIskPerDay, showUnobtainable, includeNoMargin);
+        var filters = new ResultFilters(minDaysTraded, minIskPerDay, showUnobtainable, includeNoMargin, name,
+                groups == null ? Set.of() : Set.copyOf(groups), techLevels == null ? Set.of() : Set.copyOf(techLevels), onlyInvented,
+                hideNoFigure);
         filters.requireEnterable();
         editing.filter(viewer, analysisId, filters);
         model.addAttribute("overview", queries.get(viewer, analysisId));
@@ -133,6 +159,20 @@ class AnalysisController {
     }
 
     /** What choosing a selling basis fills into the fee boxes. */
+    /**
+     * Why one item's figures are what they are, drawn into the row that opens under it in the result (the developer chose
+     * this, layout A of documentation/mockups/analysis-breakdown.html, 2026-12-03).
+     */
+    @GetMapping("/{id}/items/{typeId}")
+    String breakdown(Viewer viewer, @PathVariable UUID id, @PathVariable int typeId, Model model) {
+        var breakdown = queries.breakdown(viewer, new AnalysisId(id), typeId);
+        model.addAttribute("breakdown", breakdown);
+        // the market figures and their ladder (layout B of documentation/mockups/analysis-sell-depth.html, 2026-12-04)
+        model.addAttribute("check", MarketCheck.of(breakdown));
+        model.addAttribute("ladderWidth", MarketCheck.WIDTH);
+        return "analyses/fragments :: breakdown";
+    }
+
     @GetMapping("/starting-fees")
     String startingFees(@RequestParam SellingBasis selling, Model model) {
         model.addAttribute("fees", selling.startingFees());

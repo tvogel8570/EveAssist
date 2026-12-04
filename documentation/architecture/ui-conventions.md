@@ -47,7 +47,10 @@ typing and the focus jump.
 
 Not covered by these rules: a typeahead that offers suggestions to pick **one** thing from, such as the product search in the
 plan editor. It has no address and wants quicker suggestions, so it keeps its short pause (250 ms) until it is decided
-whether it should follow the same rule.
+whether it should follow the same rule. The facility page's solar system search is one too (2026-12-03), and the developer
+asked that it work from the keyboard: **Down** goes from the box to the first match, Up and Down move along the list, and
+**Enter** picks one; Enter in the box picks the first match and never sends the form around it (`app.js`, tested in
+`FacilityBrowserIT`).
 
 ### Later: a user preference
 
