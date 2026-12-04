@@ -47,6 +47,7 @@ class AccountDataCoverageIT extends IntegrationTest {
         EXPORTED.put("analysis", "analyses");
         EXPORTED.put("analysis_branch", "analyses");
         EXPORTED.put("analysis_skill", "analyses");
+        EXPORTED.put("analysis_mark", "analyses");
 
         LEFT_OUT.put("character_token", "a token is never in the export");
         for (var table : new String[] {"character_asset", "character_blueprint", "character_structure", "character_corporation",
