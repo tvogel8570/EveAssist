@@ -323,3 +323,14 @@ body.blueprint-drawer-open .blueprint-drawer { display: block; }
   left: 1rem;
   width: calc(100cqw - 2rem);
 }
+
+/* A message's close button (fragments/dismiss.html) sits in its top right corner, whatever the message's own layout. */
+.alert:has(> .alert-close) {
+  position: relative;
+  padding-right: 2.75rem;
+}
+.alert > .alert-close {
+  position: absolute;
+  top: .5rem;
+  right: .5rem;
+}
