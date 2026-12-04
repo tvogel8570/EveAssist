@@ -242,16 +242,25 @@ public class AnalysisRuns {
         }).toList();
         return new AnalysisResultItem(row,
                 new AnalysisBreakdownV1(lines, bought, built, result.salePrice(), settings.fees().percent(),
-                        settings.fees().flatFee(), result.invented() == null ? List.of() : List.of(invented(result))));
+                        settings.fees().flatFee(), invented(result)));
     }
 
-    private AnalysisBreakdownV1.Invented invented(ItemResult result) {
-        var copy = result.invented();
+    /** The invented copies the item is built from: its own first, then its invented parts'. */
+    private List<AnalysisBreakdownV1.Invented> invented(ItemResult result) {
+        var invented = new ArrayList<AnalysisBreakdownV1.Invented>();
+        if (result.invented() != null) {
+            invented.add(invented(result.type(), result.invented(), result.runs()));
+        }
+        result.inventedParts().forEach(part -> invented.add(invented(part.part(), part.copy(), part.runs())));
+        return invented;
+    }
+
+    private AnalysisBreakdownV1.Invented invented(TypeId type, com.eveassist.industry.internal.costing.domain.InventedCopy copy, long runs) {
         var source = sde.recipeOfBlueprint(copy.source()).orElseThrow().product();
         var decryptor = copy.decryptor() == null ? null : copy.decryptor().type();
-        return new AnalysisBreakdownV1.Invented(result.type().value(), name(result.type()), source.value(), name(source),
+        return new AnalysisBreakdownV1.Invented(type.value(), name(type), source.value(), name(source),
                 decryptor == null ? null : decryptor.value(), decryptor == null ? null : name(decryptor), copy.chance(),
-                copy.runs(), copy.me(), copy.te(), copy.attemptsFor(result.runs()), copy.datacores(), copy.decryptorCost(),
+                copy.runs(), copy.me(), copy.te(), copy.attemptsFor(runs), copy.datacores(), copy.decryptorCost(),
                 copy.techOneCopy(), copy.techOneCopyBought(), copy.copying() == null ? null : copy.copying().total(),
                 copy.invention().total(), copy.perRun(), copy.secondsPerAttempt());
     }

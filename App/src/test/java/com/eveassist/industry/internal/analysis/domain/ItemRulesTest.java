@@ -15,12 +15,12 @@ class ItemRulesTest {
     @ParameterizedTest(name = "level {0} {1}, invented {2}: ME {3} TE {4}, {5} runs, ranked {6}, buildable as a part {7}")
     @CsvSource({
             "ONE,   OTHER,            false, 10, 20, 10, true,  true",
-            "TWO,   OTHER,            true,   2,  4, 10, true,  false",
+            "TWO,   OTHER,            true,   2,  4, 10, true,  true",
             "TWO,   OTHER,            false,  2,  4, 10, true,  true",
             "TWO,   POLARIZED_WEAPON, false,  2,  4, 10, true,  true",
             "THREE, OTHER,            false, 10, 20, 10, false, false",
             "ONE,   CAPITAL_SHIP,     false,  8,  8,  1, true,  true",
-            "TWO,   CAPITAL_SHIP,     true,   8,  8,  1, true,  false",
+            "TWO,   CAPITAL_SHIP,     true,   8,  8,  1, true,  true",
             "ONE,   CAPITAL_PART,     false, 10, 10, 10, true,  true",
             "TWO,   CAPITAL_PART,     true,  10, 10, 10, true,  true",
             "ONE,   STRUCTURE,        false, 10, 20,  1, true,  true"})

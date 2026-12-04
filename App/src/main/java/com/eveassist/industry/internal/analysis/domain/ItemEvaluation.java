@@ -93,6 +93,21 @@ public final class ItemEvaluation {
     private final PartChoice parts;
     private final ProjectCosting costing;
     private final InventionCosting invention;
+    /** Each invented type's copies and what the research facility says of them, worked out once. */
+    private final Map<TypeId, Invention> inventions = new HashMap<>();
+    /** Each part's ways to be built, worked out once, so that the way chosen is known by its identity. */
+    private final Map<TypeId, List<PartChoice.Build>> ways = new HashMap<>();
+    /** The invented copy each way of building an invented part stands for. */
+    private final Map<PartChoice.Build, InventedCopy> copies = new java.util.IdentityHashMap<>();
+
+    /**
+     * The invented copies of a type, one for each decryptor option, and what the research facility lacks for them.
+     *
+     * @param inventionGap why it cannot be invented there, or null
+     * @param copyingGap why its Tech I blueprint cannot be copied there, or null; a copy bought from contracts needs no copying
+     */
+    private record Invention(List<InventedCopy> options, ItemWarning inventionGap, ItemWarning copyingGap) {
+    }
 
     /** @param facility the chosen facility's terms for every item alike, or empty when none is chosen */
     public ItemEvaluation(AnalysisSettings settings, Optional<FacilityTerms> facility, Inputs inputs) {
@@ -120,12 +135,7 @@ public final class ItemEvaluation {
         this.invention = new InventionCosting(inputs.inventions().recipesOfBlueprints(), inputs.materialPrices(),
                 inputs.adjustedPrices(), inputs.inventions().techOneCopies());
         this.parts = new PartChoice(inputs.recipes(), inputs.materialPrices(), inputs.adjustedPrices(),
-                part -> inputs.kinds().apply(part).filter(ItemRules::buildableAsPart)
-                        // a part whose blueprint cannot be bought, or has no price, is itself bought
-                        .filter(kind -> offer(part, kind).costKnown())
-                        // nor can a part the facility does not build or has no index for
-                        .filter(kind -> facility == null || facility.apply(part) instanceof FacilityAnswer.Terms)
-                        .map(kind -> new PartChoice.Build(terms(part, kind), offer(part, kind).costPerRun())));
+                part -> ways.computeIfAbsent(part, this::waysOf));
         this.costing = new ProjectCosting(inputs.recipes(), inputs.materialPrices(), inputs.adjustedPrices(), inputs.volumes());
     }
 
@@ -142,11 +152,90 @@ public final class ItemEvaluation {
         return result(product, runs, units, cost(product, units, build(product, kind), chosen), chosen, List.of(), null);
     }
 
-    /** The runs of the product built as given, its parts as chosen. */
+    /**
+     * How a part can be built: from its blueprint, as the rules for its kind have it, or, when its blueprint is invented,
+     * from invented copies, one way for each priced decryptor option (step 5 of documentation/architecture/invention.md).
+     * None where it cannot be: a blueprint that cannot be had or has no price, a facility that does not build it or has no
+     * index for it, a research facility that cannot invent it or copy its Tech I blueprint.
+     */
+    private List<PartChoice.Build> waysOf(TypeId part) {
+        var kind = inputs.kinds().apply(part);
+        if (kind.isEmpty() || facility != null && !(facility.apply(part) instanceof FacilityAnswer.Terms)) {
+            return List.of();
+        }
+        if (kind.get().invented()) {
+            var made = invention(part);
+            if (made.inventionGap() != null) {
+                return List.of();
+            }
+            return made.options().stream().filter(InventedCopy::priced)
+                    .filter(copy -> copy.techOneCopyBought() || made.copyingGap() == null)
+                    .map(copy -> {
+                        var way = inventedWay(part, copy);
+                        copies.put(way, copy);
+                        return way;
+                    }).toList();
+        }
+        if (!ItemRules.buildableAsPart(kind.get()) || !offer(part, kind.get()).costKnown()) {
+            return List.of();
+        }
+        return List.of(new PartChoice.Build(terms(part, kind.get()), offer(part, kind.get()).costPerRun()));
+    }
+
+    /** A type built from invented copies: their ME, TE and cost per run, and no job larger than one copy. */
+    private PartChoice.Build inventedWay(TypeId type, InventedCopy copy) {
+        var typed = terms(type, inputs.kinds().apply(type).orElseThrow());
+        return new PartChoice.Build(new JobTerms(copy.me(), copy.te(), typed.facility(), typed.builder()), copy.perRun(),
+                (long) copy.runs());
+    }
+
+    /** The invented copies of a type and the research facility's gaps for them, worked out once. */
+    private Invention invention(TypeId type) {
+        var known = inventions.get(type);
+        if (known != null) {
+            return known;
+        }
+        var recipe = inputs.inventions().recipes().apply(type).orElseThrow();
+        var techOne = inputs.inventions().recipesOfBlueprints().apply(recipe.sources().getFirst().blueprint())
+                .map(Recipe::product).orElseThrow();
+        var copyingTerms = FacilityTerms.NONE;
+        var inventionTerms = FacilityTerms.NONE;
+        ItemWarning inventionGap = null;
+        ItemWarning copyingGap = null;
+        if (research != null) {
+            switch (research.invention().apply(type)) {
+                case FacilityAnswer.Terms(var terms) -> inventionTerms = terms;
+                case FacilityAnswer.MissingIndex ignored -> inventionGap = new ItemWarning(ItemWarning.Kind.INVENTION_MISSING_INDEX, type);
+                case FacilityAnswer.NotOffered ignored -> inventionGap = new ItemWarning(ItemWarning.Kind.INVENTION_NOT_OFFERED, type);
+            }
+            switch (research.copying().apply(techOne)) {
+                case FacilityAnswer.Terms(var terms) -> copyingTerms = terms;
+                case FacilityAnswer.MissingIndex ignored -> copyingGap = new ItemWarning(ItemWarning.Kind.COPYING_MISSING_INDEX, type);
+                case FacilityAnswer.NotOffered ignored -> copyingGap = new ItemWarning(ItemWarning.Kind.COPYING_NOT_OFFERED, type);
+            }
+        }
+        var options = invention.options(recipe, inputs.inventions().decryptors(),
+                new InventionCosting.Terms(copyingTerms, inventionTerms, InventionCosting.Skills.ALL_FIVE));
+        var made = new Invention(options, inventionGap, copyingGap);
+        inventions.put(type, made);
+        return made;
+    }
+
+    /** What a copy bought from contracts warns of: its Tech I blueprint is priced from them. */
+    private ItemWarning boughtCopy(InventedCopy copy) {
+        return new ItemWarning(ItemWarning.Kind.CONTRACT_BLUEPRINT,
+                inputs.inventions().recipesOfBlueprints().apply(copy.source()).map(Recipe::product).orElseThrow());
+    }
+
+    /** The runs of the product built as given, its parts as chosen and each by the way it was chosen by. */
     private ProjectCost cost(TypeId product, long units, ProjectBuild productBuild, PartChoice.Parts chosen) {
         Map<TypeId, ProjectBuild> builds = new HashMap<>();
         builds.put(product, productBuild);
-        chosen.built().forEach(part -> builds.put(part, build(part, inputs.kinds().apply(part).orElseThrow())));
+        chosen.built().forEach(part -> {
+            var way = parts.wayOf(part).orElseThrow();
+            builds.put(part, new ProjectBuild.Typed(way.terms(), way.blueprintCostPerRun(),
+                    com.eveassist.industry.internal.costing.domain.SplitPolicy.LEAST_COST, way.largestJob()));
+        });
         return costing.cost(new ProjectDefinition(List.of(new PlanProduct(product, units)), chosen.bought(), builds,
                 new ProjectSettings(BigDecimal.ZERO, settings.haulingPerCubicMeter(), BigDecimal.ZERO,
                         ProjectSettings.QuoteMode.MARGIN, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO)));
@@ -159,30 +248,17 @@ public final class ItemEvaluation {
      * no price. Copying and invention take the research facility's terms; a gap there leaves the item without a cost.
      */
     private ItemResult invented(TypeId product, ProductKind kind, int runs, long units, PartChoice.Parts chosen) {
-        var recipe = inputs.inventions().recipes().apply(product).orElseThrow();
         var warnings = new ArrayList<ItemWarning>();
         warnings.add(new ItemWarning(ItemWarning.Kind.INVENTION_ESTIMATED, product));
-        var techOne = inputs.inventions().recipesOfBlueprints().apply(recipe.sources().getFirst().blueprint())
-                .map(Recipe::product).orElseThrow();
-        var copyingTerms = FacilityTerms.NONE;
-        var inventionTerms = FacilityTerms.NONE;
-        ItemWarning copyingGap = null;
         if (research == null) {
             warnings.add(new ItemWarning(ItemWarning.Kind.NO_RESEARCH_FACILITY, product));
-        } else {
-            switch (research.invention().apply(product)) {
-                case FacilityAnswer.Terms(var terms) -> inventionTerms = terms;
-                case FacilityAnswer.MissingIndex ignored -> warnings.add(new ItemWarning(ItemWarning.Kind.INVENTION_MISSING_INDEX, product));
-                case FacilityAnswer.NotOffered ignored -> warnings.add(new ItemWarning(ItemWarning.Kind.INVENTION_NOT_OFFERED, product));
-            }
-            switch (research.copying().apply(techOne)) {
-                case FacilityAnswer.Terms(var terms) -> copyingTerms = terms;
-                case FacilityAnswer.MissingIndex ignored -> copyingGap = new ItemWarning(ItemWarning.Kind.COPYING_MISSING_INDEX, product);
-                case FacilityAnswer.NotOffered ignored -> copyingGap = new ItemWarning(ItemWarning.Kind.COPYING_NOT_OFFERED, product);
-            }
         }
-        var options = invention.options(recipe, inputs.inventions().decryptors(),
-                new InventionCosting.Terms(copyingTerms, inventionTerms, InventionCosting.Skills.ALL_FIVE));
+        var made = invention(product);
+        if (made.inventionGap() != null) {
+            warnings.add(made.inventionGap());
+        }
+        var copyingGap = made.copyingGap();
+        var options = made.options();
         if (options.isEmpty()) {
             warnings.add(new ItemWarning(ItemWarning.Kind.UNOBTAINABLE_BLUEPRINT, product));
             return result(product, runs, units, cost(product, units, build(product, kind), chosen), chosen, warnings, null);
@@ -206,22 +282,40 @@ public final class ItemEvaluation {
             warnings.add(copyingGap);
         }
         if (best.techOneCopyBought()) {
-            var techOneOfBest = inputs.inventions().recipesOfBlueprints().apply(best.source()).map(Recipe::product).orElseThrow();
-            warnings.add(new ItemWarning(ItemWarning.Kind.CONTRACT_BLUEPRINT, techOneOfBest));
+            warnings.add(boughtCopy(best));
         }
         return result(product, runs, units, cheapest, chosen, warnings, best);
     }
 
     /** The product built from invented copies: their ME, TE and cost per run, and no job larger than one copy. */
     private ProjectBuild inventedBuild(TypeId product, InventedCopy copy) {
-        var typed = terms(product, inputs.kinds().apply(product).orElseThrow());
-        return new ProjectBuild.Typed(new JobTerms(copy.me(), copy.te(), typed.facility(), typed.builder()), copy.perRun(),
-                com.eveassist.industry.internal.costing.domain.SplitPolicy.LEAST_COST, (long) copy.runs());
+        var way = inventedWay(product, copy);
+        return new ProjectBuild.Typed(way.terms(), way.blueprintCostPerRun(),
+                com.eveassist.industry.internal.costing.domain.SplitPolicy.LEAST_COST, way.largestJob());
     }
 
     private ItemResult result(TypeId product, int runs, long units, ProjectCost cost, PartChoice.Parts chosen,
             List<ItemWarning> more, InventedCopy invented) {
         var warnings = new LinkedHashSet<ItemWarning>(more);
+        // the parts built from invented copies: an estimate as the item is, fees left out with no research facility, and
+        // a Tech I copy priced from contracts
+        var inventedParts = new ArrayList<ItemResult.InventedPart>();
+        for (var part : chosen.built()) {
+            var copy = parts.wayOf(part).map(copies::get).orElse(null);
+            if (copy == null) {
+                continue;
+            }
+            var runsOfPart = cost.demands().stream().filter(demand -> demand.type().equals(part)).mapToLong(demand -> demand.runsNeeded())
+                    .findFirst().orElse(0L);
+            inventedParts.add(new ItemResult.InventedPart(part, copy, runsOfPart));
+            warnings.add(new ItemWarning(ItemWarning.Kind.INVENTION_ESTIMATED, part));
+            if (research == null) {
+                warnings.add(new ItemWarning(ItemWarning.Kind.NO_RESEARCH_FACILITY, part));
+            }
+            if (copy.techOneCopyBought()) {
+                warnings.add(boughtCopy(copy));
+            }
+        }
         for (ProjectWarning warning : cost.warnings()) {
             kindOf(warning.kind()).ifPresent(kind -> warnings.add(new ItemWarning(kind, warning.type())));
         }
@@ -271,7 +365,7 @@ public final class ItemEvaluation {
             }
         }
         return new ItemResult(product, runs, units, sale, costPerUnit, profit, margin, cost.totalSeconds(),
-                new ArrayList<>(warnings), cost, chosen, invented);
+                new ArrayList<>(warnings), cost, chosen, invented, inventedParts);
     }
 
     /** What leaves an item without a cost: something it needs has no price, or a facility cannot do a job of it. */

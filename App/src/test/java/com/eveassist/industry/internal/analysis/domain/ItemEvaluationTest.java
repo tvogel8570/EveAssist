@@ -178,18 +178,13 @@ class ItemEvaluationTest {
     }
 
     @Test
-    void anInventedPartIsBoughtAndAnInventedCapitalPartIsBuiltAtItsEfficiency() {
+    void aTechTwoCapitalPartIsBuiltFromAnOriginalAtItsEfficiency() {
         recipes.put(PRODUCT, new Recipe(PRODUCT, 1, 600, List.of(new RecipeMaterial(PART, 10))));
         recipes.put(PART, new Recipe(PART, 1, 100, List.of(new RecipeMaterial(ORE, 10))));
         materialPrices.put(PART, new BigDecimal("1000"));
         parts = PartsMode.BUILD;
-        kinds.put(PART, kind(TechLevel.TWO, ProductClass.OTHER));
-
-        var bought = evaluate();
-        assertThat(bought.parts().bought()).containsExactly(PART);
-        is(bought.costPerUnit(), "9000");
-
-        kinds.put(PART, kind(TechLevel.TWO, ProductClass.CAPITAL_PART));
+        // no capital part's blueprint is invented (none of the SDE's 65, 2026-12-04)
+        kinds.put(PART, new ProductKind(TechLevel.TWO, ProductClass.CAPITAL_PART, false));
         var built = evaluate();
         // 90 parts at ME 10 use 810 ore at 5, over 10 products
         assertThat(built.parts().built()).containsExactly(PART);
@@ -245,18 +240,15 @@ class ItemEvaluationTest {
 
     @Test
     void theRuleAboutBlueprintsDoesNotLookAtInventedItems() {
-        recipes.put(PRODUCT, new Recipe(PRODUCT, 1, 600, List.of(new RecipeMaterial(PART, 10))));
-        // an adjusted price of nothing, so that its lack is not what the item says
-        adjusted.put(PART, BigDecimal.ZERO);
-        recipes.put(PART, new Recipe(PART, 1, 100, List.of(new RecipeMaterial(ORE, 10))));
-        kinds.put(PART, kind(TechLevel.TWO, ProductClass.CAPITAL_PART));
+        inventedPart();
+        // what the rule would say of a Tech II blueprint that cannot be invented
         offers.put(PART, BlueprintOffer.UNOBTAINABLE);
         parts = PartsMode.BUILD;
 
-        var result = evaluate();
+        var result = evaluateInvented(research(NO_FEES, NO_FEES));
 
         assertThat(result.parts().built()).containsExactly(PART);
-        assertThat(result.warnings()).isEmpty();
+        assertThat(result.warnings()).extracting(ItemWarning::kind).doesNotContain(ItemWarning.Kind.UNOBTAINABLE_BLUEPRINT);
     }
 
     @Test
@@ -381,19 +373,22 @@ class ItemEvaluationTest {
         materialPrices.put(DECRYPTOR, new BigDecimal("600"));
     }
 
+    /** The type whose blueprint the invention recipe invents: the product, or a part of it. */
+    private TypeId inventedType = PRODUCT;
+
     private ItemResult evaluateInvented(ResearchAnswers research) {
         var settings = new AnalysisSettings(null, builder, hauling, PriceSide.SELL, parts, SellingBasis.SELL_ORDER, fees);
-        var invention = new com.eveassist.sde.InventionRecipe(PRODUCT, INVENTED_BLUEPRINT, List.of(
+        var invention = new com.eveassist.sde.InventionRecipe(inventedType, INVENTED_BLUEPRINT, List.of(
                 new com.eveassist.sde.InventionRecipe.Source(TECH_ONE_BLUEPRINT, List.of(new RecipeMaterial(DATACORE, 4)),
                         new BigDecimal("0.25"), 1, 60000, 4800)));
-        var blueprintRecipes = Map.of(TECH_ONE_BLUEPRINT, recipes.get(TECH_ONE), INVENTED_BLUEPRINT, recipes.get(PRODUCT));
+        var blueprintRecipes = Map.of(TECH_ONE_BLUEPRINT, recipes.get(TECH_ONE), INVENTED_BLUEPRINT, recipes.get(inventedType));
         java.util.function.Function<TypeId, FacilityAnswer> none = type -> new FacilityAnswer.Terms(FacilityTerms.NONE);
         return new ItemEvaluation(settings, none, research, new ItemEvaluation.Inputs(
                 type -> Optional.ofNullable(recipes.get(type)), type -> Optional.ofNullable(kinds.get(type)),
                 type -> List.of(), type -> Optional.ofNullable(materialPrices.get(type)), type -> Optional.ofNullable(salePrices.get(type)),
                 type -> Optional.ofNullable(adjusted.get(type)), type -> Optional.ofNullable(volumes.get(type)),
                 type -> offers.getOrDefault(type, BlueprintOffer.MARKET),
-                new ItemEvaluation.Inventions(type -> type.equals(PRODUCT) ? Optional.of(invention) : Optional.empty(),
+                new ItemEvaluation.Inventions(type -> type.equals(inventedType) ? Optional.of(invention) : Optional.empty(),
                         List.of(ACCELERANT), type -> Optional.ofNullable(blueprintRecipes.get(type)), type -> techOneCopy)))
                 .evaluate(PRODUCT);
     }
@@ -492,5 +487,68 @@ class ItemEvaluationTest {
 
         assertThat(unpriced.costPerUnit()).isNull();
         assertThat(unpriced.warnings()).contains(new ItemWarning(ItemWarning.Kind.UNPRICED_MATERIAL, DATACORE));
+    }
+
+    // Step 5: a part whose blueprint is invented, built from invented copies when that is cheaper
+
+    /** A level one product of one part a run, the part invented as the product above is: 100 ore a run, 1-run copies. */
+    private void inventedPart() {
+        recipes.put(PRODUCT, new Recipe(PRODUCT, 1, 600, List.of(new RecipeMaterial(PART, 1))));
+        recipes.put(PART, new Recipe(PART, 1, 600, List.of(new RecipeMaterial(ORE, 100))));
+        kinds.put(PART, new ProductKind(TechLevel.TWO, ProductClass.OTHER, true));
+        recipes.put(TECH_ONE, new Recipe(TECH_ONE, 1, 600, List.of(new RecipeMaterial(ORE, 10))));
+        materialPrices.put(DATACORE, new BigDecimal("100"));
+        materialPrices.put(DECRYPTOR, new BigDecimal("100"));
+        adjusted.put(PART, BigDecimal.ZERO);
+        inventedType = PART;
+    }
+
+    /**
+     * Worked by hand, no fees: with no decryptor a part is 98 ore, 490, and 1,097.14 of a 1-run copy, 1,587.14; with the
+     * Accelerant at 100, a job of 2 runs is 192 ore, 480 a part, and 571.43 of a copy, 1,051.43. At 2,000 on the market the
+     * part is built by the Accelerant way: the product's 10 runs need 10 parts, in 5 jobs of one 2-run copy each.
+     */
+    @Test
+    void anInventedPartIsBuiltFromInventedCopiesByItsCheapestWayWhenThatIsCheaperThanBuyingIt() {
+        inventedPart();
+        materialPrices.put(PART, new BigDecimal("2000"));
+
+        var result = evaluateInvented(research(NO_FEES, NO_FEES));
+
+        assertThat(result.parts().built()).containsExactly(PART);
+        assertThat(result.inventedParts()).singleElement().satisfies(part -> {
+            assertThat(part.part()).isEqualTo(PART);
+            assertThat(part.copy().decryptor()).isEqualTo(ACCELERANT);
+            assertThat(part.runs()).isEqualTo(10L);
+        });
+        var partJobs = result.cost().jobs().stream().filter(job -> job.job().product().equals(PART)).toList();
+        assertThat(partJobs).hasSize(5).allSatisfy(job -> {
+            assertThat(job.job().runs()).isEqualTo(2L);
+            assertThat(job.terms().me()).isEqualTo(4);
+        });
+        // 5 jobs of 192 ore at 5 and 10 runs of copies at 571.43: 10,514.29 for 10 products
+        assertThat(result.costPerUnit()).isCloseTo(new BigDecimal("1051.428571"), org.assertj.core.data.Offset.offset(new BigDecimal("0.001")));
+        assertThat(result.warnings()).contains(new ItemWarning(ItemWarning.Kind.INVENTION_ESTIMATED, PART));
+        // the part's copies take time to invent; the product itself is not invented
+        assertThat(result.invented()).isNull();
+        assertThat(result.inventionSeconds()).isPositive();
+    }
+
+    @Test
+    void anInventedPartIsBoughtWhenTheMarketIsCheaperOrTheResearchFacilityCannotInventIt() {
+        inventedPart();
+        materialPrices.put(PART, new BigDecimal("1000"));
+
+        var cheaper = evaluateInvented(research(NO_FEES, NO_FEES));
+        assertThat(cheaper.parts().bought()).containsExactly(PART);
+        assertThat(cheaper.inventedParts()).isEmpty();
+        assertThat(cheaper.inventionSeconds()).isNull();
+
+        materialPrices.put(PART, new BigDecimal("2000"));
+        var noIndex = evaluateInvented(research(NO_FEES, new FacilityAnswer.MissingIndex()));
+        assertThat(noIndex.parts().bought()).containsExactly(PART);
+        // the gap is not the item's: it is bought, and has a cost
+        assertThat(noIndex.costPerUnit()).isNotNull();
+        assertThat(noIndex.warnings()).extracting(ItemWarning::kind).doesNotContain(ItemWarning.Kind.INVENTION_MISSING_INDEX);
     }
 }

@@ -51,10 +51,11 @@ public final class ItemRules {
     }
 
     /**
-     * Whether the item can be built as a part. An invented or tier three blueprint has a cost that is not worked out yet,
-     * so such a part is bought. A capital part is built from an original at either level.
+     * Whether the item can be built as a part: from its blueprint, or from invented copies when its blueprint is invented
+     * (step 5). A tier three blueprint has a cost that is not worked out yet, so such a part is bought. A capital part is
+     * built from an original at either level.
      */
     public static boolean buildableAsPart(ProductKind kind) {
-        return fromNpcsOrContracts(kind) || kind.productClass() == ProductClass.CAPITAL_PART;
+        return fromNpcsOrContracts(kind) || kind.invented() || kind.productClass() == ProductClass.CAPITAL_PART;
     }
 }

@@ -83,7 +83,7 @@ The facts are in [Tech II blueprints](#tech-ii-blueprints).
 
 ### Invention
 
-Decided with the developer on 2026-12-02. **Built** 2026-12-03 but for invented parts (step 5 of
+Decided with the developer on 2026-12-02. **Built** 2026-12-03, invented parts 2026-12-04 (step 5 of
 [Invention](../architecture/invention.md)). The breakdown of every item opens under its row (the developer chose layout
 A of [the mockup](../mockups/analysis-breakdown.html)). The facts behind it are in
 [What invention would need](#what-invention-would-need).
