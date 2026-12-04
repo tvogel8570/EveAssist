@@ -105,8 +105,15 @@ class AnalysisBrowserIT extends IntegrationTest {
         page.click("#run-analysis");
         page.locator("#result-table").waitFor();
 
-        assertThat(page.locator("#result-table tbody tr").count()).isEqualTo(2);
-        assertThat(page.textContent("#result-table tbody tr >> nth=0")).contains("Test Hauler");
+        assertThat(page.locator("#result-table tbody tr[data-expand]").count()).isEqualTo(2);
+        assertThat(page.textContent("#result-table tbody tr[data-expand] >> nth=0")).contains("Test Hauler");
+        // the item's row opens on why its figures are what they are, loaded the first time, and closes again
+        page.click("#item-1001");
+        page.locator("#why-body-1001", new com.microsoft.playwright.Page.LocatorOptions().setHasText("Cost of the runs")).waitFor();
+        assertThat(page.locator("#why-1001").isVisible()).isTrue();
+        assertThat(page.locator("#item-1001 .chevron[data-open]").count()).isEqualTo(1);
+        page.click("#item-1001");
+        assertThat(page.locator("#why-1001").isVisible()).isFalse();
         page.click("#to-analyses");
         page.locator("#analysis-name, table a").first().waitFor();
         assertThat(page.url()).endsWith("/analyses");
@@ -156,17 +163,27 @@ class AnalysisBrowserIT extends IntegrationTest {
     }
 
     @Test
-    void aWarningStaysInsideItsOutlineWhereTheTableIsTight() {
+    void aRowCountsItsWarningsByCategoryOnOneLineAndListsThemWhenItOpens() {
+        // option C of documentation/mockups/analysis-warnings.html (the developer, 2026-12-03), in a narrow window
         page.setViewportSize(700, 900);
         page.click("#inside-2 > summary");
         page.check("#branch-1");
         page.click("#save-settings");
         page.locator("#analysis-done").waitFor();
         page.click("#run-analysis");
-        page.locator("#result-table .badge").first().waitFor();
+        var count = page.locator("#result-table [data-category]").first();
+        count.waitFor();
 
-        assertThat(page.locator("#result-table .badge").all()).isNotEmpty().allSatisfy(badge ->
-                assertThat(badge.evaluate("badge => badge.scrollHeight <= badge.clientHeight + 1")).isEqualTo(true));
+        // a count says its warnings in its tooltip and stays on one line in its cell
+        assertThat(count.getAttribute("title")).isNotBlank();
+        assertThat(page.locator("#result-table td:has([data-category])").all()).isNotEmpty().allSatisfy(cell ->
+                assertThat(cell.evaluate("cell => cell.scrollHeight <= cell.clientHeight + 1 && cell.scrollWidth <= cell.clientWidth + 1"))
+                        .isEqualTo(true));
+        // and the row that opens lists them in full
+        var row = page.locator("#result-table tr[data-expand]:has([data-category])").first();
+        var id = row.getAttribute("data-expand");
+        row.click();
+        assertThat(page.locator("#" + id + " ul li").first().textContent()).contains(count.getAttribute("title").split(" · ")[0]);
     }
 
     @Test
@@ -179,7 +196,7 @@ class AnalysisBrowserIT extends IntegrationTest {
         page.locator("#analysis-done").waitFor();
         page.click("#run-analysis");
         page.locator("#result-table").waitFor();
-        assertThat(page.locator("#result-table tbody tr").count()).isEqualTo(1);
+        assertThat(page.locator("#result-table tbody tr[data-expand]").count()).isEqualTo(1);
         page.evaluate("() => window.notReloaded = true");
 
         // none lacks a margin, so this box hides nothing
@@ -187,13 +204,13 @@ class AnalysisBrowserIT extends IntegrationTest {
         page.fill("input[name=minDaysTraded]", "1");
         // past the days box's own delay, so that what follows can only be sent by the ISK box; its ISK still hides
         page.waitForTimeout(3000);
-        assertThat(page.locator("#result-table tbody tr").count()).isEqualTo(1);
+        assertThat(page.locator("#result-table tbody tr[data-expand]").count()).isEqualTo(1);
         // the box still has the focus: it was the pause that sent it
         assertThat(jdbc.sql("SELECT min_days_traded FROM analysis WHERE public_id = :id")
                 .param("id", UUID.fromString(page.url().substring(page.url().lastIndexOf('/') + 1).split("[?#]")[0]))
                 .query(Integer.class).single()).isEqualTo(1);
         page.fill("input[name=minIskPerDay]", "0");
-        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr').length === 2");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 2");
 
         assertThat(page.evaluate("() => window.notReloaded")).isEqualTo(true);
         assertThat(page.locator("#result-list").count()).isEqualTo(1);
@@ -206,6 +223,6 @@ class AnalysisBrowserIT extends IntegrationTest {
         assertThat(page.inputValue("input[name=minDaysTraded]")).isEqualTo("1");
         assertThat(page.inputValue("input[name=minIskPerDay]")).isEqualTo("0");
         assertThat(page.isChecked("input[name=includeNoMargin]")).isFalse();
-        assertThat(page.locator("#result-table tbody tr").count()).isEqualTo(2);
+        assertThat(page.locator("#result-table tbody tr[data-expand]").count()).isEqualTo(2);
     }
 }

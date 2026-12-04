@@ -55,12 +55,15 @@ class AnalysisController {
     private final AnalysisEditing editing;
     private final AnalysisRuns runs;
     private final FacilityQueries facilities;
+    private final org.springframework.context.MessageSource messages;
 
-    AnalysisController(AnalysisQueries queries, AnalysisEditing editing, AnalysisRuns runs, FacilityQueries facilities) {
+    AnalysisController(AnalysisQueries queries, AnalysisEditing editing, AnalysisRuns runs, FacilityQueries facilities,
+            org.springframework.context.MessageSource messages) {
         this.queries = queries;
         this.editing = editing;
         this.runs = runs;
         this.facilities = facilities;
+        this.messages = messages;
     }
 
     @GetMapping
@@ -119,7 +122,11 @@ class AnalysisController {
         var shown = Math.max(0, Math.min(show, list.rows().size()));
         model.addAttribute("list", list);
         model.addAttribute("researchGapKinds", com.eveassist.industry.internal.analysis.application.ResultList.RESEARCH_GAPS);
-        model.addAttribute("rows", list.rows().subList(0, shown).stream().map(ResultRow::of).toList());
+        model.addAttribute("warningCategories", List.of(ResultRow.Category.values()));
+        var locale = org.springframework.context.i18n.LocaleContextHolder.getLocale();
+        model.addAttribute("rows", list.rows().subList(0, shown).stream()
+                .map(row -> ResultRow.of(row, (kind, names) -> messages.getMessage("analysis.warning." + kind, new Object[] {names}, locale)))
+                .toList());
         model.addAttribute("more", shown < list.rows().size() ? shown + ROWS_AT_A_TIME : null);
     }
 
@@ -138,6 +145,16 @@ class AnalysisController {
     }
 
     /** What choosing a selling basis fills into the fee boxes. */
+    /**
+     * Why one item's figures are what they are, drawn into the row that opens under it in the result (the developer chose
+     * this, layout A of documentation/mockups/analysis-breakdown.html, 2026-12-03).
+     */
+    @GetMapping("/{id}/items/{typeId}")
+    String breakdown(Viewer viewer, @PathVariable UUID id, @PathVariable int typeId, Model model) {
+        model.addAttribute("breakdown", queries.breakdown(viewer, new AnalysisId(id), typeId));
+        return "analyses/fragments :: breakdown";
+    }
+
     @GetMapping("/starting-fees")
     String startingFees(@RequestParam SellingBasis selling, Model model) {
         model.addAttribute("fees", selling.startingFees());

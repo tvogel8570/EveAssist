@@ -218,8 +218,8 @@ class JdbcAnalysisRepository implements AnalysisRepository {
         batch.batchUpdate("""
                 INSERT INTO analysis_result (analysis_id, type_id, name, runs, units, sale_price, cost_per_unit, profit_per_unit,
                     margin_percent, build_seconds, warnings, document_format_version, breakdown, days_traded, units_per_day,
-                    isk_per_day, unobtainable)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, CAST(? AS jsonb), ?, ?, ?, ?)
+                    isk_per_day, unobtainable, invention_seconds)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, CAST(? AS jsonb), ?, ?, ?, ?, ?)
                 """, items, 500, (statement, item) -> {
             var line = item.row();
             statement.setLong(1, analysis);
@@ -240,6 +240,7 @@ class JdbcAnalysisRepository implements AnalysisRepository {
             statement.setBigDecimal(15, traded == null ? null : traded.unitsPerDay());
             statement.setBigDecimal(16, traded == null ? null : traded.iskPerDay());
             statement.setBoolean(17, line.unobtainable());
+            statement.setObject(18, line.inventionSeconds(), Types.BIGINT);
         });
         return true;
     }
@@ -249,7 +250,7 @@ class JdbcAnalysisRepository implements AnalysisRepository {
     public List<AnalysisRow> rows(Viewer viewer, AnalysisId id) {
         return jdbc.sql("""
                 SELECT type_id, name, runs, units, sale_price, cost_per_unit, profit_per_unit, margin_percent, build_seconds,
-                    warnings, days_traded, units_per_day, isk_per_day, unobtainable
+                    warnings, days_traded, units_per_day, isk_per_day, unobtainable, invention_seconds
                 FROM analysis_result WHERE analysis_id = %s
                 ORDER BY margin_percent DESC NULLS LAST, name, type_id
                 """.formatted(OWN))
@@ -260,7 +261,8 @@ class JdbcAnalysisRepository implements AnalysisRepository {
                         rs.getObject("days_traded") == null ? null : new AnalysisRow.Traded(rs.getInt("days_traded"),
                                 rs.getBigDecimal("units_per_day"), rs.getBigDecimal("isk_per_day")),
                         rs.getBoolean("unobtainable"),
-                        JSON.readValue(rs.getString("warnings"), new TypeReference<List<AnalysisRow.Warning>>() { })))
+                        JSON.readValue(rs.getString("warnings"), new TypeReference<List<AnalysisRow.Warning>>() { }),
+                        rs.getObject("invention_seconds", Long.class)))
                 .list();
     }
 

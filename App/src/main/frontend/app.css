@@ -18,6 +18,15 @@
   white-space: nowrap;
 }
 
+/*
+ * In a table that says wrap-headings, a number column's heading may take two lines, so that the column is as wide as its
+ * figures and the text columns get the rest (the analysis result, the developer, 2026-12-03). It has to be here: .num is
+ * outside Tailwind's layers, so no utility class can loosen it.
+ */
+table.wrap-headings th.num {
+  white-space: normal;
+}
+
 .line-changed {
   animation: line-changed 1.6s ease-out;
 }

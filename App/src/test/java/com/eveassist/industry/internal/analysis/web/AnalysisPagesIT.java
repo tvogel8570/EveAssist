@@ -214,8 +214,8 @@ class AnalysisPagesIT extends IntegrationTest {
         assertThat(html).contains("Showing 2 of 2 listed, from 2 items", "id=\"no-facility\"", "Run again", "prices of 2026-11-29 12:00 UTC")
                 .doesNotContain("id=\"out-of-date\"", "id=\"show-more\"", "NO_FACILITY");
         assertThat(html.indexOf("id=\"item-1001\"")).isPositive().isLessThan(html.indexOf("id=\"item-1002\""));
-        // 5,000 less 4.875% less 612 is 4,144.25, 82.9% of the price
-        assertThat(html).contains("82.9%", "4,144.25", "612.00", "5,000.00");
+        // 5,000 less 4.875% less 612 is 4,144.25, 82.9% of the price; amounts are shown in whole ISK (the developer, 2026-12-03)
+        assertThat(html).contains("82.9%", ">4,144<", ">612<", ">5,000<").doesNotContain("4,144.25");
 
         mvc.perform(settings(sub, id, "0", ""));
         assertThat(page(sub, id)).contains("id=\"out-of-date\"", "Showing 2 of 2 listed, from 2 items");
@@ -328,9 +328,32 @@ class AnalysisPagesIT extends IntegrationTest {
         assertThat(gaps).contains("1 invented item has no cost: Test Lab has no invention cost index.",
                 "1 invented item has no cost: Test Lab has no copying cost index.",
                 "href=\"/facilities/" + lab + "\"", "Fix it on Test Lab")
-                // the row has one short marker for both
-                .contains("No cost: research facility, see above").doesNotContain("run with no research facility");
-        assertThat(gaps.split("No cost: research facility, see above", -1)).hasSize(2);
+                // the row counts both as one warning of no figure, said in its tooltip and in the row that opens
+                .contains("data-category=\"NO_FIGURE\"", "No cost: research facility, see above")
+                .doesNotContain("run with no research facility");
+        assertThat(gaps.split("No cost: research facility, see above", -1)).hasSize(3);
+    }
+
+    /** Layout A of documentation/mockups/analysis-breakdown.html, chosen by the developer on 2026-12-03. */
+    @Test
+    void anItemsRowOpensOnWhyItsFiguresAreWhatTheyAreWithTheInventedCopyItIsBuiltFrom() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var id = analysisOf(viewer, 4);
+        prices(Map.of(TRITANIUM, price("5"), new TypeId(4001), price("100"), new TypeId(4002), price("50"),
+                new TypeId(1020), price("100000"), new TypeId(1022), price("1000")));
+        mvc.perform(posting(sub, address(id) + "/run"));
+
+        assertThat(page(sub, id)).contains("data-expand=\"why-1020\"", "hx-get=\"/analyses/" + id.value() + "/items/1020\"",
+                // the invention time is in the row that opens, not a column (the developer, 2026-12-03)
+                "id=\"why-body-1020\"").doesNotContain("Invention time");
+
+        var freighter = page(sub, address(id) + "/items/1020");
+        assertThat(freighter).contains("id=\"invented-1020\"", "From the Test Hauler blueprint", "no decryptor", "Decryptor, None", "Runs a copy",
+                "A run of the copy", "Invention time, expected", "Materials to buy", "Blueprint cost", "Zeta Freighter").doesNotContain("<html", "the cheapest of");
+        // a level one item has no invented copy
+        assertThat(page(sub, address(id) + "/items/1022")).doesNotContain("Invented copy").contains("Materials to buy");
+        mvc.perform(get(address(id) + "/items/1020").with(signedIn(newSub()))).andExpect(status().isNotFound());
     }
 
     @Test

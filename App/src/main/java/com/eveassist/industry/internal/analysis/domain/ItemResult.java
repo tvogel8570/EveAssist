@@ -28,4 +28,16 @@ public record ItemResult(
     public ItemResult {
         warnings = List.copyOf(warnings);
     }
+
+    /**
+     * The expected time to invent the copies the runs need: the attempts they take, copying and inventing each, rounded
+     * to the second. Null for an item not built from invented copies. An expectation, as the cost is.
+     */
+    public Long inventionSeconds() {
+        if (invented == null) {
+            return null;
+        }
+        return invented.attemptsFor(runs).multiply(java.math.BigDecimal.valueOf(invented.secondsPerAttempt()))
+                .setScale(0, java.math.RoundingMode.HALF_UP).longValueExact();
+    }
 }

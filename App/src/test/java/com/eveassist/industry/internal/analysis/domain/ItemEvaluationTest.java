@@ -431,6 +431,22 @@ class ItemEvaluationTest {
         assertThat(withAccelerant.cost().jobs()).hasSize(5).allSatisfy(job -> assertThat(job.terms().me()).isEqualTo(4));
     }
 
+    /**
+     * Worked by hand, all skills at V and no facility bonus: copying a run is 4,800 s × 0.85 (Advanced Industry) × 0.75
+     * (Science) = 3,060 s, inventing 60,000 s × 0.85 = 51,000 s, so an attempt is 54,060 s. Ten runs from 1-run copies at
+     * 36.4583% take 27.428571 attempts: 1,482,788.6 s, about 17 days. An item not invented has none.
+     */
+    @Test
+    void theInventionTimeIsTheAttemptsTheRunsNeedTimesAnAttempt() {
+        assertThat(evaluate().inventionSeconds()).isNull();
+        invented();
+
+        var result = evaluateInvented(research(NO_FEES, NO_FEES));
+
+        assertThat(result.invented().secondsPerAttempt()).isEqualTo(54_060L);
+        assertThat(result.inventionSeconds()).isEqualTo(1_482_789L);
+    }
+
     @Test
     void anInventedItemWithNoResearchFacilityHasNoFeesForCopyingOrInventionAndSaysSo() {
         invented();

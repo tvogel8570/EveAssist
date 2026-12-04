@@ -12,7 +12,7 @@ class ResultFilteringTest {
     private static AnalysisRow row(int id, String margin, Integer days, String isk, boolean unobtainable) {
         return new AnalysisRow(id, "Item " + id, 10, 10, null, null, null, margin == null ? null : new BigDecimal(margin), 1,
                 days == null ? null : new AnalysisRow.Traded(days, BigDecimal.ONE, new BigDecimal(isk)), unobtainable,
-                List.of());
+                List.of(), null);
     }
 
     private final List<AnalysisRow> rows = List.of(

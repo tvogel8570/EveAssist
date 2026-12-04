@@ -466,6 +466,19 @@ class AnalysisIT extends IntegrationTest {
                 .contains(ItemWarning.Kind.INVENTION_ESTIMATED, ItemWarning.Kind.NO_RESEARCH_FACILITY)
                 .doesNotContain(ItemWarning.Kind.CONTRACT_BLUEPRINT);
 
+        // the copy kept, and the time to invent it, which a level one item has none of
+        assertThat(queries.breakdown(owner, id, FREIGHTER.value()).invented()).singleElement().satisfies(copy -> {
+            assertThat(copy.sourceName()).isEqualTo("Test Hauler");
+            assertThat(copy.decryptorTypeId()).isNull();
+            assertThat(copy.runs()).isEqualTo(3);
+            assertThat(copy.techOneCopyBought()).isFalse();
+            // 1 run from 3-run copies at 36.46%: 0.914 attempts
+            assertThat(copy.attempts()).isCloseTo(new BigDecimal("0.9143"), org.assertj.core.data.Offset.offset(new BigDecimal("0.0001")));
+        });
+        assertThat(freighter.inventionSeconds()).isPositive();
+        assertThat(row(owner, id, DRONE).inventionSeconds()).isNull();
+        assertThat(queries.breakdown(owner, id, DRONE.value()).invented()).isEmpty();
+
         // a copy of the drone's blueprint at 10 a run: 300 of datacores and 10, at 43.75% for 1 run, is 708.57 a run
         contracts(new PublicContract(9_700_101, "item_exchange", new BigDecimal("50"), 5, Instant.now().minusSeconds(60),
                 Instant.now().plusSeconds(86400), 60003760L, 0.01));
@@ -474,6 +487,13 @@ class AnalysisIT extends IntegrationTest {
         var fromContract = row(owner, id, FREIGHTER);
         assertThat(fromContract.costPerUnit()).isCloseTo(new BigDecimal("733.57"), org.assertj.core.data.Offset.offset(new BigDecimal("0.5")));
         assertThat(fromContract.warnings()).contains(new AnalysisRow.Warning(ItemWarning.Kind.CONTRACT_BLUEPRINT, DRONE.value(), "Zeta Drone"));
+        assertThat(queries.breakdown(owner, id, FREIGHTER.value()).invented()).singleElement()
+                .satisfies(copy -> assertThat(copy.techOneCopyBought()).isTrue());
+
+        // a breakdown stored before invented copies were kept reads as having none
+        jdbc.sql("UPDATE analysis_result SET breakdown = breakdown - 'invented' WHERE type_id = :type AND analysis_id = "
+                        + "(SELECT id FROM analysis WHERE public_id = :id)").param("type", FREIGHTER.value()).param("id", id.value()).update();
+        assertThat(queries.breakdown(owner, id, FREIGHTER.value()).invented()).isEmpty();
     }
 
     private void contracts(PublicContract... offered) {

@@ -152,9 +152,22 @@
                 <span id="result-count" th:text="#{analysis.shown(${#lists.size(rows)}, ${#lists.size(list.rows)}, ${list.total})}">0 of 0</span>
                 <span id="result-hidden" class="opacity-70" th:text="#{analysis.hidden(${list.belowVolume}, ${list.unobtainable}, ${list.noMarginHidden}, ${list.withoutMargin})}">hidden</span>
             </p>
-            <div class="overflow-x-auto" th:if="${!#lists.isEmpty(list.rows)}">
-                <table id="result-table" class="table table-sm">
-                    <thead><tr>
+            <!--/* what the warnings' icons mean: each row counts its warnings by what they mean for its figures */-->
+            <p id="warning-legend" class="flex flex-wrap gap-x-4 gap-y-1 text-xs opacity-80 mb-1" th:if="${!#lists.isEmpty(list.rows)}">
+                <span th:each="category : ${warningCategories}">
+                    <span th:replace="~{analyses/page :: warningIcon(${category})}"></span>
+                    <span th:text="#{'analysis.category.' + ${category}}">No figure</span></span>
+                <span class="opacity-70" th:text="#{analysis.category.help}">Open an item for its warnings.</span>
+            </p>
+            <!--/* the list scrolls in a box of about a screen, so that its headings stay in view (the developer, 2026-12-03) */-->
+            <div id="result-scroll" class="overflow-auto max-h-[80vh] rounded-box" th:if="${!#lists.isEmpty(list.rows)}">
+                <!--/* the number columns take no more width than their figures, their headings on two lines where they need it, so
+                     that the item and its warnings have the rest (the developer, 2026-12-03) */-->
+                <!--/* fixed widths, so that filtering, showing more and opening a row never move the columns; the item takes the rest */-->
+                <table id="result-table" class="table table-sm table-fixed wrap-headings min-w-[64rem]">
+                    <colgroup><col><col class="w-[4.5rem]"><col class="w-[7.5rem]"><col class="w-[7.5rem]"><col class="w-[7.5rem]">
+                        <col class="w-[5rem]"><col class="w-[7.5rem]"><col class="w-[3.5rem]"><col class="w-[5rem]"><col class="w-[7rem]"></colgroup>
+                    <thead class="sticky top-0 z-10 bg-base-100 [&_th]:whitespace-normal [&_th]:align-bottom"><tr>
                         <th th:text="#{analysis.item}">Item</th>
                         <th class="num" th:text="#{analysis.margin}">Margin</th>
                         <th class="num" th:text="#{analysis.profit}">Profit / unit</th>
@@ -167,16 +180,21 @@
                         <th th:text="#{analysis.warnings}">Warnings</th>
                     </tr></thead>
                     <tbody>
-                    <tr th:each="entry : ${rows}" th:id="'item-' + ${entry.row.typeId}" th:with="row=${entry.row}">
-                        <td><span th:text="${row.name}">Item</span> <span class="text-xs opacity-60" th:text="#{analysis.runs(${row.runs})}">10 runs</span></td>
+                    <th:block th:each="entry : ${rows}" th:with="row=${entry.row}">
+                    <!--/* the row opens the one under it, where htmx loads the breakdown the first time (app.js, data-expand) */-->
+                    <tr class="hover cursor-pointer" th:id="'item-' + ${row.typeId}"
+                        th:attr="data-expand=${'why-' + row.typeId},hx-get=@{/analyses/{id}/items/{type}(id=${analysis.id.value}, type=${row.typeId})},hx-target=${'#why-body-' + row.typeId}"
+                        hx-trigger="click once" hx-swap="innerHTML">
+                        <td><span th:replace="~{fragments/chevron :: chevron}"></span>
+                            <span th:text="${row.name}">Item</span> <span class="text-xs opacity-60" th:text="#{analysis.runs(${row.runs})}">10 runs</span></td>
                         <td class="num">
                             <b th:if="${row.marginPercent != null}" th:classappend="${row.marginPercent.signum() < 0} ? 'text-error' : 'text-success'"
                                th:text="${#numbers.formatDecimal(row.marginPercent, 1, 'COMMA', 1, 'POINT')} + '%'">1%</b>
                             <span class="opacity-60" th:if="${row.marginPercent == null}" th:text="#{analysis.noMargin}">no margin</span>
                         </td>
-                        <td class="num" th:text="${row.profitPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.profitPerUnit, 1, 'COMMA', 2, 'POINT')}">1</td>
-                        <td class="num" th:text="${row.costPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.costPerUnit, 1, 'COMMA', 2, 'POINT')}">1</td>
-                        <td class="num" th:text="${row.salePrice == null} ? '—' : ${#numbers.formatDecimal(row.salePrice, 1, 'COMMA', 2, 'POINT')}">1</td>
+                        <td class="num" th:text="${row.profitPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.profitPerUnit, 1, 'COMMA', 0, 'POINT')}">1</td>
+                        <td class="num" th:text="${row.costPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.costPerUnit, 1, 'COMMA', 0, 'POINT')}">1</td>
+                        <td class="num" th:text="${row.salePrice == null} ? '—' : ${#numbers.formatDecimal(row.salePrice, 1, 'COMMA', 0, 'POINT')}">1</td>
                         <th:block th:if="${row.traded != null}">
                             <td class="num" th:text="${#numbers.formatDecimal(row.traded.unitsPerDay, 1, 'COMMA', 1, 'POINT')}">1</td>
                             <td class="num" th:text="${#numbers.formatDecimal(row.traded.iskPerDay, 1, 'COMMA', 0, 'POINT')}">1</td>
@@ -184,9 +202,19 @@
                         </th:block>
                         <td class="text-center opacity-60" colspan="3" th:if="${row.traded == null}" th:text="#{analysis.noHistory}">no history</td>
                         <td class="num whitespace-nowrap" th:text="${@durations.format(row.seconds)}">1h</td>
-                        <td><span class="badge badge-warning badge-outline badge-sm mr-1 h-auto whitespace-nowrap" th:each="notice : ${entry.notices}"
-                                  th:title="${notice.names}" th:text="#{'analysis.warning.' + ${notice.kind}(${notice.names})}">Warning</span></td>
+                        <td class="whitespace-nowrap"><span class="mr-2" th:each="count : ${entry.counts()}" th:title="${count.texts()}"
+                                th:attr="data-category=${count.category}">
+                            <span th:replace="~{analyses/page :: warningIcon(${count.category})}"></span><span class="font-semibold" th:text="${count.count()}">1</span></span></td>
                     </tr>
+                    <tr hidden th:id="'why-' + ${row.typeId}" class="bg-base-200">
+                        <td colspan="10" class="px-4 py-3">
+                            <ul th:if="${!#lists.isEmpty(entry.notices)}" th:id="'warnings-' + ${row.typeId}" class="mb-3 text-sm">
+                                <li th:each="notice : ${entry.notices}" th:classappend="${notice.category.name() == 'NO_FIGURE'} ? 'text-error' : (${notice.category.name() == 'ROUGH'} ? 'text-warning' : 'text-info')">
+                                    <span th:replace="~{analyses/page :: warningIcon(${notice.category})}"></span> <span th:text="${notice.text}">Warning</span></li>
+                            </ul>
+                            <div th:id="'why-body-' + ${row.typeId}"><span class="loading loading-dots loading-sm"></span></div></td>
+                    </tr>
+                    </th:block>
                     </tbody>
                 </table>
             </div>
@@ -194,5 +222,10 @@
         </div>
     </section>
 </main>
+<!--/* The icon of a category of warning: ⛔ no figure, ≈ rough, ↑ market, each in its colour. */-->
+<span th:fragment="warningIcon(category)" class="inline-block w-4 text-center font-bold" aria-hidden="true"
+      th:classappend="${category.name() == 'NO_FIGURE'} ? 'text-error' : (${category.name() == 'ROUGH'} ? 'text-warning' : 'text-info')"
+      th:text="${category.name() == 'NO_FIGURE'} ? '⛔' : (${category.name() == 'ROUGH'} ? '≈' : '↑')">≈</span>
+
 </body>
 </html>

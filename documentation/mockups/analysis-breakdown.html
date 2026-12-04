@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Analysis breakdown</title>
+<style>
+:root{--bg:#1d232a;--panel:#232a33;--panel2:#2a323d;--line:#38424f;--text:#e6ebf2;--dim:#9aa7b8;--pri:#6d78f0;--ok:#35c28d;--warn:#e8b64a;--err:#ee6b7e;--r:8px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+.bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:#3a2f12;border-bottom:1px solid #6b5518;color:#f3d98a}
+.bar button{background:#2a2410;color:#f3d98a;border:1px solid #6b5518;border-radius:6px;padding:4px 10px;cursor:pointer}
+.bar button.on{background:#f3d98a;color:#2a2410}
+main{max-width:1200px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 2px}h2{font-size:15px;margin:0 0 6px}h3{font-size:12px;margin:0 0 6px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+.dim{color:var(--dim)}.crumb{color:var(--dim);margin-bottom:6px}.crumb a{color:#aab2ff}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ok{color:var(--ok);font-weight:600}.neg{color:var(--err);font-weight:600}
+.badge{display:inline-block;padding:0 8px;border-radius:99px;font-size:12px;border:1px solid var(--warn);color:var(--warn);white-space:nowrap}
+.tog{cursor:pointer;color:#aab2ff;margin-right:6px;display:inline-block;width:14px}
+tr.open>td{background:var(--panel2)}
+.detail td{background:var(--panel2);padding:12px 16px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.kv{display:grid;grid-template-columns:auto auto;gap:2px 16px;width:max-content}
+.kv .n{text-align:right}
+.sub{font-size:12px;color:var(--dim);margin-top:2px}
+a.item{color:var(--text);text-decoration:underline dotted;cursor:pointer}
+.tip{position:relative;cursor:help;border-bottom:1px dotted var(--dim)}
+.tip .box{display:none;position:absolute;right:0;top:120%;z-index:5;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:290px;text-align:left;white-space:normal;color:var(--text);box-shadow:0 6px 20px #0008}
+.tip:hover .box{display:block}
+.about{max-width:1200px;margin:0 auto;padding:0 16px 24px;color:var(--dim)}
+.about li{margin-bottom:4px}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Mockup, fake data</b>
+  <span style="width:14px"></span><span>Where the breakdown shows:</span>
+  <button data-v="a">A Row opens</button>
+  <button data-v="b">B One line under the name</button>
+  <button data-v="c">C Item's own page</button>
+  <button data-v="d">D Hover on the time</button>
+</div>
+<main id="app"></main>
+<div class="about">
+  <h3>About this mockup</h3>
+  <ul>
+    <li>Step 4c of invention (documentation/architecture/invention.md). The breakdown is stored with every result item today, but no page shows it. The invention time column is built.</li>
+    <li><b>Chosen: A</b> (the developer, 2026-12-03).</li>
+    <li><b>A</b>: click an item, or its triangle, and a row opens under it with the whole breakdown, loaded from the server when opened. Works for every item, invented or not.</li>
+    <li><b>B</b>: invented items only, a short line under the name. Nothing else of the breakdown, and no fees.</li>
+    <li><b>C</b>: the item's name links to a page of its own with the whole breakdown. Most room and a link to share, but it leaves the list.</li>
+    <li><b>D</b>: invented items only, a tooltip on the invention time. Not on touch screens, and the text cannot be copied.</li>
+    <li>Figures are fake but shaped like the development data of 2026-12-03. Amounts are for all the runs unless they say a unit or an attempt.</li>
+  </ul>
+</div>
+<script>
+const isk=x=>Math.round(x).toLocaleString('en-US');
+const pct=x=>(x*100).toFixed(1)+'%';
+const ITEMS=[
+ {id:2456,name:'Hobgoblin II',runs:10,margin:16.1,profit:49264,cost:241664,price:305759,upd:6431,iskd:1983.2,days:15,build:'2h 10m',inv:{time:'4d 3h',source:'Hobgoblin I',dec:'Attainment Decryptor',decNote:'×1.8 chance, +4 runs, −1 ME, +4 TE',chance:.51,runs:14,me:1,te:8,attempts:1.4,datacores:180000,decryptor:1200000,copy:3120,copyBought:false,copyFee:3120,invFee:21400,perRun:33021},
+  lines:[['Materials',2017611],['Blueprint (invented copies)',330208],['Install cost',68819]],bought:[['Morphite',30,9800],['Tritanium',6000,4.1],['Pyerite',1500,11.2]],built:[['Hobgoblin II',10,1,8]]},
+ {id:2488,name:'Warrior II',runs:10,margin:19.1,profit:60489,cost:240802,price:316623,upd:12340,iskd:3927.6,days:15,build:'2h 10m',inv:{time:'6d 9h',source:'Warrior I',dec:null,decNote:'',chance:.34,runs:10,me:2,te:4,attempts:2.9,datacores:180000,decryptor:0,copy:3050,copyBought:false,copyFee:3050,invFee:20900,perRun:59966},
+  lines:[['Materials',1748300],['Blueprint (invented copies)',599660],['Install cost',60060]],bought:[['Morphite',30,9800],['Tritanium',5900,4.1]],built:[['Warrior II',10,2,4]]},
+ {id:3756,name:'Damage Control II',runs:10,margin:22.0,profit:81693,cost:271796,price:371769,upd:6463,iskd:2403.0,days:15,build:'4h 5m',inv:{time:'12d 2h',source:'Damage Control I',dec:'Accelerant Decryptor',decNote:'×1.2 chance, +1 run, +2 ME, +10 TE',chance:.4375,runs:2,me:4,te:14,attempts:11.4,datacores:240000,decryptor:180000,copy:2900,copyBought:false,copyFee:2900,invFee:29600,perRun:81909},
+  lines:[['Materials',1746098],['Blueprint (invented copies)',819094],['Install cost',152764]],bought:[['Morphite',40,9800],['Robotics',30,61000]],built:[['Damage Control II',10,4,14]]},
+ {id:2203,name:'Hobgoblin I',runs:10,margin:31.4,profit:9600,cost:21000,price:30600,upd:3200,iskd:97.9,days:15,build:'50m',inv:null,
+  lines:[['Materials',203000],['Install cost',7000]],bought:[['Tritanium',2400,4.1],['Pyerite',900,11.2]],built:[['Hobgoblin I',10,10,20]]},
+ {id:12034,name:'Phobos',runs:10,margin:2.4,profit:4778000,cost:185656198,price:200244954,upd:9.7,iskd:1945.3,days:15,build:'21d 4h',inv:{time:'34d 18h',source:'Thorax',dec:null,decNote:'',chance:.379,runs:1,me:2,te:4,attempts:26.4,datacores:610000,decryptor:0,copy:41000,copyBought:false,copyFee:41000,invFee:214560,perRun:2247155},
+  lines:[['Materials',1626395832],['Install cost',207694608],['Blueprint (invented copies)',22471545]],bought:[['Morphite',2200,9800],['Megacyte',41000,2100]],built:[['Phobos',10,2,4],['Fusion Reactor Unit',150,10,20],['Tungsten Carbide Armor Plate',3000,10,20]]}];
+let S={v:'a',open:2456,page:2456};
+
+function invBlock(i){const c=i.inv;if(!c)return '';
+ const per=c.datacores+c.decryptor+c.copy+c.invFee;
+ return `<div><h2>Invented copy</h2>
+  <div class="dim" style="margin-bottom:6px">From the ${c.source} blueprint, ${c.dec?`<b style="color:var(--text)">${c.dec}</b> <span class="dim">(${c.decNote})</span>`:'no decryptor'} — the cheapest of no decryptor and the 8</div>
+  <div class="kv"><span>Chance</span><span class="n">${pct(c.chance)}</span><span>Runs a copy</span><span class="n">${c.runs}</span>
+   <span>ME / TE</span><span class="n">${c.me} / ${c.te}</span><span>Attempts for ${i.runs} runs</span><span class="n">${c.attempts.toFixed(1)}</span></div>
+  <h3 style="margin-top:10px">One attempt</h3>
+  <div class="kv"><span>Datacores</span><span class="n">${isk(c.datacores)}</span>${c.dec?`<span>Decryptor</span><span class="n">${isk(c.decryptor)}</span>`:''}
+   <span>Tech I copy, one run (${c.copyBought?'bought':'copying fee'})</span><span class="n">${isk(c.copy)}</span><span>Invention fee</span><span class="n">${isk(c.invFee)}</span>
+   <span><b>Attempt</b></span><span class="n"><b>${isk(per)}</b></span><span><b>A run of the copy</b></span><span class="n"><b>${isk(c.perRun)}</b></span></div>
+  <div class="sub">Estimate: the chance formula is the community's, and the fees are not yet read in the game. Skills at V.</div></div>`}
+
+function costBlock(i){return `<div><h2>Cost of ${i.runs} runs</h2><div class="kv">${i.lines.map(([k,v])=>`<span>${k}</span><span class="n">${isk(v)}</span>`).join('')}
+  <span><b>A unit</b></span><span class="n"><b>${isk(i.cost)}</b></span></div>
+  <h3 style="margin-top:10px">Built</h3><div class="kv">${i.built.map(([n,r,me,te])=>`<span>${n}</span><span class="n dim">${r} runs, ME ${me} / TE ${te}</span>`).join('')}</div></div>
+ <div><h2>Bought</h2><div class="kv">${i.bought.map(([n,q,p])=>`<span>${n} <span class="dim">× ${isk(q)}</span></span><span class="n">${isk(q*p)}</span>`).join('')}</div>
+  <h3 style="margin-top:10px">Sold</h3><div class="kv"><span>Price a unit</span><span class="n">${isk(i.price)}</span><span>Fees</span><span class="n">4.9%</span></div></div>`}
+
+function row(i,extra){const open=S.v==='a'&&S.open===i.id;
+ const name=S.v==='c'?`<a class="item" data-page="${i.id}">${i.name}</a>`:S.v==='a'?`<span class="tog" data-open="${i.id}">${open?'▼':'▶'}</span><a class="item" data-open="${i.id}">${i.name}</a>`:i.name;
+ const under=S.v==='b'&&i.inv?`<div class="sub">${i.inv.dec?i.inv.dec.replace(' Decryptor',''):'no decryptor'} · ${pct(i.inv.chance)} · ${i.inv.runs} runs a copy · ${i.inv.attempts.toFixed(1)} attempts</div>`:'';
+ const invTime=!i.inv?'<span class="dim">—</span>':S.v==='d'?`<span class="tip">${i.inv.time}<span class="box"><b>${i.inv.dec||'No decryptor'}</b> · ${pct(i.inv.chance)}<br>${i.inv.runs} runs a copy · ME ${i.inv.me} / TE ${i.inv.te}<br>${i.inv.attempts.toFixed(1)} attempts for ${i.runs} runs<br>Attempt: ${isk(i.inv.datacores)} datacores${i.inv.dec?` + ${isk(i.inv.decryptor)} decryptor`:''} + ${isk(i.inv.copy+i.inv.invFee)} fees<br>A run of the copy: <b>${isk(i.inv.perRun)}</b></span></span>`:i.inv.time;
+ let h=`<tr class="${open?'open':''}"><td>${name} <span class="dim" style="font-size:12px">${i.runs} runs</span>${under}</td>
+  <td class="n"><span class="${i.margin<0?'neg':'ok'}">${i.margin.toFixed(1)}%</span></td><td class="n">${isk(i.profit)}</td><td class="n">${isk(i.cost)}</td><td class="n">${isk(i.price)}</td>
+  <td class="n">${i.upd.toLocaleString('en-US')}</td><td class="n">${i.iskd.toFixed(1)}M</td><td class="n">${i.days}</td><td class="n">${i.build}</td><td class="n">${invTime}</td>
+  <td>${i.inv?'<span class="badge">Estimate: invented blueprint</span>':''}</td></tr>`;
+ if(open)h+=`<tr class="detail"><td colspan="11"><div class="grid">${invBlock(i)}${costBlock(i)}</div></td></tr>`;
+ return h}
+
+function list(){return `<h1>t2</h1><div class="dim" style="margin-bottom:10px">Showing 5 of 2,908 listed, from 3,933 items, highest margin first</div>
+ <div class="card scroll"><table><thead><tr><th>Item</th><th class="n">Margin</th><th class="n">Profit / unit</th><th class="n">Cost / unit</th><th class="n">Price / unit</th>
+ <th class="n">Units / day</th><th class="n">ISK / day</th><th class="n">Days</th><th class="n">Build time</th><th class="n">Invention time</th><th>Warnings</th></tr></thead>
+ <tbody>${ITEMS.map(i=>row(i)).join('')}</tbody></table></div>`}
+
+function page(){const i=ITEMS.find(x=>x.id===S.page);
+ return `<div class="crumb"><a data-back>Analyses › t2</a> › ${i.name}</div><h1>${i.name}</h1>
+ <div class="dim" style="margin-bottom:12px">Margin <span class="${i.margin<0?'neg':'ok'}">${i.margin.toFixed(1)}%</span> · cost ${isk(i.cost)} a unit · price ${isk(i.price)} · ${i.runs} runs · build ${i.build}${i.inv?` · invention ${i.inv.time}`:''}</div>
+ <div class="card"><div class="grid">${invBlock(i)}${costBlock(i)}</div></div>
+ <p><a class="item" data-back>← Back to the list, where you were</a></p>`}
+
+function render(){document.getElementById('app').innerHTML=S.v==='c'&&S.inPage?page():list();
+ document.querySelectorAll('.bar button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.v))}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-v],[data-open],[data-page],[data-back]');if(!t)return;
+ if(t.dataset.v){S.v=t.dataset.v;S.inPage=false}
+ else if(t.dataset.open){const id=+t.dataset.open;S.open=S.open===id?null:id}
+ else if(t.dataset.page){S.page=+t.dataset.page;S.inPage=true}
+ else if(t.hasAttribute('data-back'))S.inPage=false;
+ render()});
+render();
+</script>
+</body>
+</html>

@@ -224,7 +224,8 @@ public class AnalysisRuns {
                         && warning.type().equals(result.type())),
                 warnings.stream()
                         .map(warning -> new AnalysisRow.Warning(warning.kind(), warning.type().value(), name(warning.type())))
-                        .toList());
+                        .toList(),
+                result.inventionSeconds());
         var lines = cost.lines().stream()
                 .map(line -> new AnalysisBreakdownV1.Line(line.component().name(), line.amount())).toList();
         var bought = cost.bought().stream()
@@ -241,7 +242,18 @@ public class AnalysisRuns {
         }).toList();
         return new AnalysisResultItem(row,
                 new AnalysisBreakdownV1(lines, bought, built, result.salePrice(), settings.fees().percent(),
-                        settings.fees().flatFee()));
+                        settings.fees().flatFee(), result.invented() == null ? List.of() : List.of(invented(result))));
+    }
+
+    private AnalysisBreakdownV1.Invented invented(ItemResult result) {
+        var copy = result.invented();
+        var source = sde.recipeOfBlueprint(copy.source()).orElseThrow().product();
+        var decryptor = copy.decryptor() == null ? null : copy.decryptor().type();
+        return new AnalysisBreakdownV1.Invented(result.type().value(), name(result.type()), source.value(), name(source),
+                decryptor == null ? null : decryptor.value(), decryptor == null ? null : name(decryptor), copy.chance(),
+                copy.runs(), copy.me(), copy.te(), copy.attemptsFor(result.runs()), copy.datacores(), copy.decryptorCost(),
+                copy.techOneCopy(), copy.techOneCopyBought(), copy.copying() == null ? null : copy.copying().total(),
+                copy.invention().total(), copy.perRun(), copy.secondsPerAttempt());
     }
 
     /** Whether the price is 1.3 times what the item has traded at, or more (agreed with the developer, 2026-11-26). */
