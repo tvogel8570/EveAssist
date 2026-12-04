@@ -18,8 +18,16 @@ class ResultFiltering {
         return apply(all, filters, type -> ItemFacts.UNKNOWN);
     }
 
-    /** @param facts what the SDE says of an item, by type id, for the panel's groups, tech levels and invented items */
     ResultList apply(List<AnalysisRow> all, ResultFilters filters, java.util.function.IntFunction<ItemFacts> facts) {
+        return apply(all, filters, facts, java.util.Set.of());
+    }
+
+    /**
+     * @param facts what the SDE says of an item, by type id, for the panel's groups, tech levels and invented items
+     * @param marked the type ids of the items the user marked
+     */
+    ResultList apply(List<AnalysisRow> all, ResultFilters filters, java.util.function.IntFunction<ItemFacts> facts,
+            java.util.Set<Integer> marked) {
         var shown = new ArrayList<AnalysisRow>();
         int notMatching = 0;
         int belowVolume = 0;
@@ -36,7 +44,7 @@ class ResultFiltering {
             if (noMargin) {
                 withoutMargin++;
             }
-            if (!matches(row, filters, name, facts.apply(row.typeId()))) {
+            if (!matches(row, filters, name, facts.apply(row.typeId())) || filters.onlyMarked() && !marked.contains(row.typeId())) {
                 notMatching++;
             } else if (below(row.traded(), filters)) {
                 belowVolume++;

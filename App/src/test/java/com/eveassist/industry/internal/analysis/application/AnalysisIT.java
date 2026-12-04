@@ -881,6 +881,61 @@ class AnalysisIT extends IntegrationTest {
         assertThat(queries.result(owner, id).rows()).hasSize(everything);
     }
 
+    /** Option C of the ways to choose items to build (the developer, 2026-12-04): documentation/requirements/market-analysis.md. */
+    @Test
+    void aMarkKeepsTheMarginItHadOutlastsARunAndListsOnlyTheMarkedItemsWhenAsked() {
+        var owner = owner();
+        var id = editing.create(owner, "Goods", Set.of(2));
+        runs.run(owner, id);
+
+        editing.mark(owner, id, HAULER.value(), true);
+
+        var mark = queries.marks(owner, id).get(HAULER.value());
+        is(mark.marginWhenMarked(), "82.885");
+        // marking again changes nothing, and a mark is no edit of what is run
+        editing.mark(owner, id, HAULER.value(), true);
+        assertThat(queries.marks(owner, id).get(HAULER.value()).markedAt()).isEqualTo(mark.markedAt());
+        assertThat(queries.get(owner, id).resultOutOfDate()).isFalse();
+
+        // a run at a new price replaces the result; the mark stays, with the margin it had
+        price(HAULER, "6000", "4000");
+        store();
+        runs.run(owner, id);
+        assertThat(row(owner, id, HAULER).marginPercent()).isNotEqualByComparingTo("82.885");
+        is(queries.marks(owner, id).get(HAULER.value()).marginWhenMarked(), "82.885");
+
+        editing.filter(owner, id, new ResultFilters(0, BigDecimal.ZERO, true, true, "", Set.of(), Set.of(), false, false, true));
+        assertThat(queries.get(owner, id).analysis().filters().onlyMarked()).isTrue();
+        assertThat(queries.result(owner, id).rows()).extracting(AnalysisRow::typeId).containsExactly(HAULER.value());
+        assertThat(queries.panel(owner, id).marked()).isEqualTo(1);
+        var exported = accountData.stream().map(source -> source.sections(owner.accountId()))
+                .filter(sections -> sections.containsKey("analyses")).findFirst().orElseThrow().get("analyses");
+        assertThat(exported).singleElement().satisfies(analysis -> {
+            assertThat(analysis).containsEntry("filterOnlyMarked", true);
+            @SuppressWarnings("unchecked")
+            var items = (List<java.util.Map<String, Object>>) analysis.get("markedItems");
+            assertThat(items).singleElement().satisfies(item -> assertThat(item).containsEntry("typeId", HAULER.value())
+                    .containsEntry("name", "Test Hauler").containsEntry("marginWhenMarkedPercent", mark.marginWhenMarked()));
+        });
+
+        // taken off: an item is marked or not, and only marked items are listed, so none
+        editing.mark(owner, id, HAULER.value(), false);
+        assertThat(queries.marks(owner, id)).isEmpty();
+        assertThat(queries.result(owner, id).rows()).isEmpty();
+
+        // an item that is not in the result, and another account's analysis, are as if they did not exist
+        assertThatThrownBy(() -> editing.mark(owner, id, TRITANIUM.value(), true)).isInstanceOf(AnalysisNotFoundException.class);
+        var other = owner();
+        assertThatThrownBy(() -> editing.mark(other, id, HAULER.value(), true)).isInstanceOf(AnalysisNotFoundException.class);
+        assertThatThrownBy(() -> editing.mark(other, id, HAULER.value(), false)).isInstanceOf(AnalysisNotFoundException.class);
+
+        // a mark goes with its analysis
+        editing.mark(owner, id, HAULER.value(), true);
+        editing.delete(owner, id);
+        assertThat(jdbc.sql("SELECT count(*) FROM analysis_mark m WHERE NOT EXISTS (SELECT 1 FROM analysis a WHERE a.id = m.analysis_id)")
+                .query(Long.class).single()).isZero();
+    }
+
     @Test
     void deletingAnAnalysisRemovesIt() {
         var owner = owner();

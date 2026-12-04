@@ -161,6 +161,38 @@ class AnalysisBrowserIT extends IntegrationTest {
         assertThat(link.isVisible()).isFalse();
     }
 
+    /** Option C of the ways to choose items to build (the developer, 2026-12-04): documentation/requirements/market-analysis.md. */
+    @Test
+    void theStarMarksAnItemWithoutOpeningItsRowAndMarkedOnlyListsTheMarkedItems() {
+        page.check("#branch-2");
+        page.click("#save-settings");
+        page.locator("#analysis-done").waitFor();
+        page.click("#run-analysis");
+        page.locator("#result-table").waitFor();
+        assertThat(page.textContent("#panel-marked-count")).isEqualTo("0");
+
+        page.click("#mark-1001");
+
+        page.waitForFunction("() => document.querySelector('#mark-1001').textContent.trim() === '★'");
+        assertThat(page.getAttribute("#mark-1001", "aria-pressed")).isEqualTo("true");
+        assertThat(page.textContent("#panel-marked-count")).isEqualTo("1");
+        // the star's click stays with the star: the row did not open
+        assertThat(page.locator("#why-1001").isVisible()).isFalse();
+
+        // kept: a new load shows it
+        page.reload();
+        assertThat(page.textContent("#mark-1001").trim()).isEqualTo("★");
+
+        page.check("#filter-marked");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 1");
+        assertThat(page.textContent("#result-table tbody tr[data-expand]")).contains("Test Hauler");
+
+        // taken off again
+        page.click("#mark-1001");
+        page.waitForFunction("() => document.querySelector('#mark-1001').textContent.trim() === '☆'");
+        assertThat(page.textContent("#panel-marked-count")).isEqualTo("0");
+    }
+
     @Test
     void choosingASellingBasisFillsInItsFeesAndTheyCanBeOverwritten() {
         page.click("#costing-section > summary");

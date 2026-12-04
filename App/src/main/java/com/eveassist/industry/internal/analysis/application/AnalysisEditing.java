@@ -22,11 +22,13 @@ public class AnalysisEditing {
     private final AnalysisRepository analyses;
     private final ProjectDefaults defaults;
     private final FacilityQueries facilities;
+    private final java.time.Clock clock;
 
-    AnalysisEditing(AnalysisRepository analyses, ProjectDefaults defaults, FacilityQueries facilities) {
+    AnalysisEditing(AnalysisRepository analyses, ProjectDefaults defaults, FacilityQueries facilities, java.time.Clock clock) {
         this.analyses = analyses;
         this.defaults = defaults;
         this.facilities = facilities;
+        this.clock = clock;
     }
 
     /**
@@ -58,6 +60,17 @@ public class AnalysisEditing {
     /** Changes which of the stored result is listed. It is not an edit of what is run. */
     public void filter(Viewer viewer, AnalysisId id, ResultFilters filters) {
         if (!analyses.filter(viewer, id, filters)) {
+            throw new AnalysisNotFoundException();
+        }
+    }
+
+    /**
+     * Marks an item of the stored result, or takes its mark off. A mark is the user's own note on the result: it is not an edit
+     * of what is run, so the analysis's version and its result stay.
+     */
+    public void mark(Viewer viewer, AnalysisId id, int typeId, boolean marked) {
+        var done = marked ? analyses.mark(viewer, id, typeId, clock.instant()) : analyses.unmark(viewer, id, typeId);
+        if (!done) {
             throw new AnalysisNotFoundException();
         }
     }

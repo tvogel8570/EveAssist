@@ -11,8 +11,9 @@ import java.util.Map;
  * @param techLevels how many items are at each tech level
  * @param invented how many items are built from invented copies
  * @param noFigure how many items have a warning of no figure
+ * @param marked how many items the user marked
  */
-public record ResultPanel(List<BranchNode> groups, Map<TechLevel, Integer> techLevels, int invented, int noFigure) {
+public record ResultPanel(List<BranchNode> groups, Map<TechLevel, Integer> techLevels, int invented, int noFigure, int marked) {
 
     public ResultPanel {
         groups = List.copyOf(groups);

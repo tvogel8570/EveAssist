@@ -96,6 +96,20 @@ class ResultFilteringTest {
     }
 
     @Test
+    void onlyMarkedListsTheMarkedItemsAndCountsTheRestAsNotMatching() {
+        java.util.function.BiFunction<String, Boolean, ResultList> marked = (name, only) -> new ResultFiltering().apply(items,
+                new ResultFilters(0, BigDecimal.ZERO, true, true, name, java.util.Set.of(), java.util.Set.of(), false, false, only),
+                type -> FACTS.getOrDefault(type, ItemFacts.UNKNOWN), java.util.Set.of(2, 4));
+
+        assertThat(ids(marked.apply("", true))).containsExactly(2, 4);
+        assertThat(marked.apply("", true).notMatching()).isEqualTo(2);
+        // with the name too: each that is set must hold
+        assertThat(ids(marked.apply("damage", true))).containsExactly(4);
+        // not chosen, the marks hide nothing
+        assertThat(ids(marked.apply("", false))).containsExactly(1, 2, 3, 4);
+    }
+
+    @Test
     void whatThePanelHidesIsNotCountedAgainByTheFiltersAfterIt() {
         var list = new ResultFiltering().apply(rows, new ResultFilters(10, new BigDecimal("10000000"), false, true, "", java.util.Set.of(4),
                 java.util.Set.of(), false, false), type -> ItemFacts.UNKNOWN);

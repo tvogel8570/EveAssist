@@ -462,7 +462,9 @@ The rest of this section is **not built**: sorting, the breakdown panel and its 
 
 ## Privacy and export
 
-`analysis` data has an `AccountDataSource` from its first migration, so it is in the export and the deletion count. It
+`analysis` data has an `AccountDataSource` from its first migration, so it is in the export and the deletion count. The
+items a user marks (`analysis_mark`, 2026-12-04: by analysis and type, with the time and the margin when marked) are listed
+with their analysis. It
 lists what the user chose, not the results, which a run gives again. Support may not read the analysis tables. The
 privacy statement changes with it ([#63](https://github.com/tvogel8570/EveAssist/issues/63)). The market tables hold
 public data only.

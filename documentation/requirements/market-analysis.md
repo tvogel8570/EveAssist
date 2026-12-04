@@ -260,7 +260,27 @@ in for the time before collection starts.
   second way to start one.
 - **Export CSV** of the whole ranking.
 
-Adding an item to a plan from the result was not asked for.
+Adding an item to a plan from the result was not asked for at first. The developer asked for a way to choose items to build on
+2026-12-04 (see [Marking items](#marking-items)).
+
+## Marking items
+
+Decided with the developer on 2026-12-04, from four options: a project per item (the "Start a project" above), adding items to a
+plan, marking items in the analysis, and one project from several items. **Marking comes first, then adding the marked items to a
+plan.** A plan then starts projects as it does today. Before items go to a plan or a project, **plans and projects cost invention**
+(the developer chose this over a warning or Tech I only): until then an invented item would be costed there as if its blueprint
+were owned, and its cost would not match the analysis.
+
+- **A star at the start of each row** marks the item, or takes the mark off, at once, without opening the row. A marked item's star
+  is filled, and says when it was marked and at what margin.
+- **A mark is kept by item and outlasts the runs** that replace the result, with **the margin the item had when it was marked**. A
+  marked row whose margin, as the page shows it, has moved since says what it was ("was 93.8%"), so a later run shows whether a
+  marked opportunity holds.
+- **"Marked only"** lists the marked items, beside the other filters and kept with them. It is always offered, with a count.
+- A mark is **the user's note on the result**, not an edit of what is run: it does not make the result out of date.
+- Marks are what the user chose, so they are **in the account export** and deleted with the analysis and the account. Support may
+  not read them, as the other analysis tables.
+- **Next:** add the marked items to a plan (new or existing), once plans and projects cost invention.
 
 ## The page
 
