@@ -222,6 +222,14 @@
                 <span id="result-not-matching" class="opacity-70" th:if="${list.notMatching > 0}" th:text="#{analysis.notMatching(${list.notMatching})}">· 12 not matching the filters beside the list</span>
                 <span id="result-hidden" class="opacity-70" th:text="#{analysis.hidden(${list.belowVolume}, ${list.unobtainable}, ${list.noMarginHidden}, ${list.withoutMargin})}">hidden</span>
             </p>
+            <!--/* what opening an item shows, kept by the browser (app.js, data-open-shows); Market when it keeps nothing
+                 (the developer, 2026-12-04: documentation/mockups/analysis-market-first.html, C the default) */-->
+            <p id="open-shows" class="flex flex-wrap items-center gap-2 text-sm mb-1" th:if="${!#lists.isEmpty(list.rows)}">
+                <span class="opacity-70" th:text="#{analysis.openShows}">Opening an item shows</span>
+                <span class="join" role="group" th:attr="aria-label=#{analysis.openShows}">
+                    <button type="button" class="btn btn-xs join-item" th:each="choice : ${ {'market', 'build', 'both'} }"
+                            th:attr="data-open-shows=${choice}" th:text="#{'analysis.openShows.' + ${choice}}">Market</button></span>
+            </p>
             <!--/* what the warnings' icons mean: each row counts its warnings by what they mean for its figures */-->
             <p id="warning-legend" class="flex flex-wrap gap-x-4 gap-y-1 text-xs opacity-80 mb-1" th:if="${!#lists.isEmpty(list.rows)}">
                 <span th:each="category : ${warningCategories}">

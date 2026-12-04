@@ -15,7 +15,7 @@ import com.eveassist.market.internal.OrderRepository;
 import com.eveassist.market.internal.PriceQuoting;
 import com.eveassist.market.internal.PriceStatistics;
 import com.eveassist.market.internal.PriceStatisticsRepository;
-import com.eveassist.market.internal.SellDepth;
+import com.eveassist.market.SellDepth;
 import com.eveassist.market.internal.SnapshotPrice;
 import com.eveassist.market.internal.TradeHub;
 import com.eveassist.sde.TypeId;

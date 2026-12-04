@@ -664,6 +664,60 @@
         applySort(body);
     });
 
+    // What opening an analysis item shows: its market, its build, or both. The choice is kept by the browser and set on the html
+    // element, where the stylesheet reads it, so that it holds for rows opened later and lists drawn again. Market when the
+    // browser keeps nothing (the developer, 2026-12-04).
+    const OPEN_SHOWS_KEY = 'eveassist.analysis.openShows';
+    const OPEN_SHOWS = ['market', 'build', 'both'];
+
+    function openShows() {
+        let shows = null;
+        try {
+            shows = localStorage.getItem(OPEN_SHOWS_KEY);
+        } catch (ignored) {
+            // Market, as without storage
+        }
+        return OPEN_SHOWS.includes(shows) ? shows : 'market';
+    }
+
+    function markOpenShows(shows) {
+        document.documentElement.dataset.analysisShows = shows;
+        document.querySelectorAll('button[data-open-shows]').forEach(button => {
+            const chosen = button.dataset.openShows === shows;
+            button.classList.toggle('btn-primary', chosen);
+            button.setAttribute('aria-pressed', String(chosen));
+        });
+    }
+
+    markOpenShows(openShows());
+    document.addEventListener('DOMContentLoaded', () => markOpenShows(openShows()));
+    // the list is drawn again when its filters change, with the switch in it
+    document.addEventListener('htmx:afterSettle', () => markOpenShows(openShows()));
+
+    document.addEventListener('click', event => {
+        const button = event.target.closest('button[data-open-shows]');
+        if (!button) {
+            return;
+        }
+        markOpenShows(button.dataset.openShows);
+        try {
+            localStorage.setItem(OPEN_SHOWS_KEY, button.dataset.openShows);
+        } catch (ignored) {
+            // nothing to do: the choice is just not kept
+        }
+    });
+
+    // With Market, an item's link shows or hides its own build.
+    document.addEventListener('click', event => {
+        const button = event.target.closest('[data-toggle-build]');
+        const why = button?.closest('.analysis-why');
+        if (!why) {
+            return;
+        }
+        why.classList.toggle('build-open');
+        button.setAttribute('aria-expanded', String(why.classList.contains('build-open')));
+    });
+
     // The inventory list: a row opens and closes the row below it, where htmx loads the places the first time.
     document.addEventListener('click', event => {
         const row = event.target.closest('tr[data-expand]');

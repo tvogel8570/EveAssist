@@ -109,7 +109,7 @@ class AnalysisBrowserIT extends IntegrationTest {
         assertThat(page.textContent("#result-table tbody tr[data-expand] >> nth=0")).contains("Test Hauler");
         // the item's row opens on why its figures are what they are, loaded the first time, and closes again
         page.click("#item-1001");
-        page.locator("#why-body-1001", new com.microsoft.playwright.Page.LocatorOptions().setHasText("Cost of the runs")).waitFor();
+        page.locator("#why-body-1001 #market-check").waitFor();
         assertThat(page.locator("#why-1001").isVisible()).isTrue();
         assertThat(page.locator("#item-1001 .chevron[data-open]").count()).isEqualTo(1);
         page.click("#item-1001");
@@ -117,6 +117,48 @@ class AnalysisBrowserIT extends IntegrationTest {
         page.click("#to-analyses");
         page.locator("#analysis-name, table a").first().waitFor();
         assertThat(page.url()).endsWith("/analyses");
+    }
+
+    /** documentation/mockups/analysis-market-first.html, A and C with C the default (the developer, 2026-12-04). */
+    @Test
+    void anOpenedItemShowsItsMarketAndItsBuildOnlyWhenAskedOrChosenAndTheBrowserKeepsTheChoice() {
+        page.check("#branch-2");
+        page.click("#save-settings");
+        page.locator("#analysis-done").waitFor();
+        page.click("#run-analysis");
+        page.locator("#result-table").waitFor();
+        var market = page.locator("#why-body-1001 #market-check");
+        var build = page.locator("#why-body-1001 .analysis-build");
+        var link = page.locator("#why-body-1001 [data-toggle-build]");
+
+        // nothing kept: Market, with a link to the item's build
+        page.click("#item-1001");
+        market.waitFor();
+        assertThat(page.locator("[data-open-shows=market]").getAttribute("aria-pressed")).isEqualTo("true");
+        assertThat(build.isVisible()).isFalse();
+        link.click();
+        assertThat(build.isVisible()).isTrue();
+        assertThat(link.textContent()).contains("Hide how it is built");
+        link.click();
+        assertThat(build.isVisible()).isFalse();
+
+        // Build: the market is gone, and so is the link
+        page.click("[data-open-shows=build]");
+        assertThat(market.isVisible()).isFalse();
+        assertThat(build.isVisible()).isTrue();
+        assertThat(link.isVisible()).isFalse();
+
+        // the browser keeps it for the next load
+        page.reload();
+        page.click("#item-1001");
+        build.waitFor();
+        assertThat(market.isVisible()).isFalse();
+        assertThat(page.locator("[data-open-shows=build]").getAttribute("aria-pressed")).isEqualTo("true");
+
+        page.click("[data-open-shows=both]");
+        assertThat(market.isVisible()).isTrue();
+        assertThat(build.isVisible()).isTrue();
+        assertThat(link.isVisible()).isFalse();
     }
 
     @Test

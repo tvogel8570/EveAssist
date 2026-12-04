@@ -93,8 +93,25 @@ could use it later.
   - `outside_lowest_sell`: the cheapest sell order in The Forge away from Jita 4-4.
   - `outside_units_below_sell`: the units for sale away from Jita 4-4 priced below Jita's sell price.
 
-  They are figures, not a rule. Nothing reads them yet: how a hub price only a few asks hold up is told from a real one is
-  still open, and the item detail is to show them first (mockup `documentation/mockups/analysis-sell-depth.html`). Orders in
+  They are figures, not a rule: how a hub price only a few asks hold up is told from a real one is still open.
+  `PriceSnapshotService.jita` reads them with the prices, in one query, so both come from the same load.
+  - **An analysis run keeps them** (built 2026-12-04, the developer chose layout B of
+    `documentation/mockups/analysis-sell-depth.html`). Each item's breakdown document gets a `market` part: the four figures,
+    the time the order book was read, the history's traded average and units a day, the cost per unit, and the margin at
+    Jita's price, at the cheapest sell order elsewhere and at the traded average. They are of the run, like the sale price:
+    to see the market now, run the analysis again. A breakdown stored before has no `market` part, and its row shows none.
+  - The row that opens under an item shows the market first, across the row (`MarketCheck`): a ladder of the cost, traded
+    average, cheapest elsewhere and Jita price on a log scale, then four groups side by side (Jita sell side, elsewhere in
+    The Forge, traded over the history's 15 days with Jita's price over the traded average, and the three margins). Nothing
+    is coloured as good or bad, except that a negative margin is red, as elsewhere on the page. The margin formula is
+    `Fees.sale`, which the run's own margin uses too.
+  - **What an opened item shows** is a switch above the list, "Opening an item shows: Market · Build · Both", which the
+    browser keeps (`localStorage`, as the filter layout is kept); **Market** when it keeps nothing. With Market, each item has
+    a "Show how it is built" link for its own build (the developer, 2026-12-04: `documentation/mockups/analysis-market-first.html`,
+    options A and C, C the default). The switch is a per-browser convenience, so another computer starts on Market. A breakdown
+    stored before the market figures shows its build whatever is chosen.
+
+  Orders in
   player structures count as away from the hub when ESI lists them in the region's book, though a structure's access list
   may keep a buyer out. Rows from before the change have the four null until the next load. **Cost:** the sell orders
   elsewhere stay in memory until the load is stored, roughly 30–40 MB for The Forge's sell side (about 280,000 orders on

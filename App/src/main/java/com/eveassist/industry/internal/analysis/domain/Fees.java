@@ -1,6 +1,7 @@
 package com.eveassist.industry.internal.analysis.domain;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import org.jmolecules.ddd.annotation.ValueObject;
 
 /**
@@ -14,6 +15,7 @@ import org.jmolecules.ddd.annotation.ValueObject;
 public record Fees(BigDecimal salesTaxPercent, BigDecimal brokerFeePercent, BigDecimal flatFee) {
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    private static final int SCALE = 6;
 
     /** Far above any real amount, and well within what the database column holds. */
     private static final BigDecimal MOST = new BigDecimal("1000000000000000");
@@ -38,5 +40,22 @@ public record Fees(BigDecimal salesTaxPercent, BigDecimal brokerFeePercent, BigD
     /** The part of the sale price the fees take, in percent. */
     public BigDecimal percent() {
         return salesTaxPercent.add(brokerFeePercent);
+    }
+
+    /** What selling a unit at a price leaves, after these fees and the cost: per unit, and in percent of the price. */
+    public record Sale(BigDecimal profitPerUnit, BigDecimal marginPercent) {
+    }
+
+    /**
+     * What selling a unit at that price leaves. The flat fee is paid once for the batch, so each unit carries its part.
+     *
+     * @param price a unit's sale price, more than 0
+     * @param units the units of the batch
+     */
+    public Sale sale(BigDecimal price, BigDecimal costPerUnit, long units) {
+        var afterFees = price.multiply(HUNDRED.subtract(percent())).movePointLeft(2);
+        var flatPerUnit = flatFee.divide(BigDecimal.valueOf(units), SCALE, RoundingMode.HALF_UP);
+        var profit = afterFees.subtract(flatPerUnit).subtract(costPerUnit).setScale(SCALE, RoundingMode.HALF_UP);
+        return new Sale(profit, profit.multiply(HUNDRED).divide(price, SCALE, RoundingMode.HALF_UP));
     }
 }

@@ -29,6 +29,7 @@ import com.eveassist.industry.internal.project.domain.ProjectConfig;
 import com.eveassist.industry.internal.project.domain.ProjectSettings;
 import com.eveassist.market.AdjustedPriceService;
 import com.eveassist.market.internal.MarketPriceRepository;
+import com.eveassist.market.SellDepth;
 import com.eveassist.market.internal.SnapshotPrice;
 import com.eveassist.market.internal.TradeHub;
 import com.eveassist.sde.TypeId;
@@ -635,6 +636,43 @@ class AnalysisIT extends IntegrationTest {
         history.store(TradeHub.JITA.regionId(), type, java.util.stream.IntStream.range(0, days)
                 .mapToObj(back -> new MarketHistoryDay(latest.minusDays(back), new BigDecimal(average), new BigDecimal(average),
                         new BigDecimal(average), volume, 1)).toList(), List.of(), PRICED_AT);
+    }
+
+    /** Layout B of documentation/mockups/analysis-sell-depth.html, chosen by the developer on 2026-12-04. */
+    @Test
+    void aRunKeepsWhatTheMarketSaidOfEachSalePriceAndTheMarginAtThePricesItGives() {
+        var owner = owner();
+        var id = editing.create(owner, "Goods", Set.of(2));
+        // three Jita asks, the cheapest changed 3 minutes before the book was read, and 433 units elsewhere from 1,000
+        snapshot.replace(TradeHub.JITA.regionId(), prices,
+                Map.of(HAULER, new SellDepth(3, PRICED_AT.minusSeconds(180), new BigDecimal("1000.00"), 433L)), PRICED_AT);
+        // 15 days of 100 units at 1,200
+        traded(HAULER, "1200", 100, 15);
+
+        runs.run(owner, id);
+
+        var market = queries.breakdown(owner, id, HAULER.value()).market();
+        assertThat(market.pricesAsOf()).isEqualTo(PRICED_AT);
+        assertThat(market.hubSellOrders()).isEqualTo(3);
+        assertThat(market.sellPriceSetAt()).isEqualTo(PRICED_AT.minusSeconds(180));
+        is(market.outsideLowestSell(), "1000");
+        assertThat(market.outsideUnitsBelowSell()).isEqualTo(433L);
+        is(market.tradedAverage(), "1200");
+        is(market.unitsPerDay(), "100");
+        is(market.costPerUnit(), "612");
+        is(market.marginAtSale(), "82.885");
+        // fees take 4.875%: 951.25 less 612 is 339.25 of 1,000; 1,141.50 less 612 is 529.50 of 1,200
+        is(market.marginAtOutsideLowest(), "33.925");
+        is(market.marginAtTradedAverage(), "44.125");
+
+        // a price stored without its depth, and an item that has not traded: the figures are there, but empty
+        var component = queries.breakdown(owner, id, COMPONENT.value()).market();
+        assertThat(component.pricesAsOf()).isEqualTo(PRICED_AT);
+        assertThat(component.hubSellOrders()).isNull();
+        assertThat(component.outsideLowestSell()).isNull();
+        assertThat(component.tradedAverage()).isNull();
+        assertThat(component.marginAtOutsideLowest()).isNull();
+        is(component.marginAtSale(), "50.125");
     }
 
     @Test

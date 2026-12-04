@@ -165,7 +165,11 @@ class AnalysisController {
      */
     @GetMapping("/{id}/items/{typeId}")
     String breakdown(Viewer viewer, @PathVariable UUID id, @PathVariable int typeId, Model model) {
-        model.addAttribute("breakdown", queries.breakdown(viewer, new AnalysisId(id), typeId));
+        var breakdown = queries.breakdown(viewer, new AnalysisId(id), typeId);
+        model.addAttribute("breakdown", breakdown);
+        // the market figures and their ladder (layout B of documentation/mockups/analysis-sell-depth.html, 2026-12-04)
+        model.addAttribute("check", MarketCheck.of(breakdown));
+        model.addAttribute("ladderWidth", MarketCheck.WIDTH);
         return "analyses/fragments :: breakdown";
     }
 

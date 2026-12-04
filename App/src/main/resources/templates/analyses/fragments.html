@@ -51,67 +51,143 @@
         <input class="input input-sm w-full" type="number" step="any" min="0" required name="flatFee" th:title="#{analysis.flatFee.hint}" th:value="${fees.flatFee.stripTrailingZeros().toPlainString()}"></label>
 </div>
 <!--/*
-    Why an item's figures are what they are: the invented copy it is built from, if any, the cost of its runs, what is built
-    and bought, and what it sells for. Layout A of documentation/mockups/analysis-breakdown.html. Amounts are for all the runs
-    unless they say a unit or an attempt.
+    Why an item's figures are what they are. Its build: the invented copy it is built from, if any, the cost of its runs, what
+    is built and bought, and what it sells for (layout A of documentation/mockups/analysis-breakdown.html; amounts are for all
+    the runs unless they say a unit or an attempt). Above it the market, across the row. Which of the two show is the page's
+    "Opening an item shows" switch (app.js, data-open-shows; Market unless the browser keeps another), and with Market a link
+    shows the build of one item (the developer, 2026-12-04: documentation/mockups/analysis-market-first.html, A and C, C the
+    default). A breakdown stored before the market figures has none, and shows its build.
 */-->
-<div th:fragment="breakdown" class="grid gap-6 grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] text-sm" th:with="b=${breakdown}">
-    <div th:each="copy : ${b.invented}" th:id="'invented-' + ${copy.typeId}">
-        <h3 class="font-semibold mb-1" th:text="#{analysis.why.invented(${copy.name})}">Invented copy of Hobgoblin II</h3>
-        <p class="opacity-70 mb-2">
-            <span th:text="#{analysis.why.from(${copy.sourceName})}">From the Thorax blueprint</span>,
-            <b th:if="${copy.decryptorName != null}" class="opacity-100" th:text="${copy.decryptorName}">Attainment Decryptor</b>
-            <span th:if="${copy.decryptorName == null}" th:text="#{analysis.why.noDecryptor}">no decryptor</span></p>
-        <dl class="grid grid-cols-[1fr_auto] gap-x-6 max-w-md">
-            <dt th:text="#{analysis.why.chance}">Chance</dt><dd class="num" th:text="${#numbers.formatDecimal(copy.chance * 100, 1, 'COMMA', 1, 'POINT')} + '%'">37.9%</dd>
-            <dt th:text="#{analysis.why.runs}">Runs a copy</dt><dd class="num" th:text="${copy.runs}">1</dd>
-            <dt th:text="#{analysis.why.efficiency}">ME / TE</dt><dd class="num" th:text="${copy.me} + ' / ' + ${copy.te}">2 / 4</dd>
-            <dt th:text="#{analysis.why.attempts}">Attempts expected</dt><dd class="num" th:text="${#numbers.formatDecimal(copy.attempts, 1, 'COMMA', 1, 'POINT')}">26.4</dd>
-            <dt th:text="#{analysis.why.inventionTime}" th:title="#{analysis.inventionTimeHint}">Invention time</dt>
-            <dd class="num" th:text="${@durations.format(copy.expectedSeconds())}">34d 18h</dd>
-        </dl>
-        <h4 class="text-xs uppercase opacity-70 mt-3 mb-1" th:text="#{analysis.why.attempt}">One attempt</h4>
-        <dl class="grid grid-cols-[1fr_auto] gap-x-6 max-w-md">
-            <dt th:text="#{analysis.why.datacores}">Datacores</dt><dd class="num" th:text="${#numbers.formatDecimal(copy.datacores, 1, 'COMMA', 0, 'POINT')}">1</dd>
-            <dt th:text="#{analysis.why.decryptor(${copy.decryptorName == null} ? #{analysis.why.decryptorNone} : ${#strings.replace(copy.decryptorName, ' Decryptor', '')})}">Decryptor, Parity</dt>
-            <dd class="num" th:text="${copy.decryptorName == null} ? '—' : ${#numbers.formatDecimal(copy.decryptor, 1, 'COMMA', 0, 'POINT')}">1</dd>
-            <dt th:text="${copy.techOneCopyBought} ? #{analysis.why.copyBought} : #{analysis.why.copyCopied}">Tech I copy, one run</dt>
-            <dd class="num" th:text="${#numbers.formatDecimal(copy.techOneCopy, 1, 'COMMA', 0, 'POINT')}">1</dd>
-            <dt th:text="#{analysis.why.inventionFee}">Invention fee</dt><dd class="num" th:text="${#numbers.formatDecimal(copy.inventionFee, 1, 'COMMA', 0, 'POINT')}">1</dd>
-            <dt class="font-semibold" th:text="#{analysis.why.perRun}">A run of the copy</dt>
-            <dd class="num font-semibold" th:text="${#numbers.formatDecimal(copy.costPerRun, 1, 'COMMA', 0, 'POINT')}">1</dd>
-        </dl>
-        <p class="text-xs opacity-70 mt-2" th:text="#{analysis.why.estimate}">An estimate.</p>
-    </div>
-    <div>
-        <h3 class="font-semibold mb-1" th:text="#{analysis.why.cost}">Cost of the runs</h3>
-        <dl class="grid grid-cols-[1fr_auto] gap-x-6 max-w-md">
-            <th:block th:each="line : ${b.lines}" th:if="${line.amount.signum() != 0}">
-                <dt th:text="#{'project.cost.' + ${line.component.toLowerCase()}}">Materials</dt>
-                <dd class="num" th:text="${#numbers.formatDecimal(line.amount, 1, 'COMMA', 0, 'POINT')}">1</dd></th:block>
-        </dl>
-        <h4 class="text-xs uppercase opacity-70 mt-3 mb-1" th:text="#{analysis.why.built}">Built</h4>
-        <dl class="grid grid-cols-[1fr_auto] gap-x-6 max-w-md">
-            <th:block th:each="item : ${b.built}"><dt th:text="${item.name}">Item</dt>
-                <dd class="opacity-70" th:text="#{analysis.why.builtAs(${item.runs}, ${item.me}, ${item.te})}">10 runs, ME 2 / TE 4</dd></th:block>
-        </dl>
-    </div>
-    <div>
-        <h3 class="font-semibold mb-1" th:text="#{analysis.why.bought}">Bought</h3>
-        <p th:if="${#lists.isEmpty(b.bought)}" class="opacity-70" th:text="#{analysis.why.nothingBought}">Nothing</p>
-        <dl class="grid grid-cols-[1fr_auto] gap-x-6 max-w-md">
-            <th:block th:each="item : ${b.bought}"><dt><span th:text="${item.name}">Item</span>
-                <span class="opacity-70" th:text="'× ' + ${#numbers.formatInteger(item.quantity, 1, 'COMMA')}">× 10</span></dt>
-                <dd class="num" th:text="${item.cost == null} ? #{analysis.why.noPrice} : ${#numbers.formatDecimal(item.cost, 1, 'COMMA', 0, 'POINT')}">1</dd></th:block>
-        </dl>
-        <h4 class="text-xs uppercase opacity-70 mt-3 mb-1" th:text="#{analysis.why.sold}">Sold</h4>
-        <dl class="grid grid-cols-[1fr_auto] gap-x-6 max-w-md">
-            <dt th:text="#{analysis.why.price}">Price a unit</dt>
-            <dd class="num" th:text="${b.salePrice == null} ? #{analysis.why.noPrice} : ${#numbers.formatDecimal(b.salePrice, 1, 'COMMA', 0, 'POINT')}">1</dd>
-            <dt th:text="#{analysis.why.fees}">Fees</dt><dd class="num" th:text="${b.feePercent.stripTrailingZeros().toPlainString()} + '%'">4.9%</dd>
-            <th:block th:if="${b.flatFee.signum() != 0}"><dt th:text="#{analysis.why.flatFee}">Flat fee</dt>
-                <dd class="num" th:text="${#numbers.formatDecimal(b.flatFee, 1, 'COMMA', 0, 'POINT')}">1</dd></th:block>
-        </dl>
+<div th:fragment="breakdown" class="analysis-why text-sm" th:classappend="${check == null} ? 'no-market'" th:with="b=${breakdown}">
+    <section th:if="${check != null}" id="market-check" class="analysis-market" th:with="m=${check.market}">
+        <svg th:if="${!#lists.isEmpty(check.marks)}" class="w-full h-auto block mb-2" role="img"
+             th:attr="viewBox='0 0 ' + ${ladderWidth} + ' 90',aria-label=#{analysis.market.ladderLabel}">
+            <line x1="16" y1="48" y2="48" th:attr="x2=${ladderWidth - 16}" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/>
+            <g th:each="mark : ${check.marks}" th:class="${mark.colour()}" stroke="currentColor" fill="currentColor">
+                <line th:attr="x1=${mark.x},x2=${mark.x},y1=${mark.leaderFrom()},y2=${mark.leaderTo()}" stroke-opacity=".35"/>
+                <line th:attr="x1=${mark.x},x2=${mark.x}" y1="41" y2="55" stroke-width="3"/>
+                <text stroke="none" font-size="12" th:attr="x=${mark.x},y=${mark.labelY},text-anchor=${mark.anchor}"
+                      th:text="#{'analysis.market.mark.' + ${mark.kind}} + ' ' + ${mark.value}">Jita 6.87M</text>
+            </g>
+        </svg>
+        <p th:if="${!#lists.isEmpty(check.marks)}" class="text-xs opacity-70 -mt-2 mb-3" th:text="#{analysis.market.ladderNote}">Log scale</p>
+        <div class="grid gap-x-7 gap-y-3 grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] [&_dd]:whitespace-normal">
+            <div>
+                <h4 class="text-xs uppercase opacity-70 mb-1" th:text="#{analysis.market.jitaSide}">Jita sell side</h4>
+                <dl class="grid grid-cols-[1fr_auto] gap-x-4">
+                    <dt th:text="#{analysis.market.orders}">Sell orders</dt>
+                    <dd class="num" th:text="${m.hubSellOrders == null} ? #{analysis.market.unknown} : ${m.hubSellOrders}">3</dd>
+                    <dt th:text="#{analysis.market.priceSet}">Price last set</dt>
+                    <dd class="num" th:text="${check.priceSetSecondsBefore == null} ? #{analysis.market.unknown}
+                            : #{analysis.market.priceSetBefore(${@durations.format(check.priceSetSecondsBefore)})}">3m before the read</dd>
+                </dl>
+            </div>
+            <div>
+                <h4 class="text-xs uppercase opacity-70 mb-1" th:text="#{analysis.market.elsewhere}">Elsewhere in The Forge</h4>
+                <dl class="grid grid-cols-[1fr_auto] gap-x-4">
+                    <dt th:text="#{analysis.market.cheapest}">Cheapest price</dt>
+                    <dd class="num"><span th:text="${m.outsideLowestSell == null} ? #{analysis.market.noneElsewhere}
+                            : ${#numbers.formatDecimal(m.outsideLowestSell, 1, 'COMMA', 0, 'POINT')}">140,500</span>
+                        <span th:if="${check.outsidePercentOfJita != null}" class="opacity-70 block"
+                              th:text="#{analysis.market.ofJita(${#numbers.formatDecimal(check.outsidePercentOfJita, 1, 'COMMA', 1, 'POINT')})}">(2.0% of Jita)</span></dd>
+                    <dt th:text="#{analysis.market.below}">Units below Jita</dt>
+                    <dd class="num"><span th:text="${m.outsideUnitsBelowSell == null} ? #{analysis.market.unknown}
+                            : #{analysis.market.belowUnits(${#numbers.formatInteger(m.outsideUnitsBelowSell, 1, 'COMMA')})}">433</span>
+                        <span th:if="${check.daysBelow != null}" class="opacity-70 block"
+                              th:text="#{analysis.market.belowDays(${#numbers.formatDecimal(check.daysBelow, 1, 'COMMA', 2, 'POINT')})}">(0.48 days)</span></dd>
+                </dl>
+            </div>
+            <div>
+                <h4 class="text-xs uppercase opacity-70 mb-1" th:text="#{analysis.market.traded}">Traded in The Forge, 15 days</h4>
+                <dl class="grid grid-cols-[1fr_auto] gap-x-4">
+                    <dt th:text="#{analysis.market.average}">Average price</dt>
+                    <dd class="num"><span th:text="${m.tradedAverage == null} ? #{analysis.market.unknown}
+                            : ${#numbers.formatDecimal(m.tradedAverage, 1, 'COMMA', 0, 'POINT')}">106,857</span>
+                        <span th:if="${check.jitaTimesTraded != null}" class="opacity-70 block"
+                              th:text="#{analysis.market.timesTraded(${#numbers.formatDecimal(check.jitaTimesTraded, 1, 'COMMA', 1, 'POINT')})}">(Jita 64.2×)</span></dd>
+                    <dt th:text="#{analysis.market.unitsPerDay}">Units / day</dt>
+                    <dd class="num" th:text="${m.unitsPerDay == null} ? #{analysis.market.unknown}
+                            : ${#numbers.formatDecimal(m.unitsPerDay, 1, 'COMMA', 1, 'POINT')}">895.7</dd>
+                </dl>
+            </div>
+            <div>
+                <h4 class="text-xs uppercase opacity-70 mb-1" th:text="#{analysis.market.marginAt}">Margin if sold at</h4>
+                <dl class="grid grid-cols-[1fr_auto_auto] gap-x-4">
+                    <th:block th:each="at : ${check.margins()}">
+                        <dt th:text="#{${at.label}}">Jita, when run</dt>
+                        <dd class="num" th:text="${at.price == null} ? #{analysis.market.unknown} : ${#numbers.formatDecimal(at.price, 1, 'COMMA', 0, 'POINT')}">6,865,000</dd>
+                        <dd class="num" th:classappend="${at.margin != null and at.margin.signum() < 0} ? 'text-error'"
+                            th:text="${at.margin == null} ? #{analysis.market.unknown} : ${#numbers.formatDecimal(at.margin, 1, 'COMMA', 1, 'POINT')} + '%'">93.8%</dd>
+                    </th:block>
+                </dl>
+            </div>
+        </div>
+        <p class="text-xs opacity-70 mt-2" th:text="#{analysis.market.note(
+                ${m.costPerUnit == null} ? #{analysis.market.unknown} : ${#numbers.formatDecimal(m.costPerUnit, 1, 'COMMA', 0, 'POINT')},
+                ${m.pricesAsOf == null} ? #{analysis.market.unknown} : ${@utcTime.format(m.pricesAsOf)})}">Cost and fees.</p>
+        <p class="analysis-build-link text-xs mt-2">
+            <button type="button" class="link link-primary" data-toggle-build aria-expanded="false">
+                <span class="when-closed" th:text="#{analysis.market.showBuild}">Show how it is built</span>
+                <span class="when-open" th:text="#{analysis.market.hideBuild}">Hide how it is built</span></button></p>
+    </section>
+    <div class="analysis-build grid gap-6 grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]">
+        <div th:each="copy : ${b.invented}" th:id="'invented-' + ${copy.typeId}">
+            <h3 class="font-semibold mb-1" th:text="#{analysis.why.invented(${copy.name})}">Invented copy of Hobgoblin II</h3>
+            <p class="opacity-70 mb-2">
+                <span th:text="#{analysis.why.from(${copy.sourceName})}">From the Thorax blueprint</span>,
+                <b th:if="${copy.decryptorName != null}" class="opacity-100" th:text="${copy.decryptorName}">Attainment Decryptor</b>
+                <span th:if="${copy.decryptorName == null}" th:text="#{analysis.why.noDecryptor}">no decryptor</span></p>
+            <dl class="grid grid-cols-[1fr_auto] gap-x-6 max-w-md">
+                <dt th:text="#{analysis.why.chance}">Chance</dt><dd class="num" th:text="${#numbers.formatDecimal(copy.chance * 100, 1, 'COMMA', 1, 'POINT')} + '%'">37.9%</dd>
+                <dt th:text="#{analysis.why.runs}">Runs a copy</dt><dd class="num" th:text="${copy.runs}">1</dd>
+                <dt th:text="#{analysis.why.efficiency}">ME / TE</dt><dd class="num" th:text="${copy.me} + ' / ' + ${copy.te}">2 / 4</dd>
+                <dt th:text="#{analysis.why.attempts}">Attempts expected</dt><dd class="num" th:text="${#numbers.formatDecimal(copy.attempts, 1, 'COMMA', 1, 'POINT')}">26.4</dd>
+                <dt th:text="#{analysis.why.inventionTime}" th:title="#{analysis.inventionTimeHint}">Invention time</dt>
+                <dd class="num" th:text="${@durations.format(copy.expectedSeconds())}">34d 18h</dd>
+            </dl>
+            <h4 class="text-xs uppercase opacity-70 mt-3 mb-1" th:text="#{analysis.why.attempt}">One attempt</h4>
+            <dl class="grid grid-cols-[1fr_auto] gap-x-6 max-w-md">
+                <dt th:text="#{analysis.why.datacores}">Datacores</dt><dd class="num" th:text="${#numbers.formatDecimal(copy.datacores, 1, 'COMMA', 0, 'POINT')}">1</dd>
+                <dt th:text="#{analysis.why.decryptor(${copy.decryptorName == null} ? #{analysis.why.decryptorNone} : ${#strings.replace(copy.decryptorName, ' Decryptor', '')})}">Decryptor, Parity</dt>
+                <dd class="num" th:text="${copy.decryptorName == null} ? '—' : ${#numbers.formatDecimal(copy.decryptor, 1, 'COMMA', 0, 'POINT')}">1</dd>
+                <dt th:text="${copy.techOneCopyBought} ? #{analysis.why.copyBought} : #{analysis.why.copyCopied}">Tech I copy, one run</dt>
+                <dd class="num" th:text="${#numbers.formatDecimal(copy.techOneCopy, 1, 'COMMA', 0, 'POINT')}">1</dd>
+                <dt th:text="#{analysis.why.inventionFee}">Invention fee</dt><dd class="num" th:text="${#numbers.formatDecimal(copy.inventionFee, 1, 'COMMA', 0, 'POINT')}">1</dd>
+                <dt class="font-semibold" th:text="#{analysis.why.perRun}">A run of the copy</dt>
+                <dd class="num font-semibold" th:text="${#numbers.formatDecimal(copy.costPerRun, 1, 'COMMA', 0, 'POINT')}">1</dd>
+            </dl>
+            <p class="text-xs opacity-70 mt-2" th:text="#{analysis.why.estimate}">An estimate.</p>
+        </div>
+        <div>
+            <h3 class="font-semibold mb-1" th:text="#{analysis.why.cost}">Cost of the runs</h3>
+            <dl class="grid grid-cols-[1fr_auto] gap-x-6 max-w-md">
+                <th:block th:each="line : ${b.lines}" th:if="${line.amount.signum() != 0}">
+                    <dt th:text="#{'project.cost.' + ${line.component.toLowerCase()}}">Materials</dt>
+                    <dd class="num" th:text="${#numbers.formatDecimal(line.amount, 1, 'COMMA', 0, 'POINT')}">1</dd></th:block>
+            </dl>
+            <h4 class="text-xs uppercase opacity-70 mt-3 mb-1" th:text="#{analysis.why.built}">Built</h4>
+            <dl class="grid grid-cols-[1fr_auto] gap-x-6 max-w-md">
+                <th:block th:each="item : ${b.built}"><dt th:text="${item.name}">Item</dt>
+                    <dd class="opacity-70" th:text="#{analysis.why.builtAs(${item.runs}, ${item.me}, ${item.te})}">10 runs, ME 2 / TE 4</dd></th:block>
+            </dl>
+        </div>
+        <div>
+            <h3 class="font-semibold mb-1" th:text="#{analysis.why.bought}">Bought</h3>
+            <p th:if="${#lists.isEmpty(b.bought)}" class="opacity-70" th:text="#{analysis.why.nothingBought}">Nothing</p>
+            <dl class="grid grid-cols-[1fr_auto] gap-x-6 max-w-md">
+                <th:block th:each="item : ${b.bought}"><dt><span th:text="${item.name}">Item</span>
+                    <span class="opacity-70" th:text="'× ' + ${#numbers.formatInteger(item.quantity, 1, 'COMMA')}">× 10</span></dt>
+                    <dd class="num" th:text="${item.cost == null} ? #{analysis.why.noPrice} : ${#numbers.formatDecimal(item.cost, 1, 'COMMA', 0, 'POINT')}">1</dd></th:block>
+            </dl>
+            <h4 class="text-xs uppercase opacity-70 mt-3 mb-1" th:text="#{analysis.why.sold}">Sold</h4>
+            <dl class="grid grid-cols-[1fr_auto] gap-x-6 max-w-md">
+                <dt th:text="#{analysis.why.price}">Price / unit</dt>
+                <dd class="num" th:text="${b.salePrice == null} ? #{analysis.why.noPrice} : ${#numbers.formatDecimal(b.salePrice, 1, 'COMMA', 0, 'POINT')}">1</dd>
+                <dt th:text="#{analysis.why.fees}">Fees</dt><dd class="num" th:text="${b.feePercent.stripTrailingZeros().toPlainString()} + '%'">4.9%</dd>
+                <th:block th:if="${b.flatFee.signum() != 0}"><dt th:text="#{analysis.why.flatFee}">Flat fee</dt>
+                    <dd class="num" th:text="${#numbers.formatDecimal(b.flatFee, 1, 'COMMA', 0, 'POINT')}">1</dd></th:block>
+            </dl>
+        </div>
     </div>
 </div>
 

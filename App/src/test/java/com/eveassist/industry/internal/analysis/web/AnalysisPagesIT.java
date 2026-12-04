@@ -356,6 +356,38 @@ class AnalysisPagesIT extends IntegrationTest {
         mvc.perform(get(address(id) + "/items/1020").with(signedIn(newSub()))).andExpect(status().isNotFound());
     }
 
+    /** Layout B of documentation/mockups/analysis-sell-depth.html, chosen by the developer on 2026-12-04. */
+    @Test
+    void anItemsRowShowsWhatTheMarketSaidOfItsPriceWhenItRan() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var id = analysisOf(viewer, 4);
+        var read = Instant.parse("2026-11-29T12:00:00Z");
+        snapshot.replace(TradeHub.JITA.regionId(), Map.of(TRITANIUM, price("5"), new TypeId(4001), price("100"), new TypeId(4002),
+                price("50"), new TypeId(1022), price("1000")), Map.of(new TypeId(1022),
+                new com.eveassist.market.SellDepth(3, read.minusSeconds(180), new java.math.BigDecimal("400.00"), 433L)), read);
+        mvc.perform(posting(sub, address(id) + "/run"));
+
+        var item = page(sub, address(id) + "/items/1022");
+        assertThat(item).contains("id=\"market-check\"", "class=\"analysis-market\"", "Sell orders", "3m before the read",
+                "Cheapest price", "400", "(40.0% of Jita)", "Units below Jita", ">433<", "Traded in The Forge, 15 days",
+                "Average price", "Margin if sold at",
+                "Jita, when run", "Cheapest elsewhere", "Traded average", "From the order book read at 2026-11-29 12:00 UTC", "<svg",
+                "Jita 1.0k", "Elsewhere 400.00", "data-toggle-build", "Show how it is built",
+                // the ladder says it is a log scale, in plain sight
+                "<p class=\"text-xs opacity-70 -mt-2 mb-3\">Log scale: each step to the right is a multiple, not an amount.</p>")
+                // the build is there, for the switch and the link to show
+                .contains("class=\"analysis-build", "Cost of the runs").doesNotContain("no-market");
+        // the list says what opening an item shows; the browser marks the choice
+        assertThat(page(sub, id)).contains("Opening an item shows", "data-open-shows=\"market\"", "data-open-shows=\"build\"",
+                "data-open-shows=\"both\"");
+
+        // a breakdown stored before the market figures were kept has none, and shows its build whatever is chosen
+        jdbc.sql("UPDATE analysis_result SET breakdown = breakdown - 'market' WHERE type_id = 1022"
+                + " AND analysis_id = (SELECT id FROM analysis WHERE public_id = :id)").param("id", id.value()).update();
+        assertThat(page(sub, address(id) + "/items/1022")).contains("no-market", "Cost of the runs").doesNotContain("market-check");
+    }
+
     @Test
     void aRunWithoutMarketDataSaysSo() throws Exception {
         var sub = newSub();

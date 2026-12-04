@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Analysis market first</title>
+<style>
+:root{--bg:#1d232a;--panel:#232a33;--panel2:#2a323d;--line:#38424f;--text:#e6ebf2;--dim:#9aa7b8;--pri:#6d78f0;--ok:#35c28d;--warn:#e8b64a;--err:#ee6b7e;--info:#7fb6ff;--r:8px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+.bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:#3a2f12;border-bottom:1px solid #6b5518;color:#f3d98a}
+.bar button{background:#2a2410;color:#f3d98a;border:1px solid #6b5518;border-radius:6px;padding:4px 10px;cursor:pointer}
+.bar button.on{background:#f3d98a;color:#2a2410}
+main{max-width:1200px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 2px}h3{font-size:14px;margin:0 0 6px}h4{font-size:11px;margin:0 0 6px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+.dim{color:var(--dim)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.neg{color:var(--err)}
+tr.row{cursor:pointer}tr.row:hover>td{background:#262e38}
+tr.open>td{background:var(--panel2)}
+.detail>td{background:var(--panel2);padding:14px 16px}
+.tog{color:#aab2ff;display:inline-block;width:14px}
+.grid{display:grid;gap:22px;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));font-size:13px}
+.wide{display:grid;gap:12px 28px;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));font-size:13px}
+dl{display:grid;grid-template-columns:1fr auto;gap:1px 16px;margin:0}
+dl.three{grid-template-columns:1fr auto auto}
+.wide dd{white-space:normal}.wide dd .dim{display:block}.wide dt{padding-right:8px}
+dt{margin:0}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{font-size:12px;color:var(--dim);margin-top:8px}
+.ladder{width:100%;height:auto;display:block;margin:0 0 12px}
+.link{background:none;border:0;padding:0;color:#aab2ff;cursor:pointer;font:inherit;text-decoration:underline dotted}
+.build{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.tabs{display:flex;gap:4px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--dim);padding:4px 10px 6px;cursor:pointer;font:inherit}
+.tabs button.on{color:var(--text);border-bottom-color:var(--pri)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-left:8px;vertical-align:middle}
+.seg button{background:var(--panel);color:var(--dim);border:0;border-left:1px solid var(--line);padding:3px 10px;cursor:pointer;font:inherit;font-size:13px}
+.seg button:first-child{border-left:0}
+.seg button.on{background:var(--pri);color:#fff}
+.mini{background:var(--panel);border:1px solid var(--line);color:#aab2ff;border-radius:6px;padding:1px 8px;cursor:pointer;font:inherit;font-size:12px}
+.mini.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.about{max-width:1200px;margin:0 auto;padding:0 16px 24px;color:var(--dim)}
+.about li{margin-bottom:4px}
+@media (max-width:640px){main{padding:12px 16px}.hide-s{display:none}dd{white-space:normal}dd .dim{display:block}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Mockup, fake data</b>
+  <span style="width:14px"></span><span>How the build details are hidden:</span>
+  <button data-v="a">A Build behind a link</button>
+  <button data-v="b">B Tabs in the row</button>
+  <button data-v="c">C One switch for the page</button>
+  <button data-v="d">D A button for the build</button>
+</div>
+<main>
+  <h1>t2</h1>
+  <div class="dim" style="margin-bottom:12px" id="sub"></div>
+  <div class="card scroll">
+    <table>
+      <thead><tr id="head"></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</main>
+<div class="about">
+  <h3 style="color:var(--text)">About this mockup</h3>
+  <ul>
+    <li><b>Chosen: C with A</b> (the developer, 2026-12-04): the switch, Market by default, and with Market the link to an item's build.</li>
+    <li>Every option opens a row on the market first, using the full width: the ladder runs across the row, and the figures sit in four groups
+      side by side (Jita sell side, elsewhere in The Forge, traded, margin if sold at). On a narrow screen the groups stack.</li>
+    <li><b>A</b>: the build details stay in the row, closed, behind "Show how it is built". One click more when you want them; nothing new to learn.
+      Each row remembers nothing: every row opens on the market.</li>
+    <li><b>B</b>: two tabs in the open row, Market and Build. The tab chosen last is kept for the next row you open, for this browser, so someone
+      checking builds stays on Build.</li>
+    <li><b>C</b>: one switch above the list says what opening a row shows: Market, Build or both. Kept for this browser. Fewest clicks once set;
+      the build is out of sight until the switch is changed.</li>
+    <li><b>D</b>: clicking the row opens the market; a small "Build" button at the end of the row opens the build under it instead, or as well.
+      Both can be open at once; costs a column of buttons in the list.</li>
+    <li>"Kept for this browser" is the browser's own storage, as a convenience: another browser or computer starts on Market.</li>
+    <li>Figures are fake, shaped like the development data of 2026-12-04, and the same as in analysis-sell-depth.html.</li>
+  </ul>
+</div>
+<script>
+const FEE=4.875;
+const ITEMS=[
+ {id:1,name:'Simple Asteroid Mining Crystal Type B I',price:6865000,cost:92598,upd:895.7,traded:106857,days:29,orders:3,setMin:3,low:140500,below:433,
+  lines:[['Materials',876568],['Install cost',49412]],bought:[['Nocxium',1114,876568]],built:'10 runs, ME 10 / TE 20'},
+ {id:2,name:'Expanded Probe Launcher I',price:257088,cost:11890,upd:1342.8,traded:24952,days:30,orders:23,setMin:22,low:59990,below:622,
+  lines:[['Materials',101400],['Install cost',17500]],bought:[['Tritanium',12900,51600],['Pyerite',3200,36800],['Mexallon',540,13000]],built:'10 runs, ME 10 / TE 20'},
+ {id:3,name:'Hobgoblin II',price:305759,cost:241664,upd:6431,traded:301200,days:30,orders:142,setMin:11,low:289000,below:41,
+  lines:[['Materials',2017611],['Blueprint (invented copies)',330208],['Install cost',68819]],bought:[['Morphite',30,294000],['Tritanium',6000,24600]],built:'10 runs, ME 1 / TE 8'},
+ {id:4,name:'Signal Amplifier I',price:41200,cost:23400,upd:35.2,traded:39800,days:22,orders:2,setMin:19*1440,low:44000,below:0,
+  lines:[['Materials',219000],['Install cost',15000]],bought:[['Tritanium',41000,168100],['Zydrine',30,50900]],built:'10 runs, ME 10 / TE 20'}];
+// open: which row; build: whether its build part is shown (A); tab (B); page (C); builds: rows whose build is open (D)
+let S={v:/^#[abcd]$/.test(location.hash)?location.hash[1]:'a',open:1,build:false,tab:'market',page:'market',marketOpen:new Set([1]),builds:new Set()};
+
+const isk=x=>Math.round(x).toLocaleString('en-US');
+const margin=(it,p)=>(p*(100-FEE)/100-it.cost)*100/p;
+const pct=x=>x.toFixed(1)+'%';
+function age(min){if(min<60)return min+'m';const h=min/60;if(h<48)return Math.round(h)+'h';return Math.round(h/24)+'d'}
+function short(v){return v>=1e9?(v/1e9).toFixed(2)+'B':v>=1e6?(v/1e6).toFixed(2)+'M':v>=1e3?(v/1e3).toFixed(1)+'k':isk(v)}
+function dl(rows,cls){return `<dl${cls?` class="${cls}"`:''}>`+rows.map(r=>`<dt>${r[0]}</dt>`+r.slice(1).map(v=>`<dd>${v}</dd>`).join('')).join('')+'</dl>'}
+
+// the ladder across the whole row: a wide view box, so the labels stay small and the prices spread out
+function ladder(it){
+  const pts=[['Cost',it.cost,'var(--dim)'],['Traded',it.traded,'var(--ok)'],['Elsewhere',it.low,'var(--info)'],['Jita',it.price,'var(--warn)']];
+  // as wide as the row it is drawn in, so its labels keep their size on a phone
+  const W=Math.max(360,Math.min(1100,document.querySelector('main').clientWidth-64)),lo=Math.log10(Math.min(...pts.map(p=>p[1]))/1.5),hi=Math.log10(Math.max(...pts.map(p=>p[1]))*1.5);
+  const x=v=>20+(Math.log10(v)-lo)/(hi-lo)*(W-40);
+  const lanes=[30,62,14,78];
+  const marks=[...pts].sort((a,b)=>a[1]-b[1]).map((p,i)=>{const X=x(p[1]),y=lanes[i%4],a=X<70?'start':X>W-70?'end':'middle';
+    return `<line x1="${X}" x2="${X}" y1="${y<46?y+4:46}" y2="${y<46?46:y-12}" stroke="${p[2]}" stroke-opacity=".35"/>
+    <line x1="${X}" x2="${X}" y1="39" y2="53" stroke="${p[2]}" stroke-width="3"/>
+    <text x="${X}" y="${y}" fill="${p[2]}" font-size="12" text-anchor="${a}">${p[0]} ${short(p[1])}</text>`}).join('');
+  return `<svg class="ladder" viewBox="0 0 ${W} 86" role="img" aria-label="Prices on a log scale">
+    <line x1="20" x2="${W-20}" y1="46" y2="46" stroke="var(--line)" stroke-width="2"/>${marks}</svg>`}
+
+function market(it){
+  const days=it.below/it.upd;
+  const at=[['Jita, when run',it.price],['Cheapest elsewhere',it.low],['Traded average',it.traded]]
+    .map(([k,p])=>{const m=margin(it,p);return [k,isk(p),`<span class="${m<0?'neg':''}">${pct(m)}</span>`]});
+  return `${ladder(it)}<div class="wide">
+    <div><h4>Jita sell side</h4>${dl([['Sell orders',it.orders],['Price last set',age(it.setMin)+' before the read']])}</div>
+    <div><h4>Elsewhere in The Forge</h4>${dl([['Cheapest price',`${isk(it.low)} <span class="dim">(${pct(it.low*100/it.price)} of Jita)</span>`],
+      ['Units below Jita',`${it.below.toLocaleString('en-US')} <span class="dim">(${days.toFixed(2)} days)</span>`]])}</div>
+    <div><h4>Traded in The Forge, 15 days</h4>${dl([['Average price',`${isk(it.traded)} <span class="dim">(Jita ${(it.price/it.traded).toFixed(1)}×)</span>`],
+      ['Units / day',it.upd.toLocaleString('en-US')]])}</div>
+    <div><h4>Margin if sold at</h4>${dl(at,'three')}</div></div>
+    <div class="note">Cost ${isk(it.cost)} a unit, fees ${FEE}%. From the order book read at 2026-12-04 01:37 UTC.</div>`}
+
+function build(it){return `<div class="grid">
+  <div><h3>Cost of the runs</h3>${dl(it.lines.map(([k,v])=>[k,isk(v)]))}<h4 style="margin-top:12px">Built</h4>${dl([[it.name,`<span class="dim">${it.built}</span>`]])}</div>
+  <div><h3>Bought</h3>${dl(it.bought.map(([n,q,c])=>[`${n} <span class="dim">× ${q.toLocaleString('en-US')}</span>`,isk(c)]))}
+    <h4 style="margin-top:12px">Sold</h4>${dl([['Price / unit',isk(it.price)],['Fees',FEE+'%']])}</div></div>`}
+
+function detail(it){
+  if(S.v==='a')return market(it)+(S.build?`<div class="build">${build(it)}<div class="note"><button class="link" data-act="build">Hide how it is built</button></div></div>`
+    :`<div class="note"><button class="link" data-act="build">Show how it is built ▸</button></div>`);
+  if(S.v==='b')return `<div class="tabs"><button data-tab="market" class="${S.tab==='market'?'on':''}">Market</button><button data-tab="build" class="${S.tab==='build'?'on':''}">Build</button></div>`
+    +(S.tab==='market'?market(it):build(it));
+  if(S.v==='c')return S.page==='market'?market(it):S.page==='build'?build(it):market(it)+`<div class="build">${build(it)}</div>`;
+  return '';
+}
+
+function render(){
+  document.querySelectorAll('.bar button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.v));
+  document.getElementById('sub').innerHTML='Prices as of 2026-12-04 01:37 UTC · selling by sell order at Jita 4-4 · fees 4.875%'
+    +(S.v==='c'?` · Opening a row shows<span class="seg">${['market','build','both'].map(p=>`<button data-page="${p}" class="${S.page===p?'on':''}">${p[0].toUpperCase()+p.slice(1)}</button>`).join('')}</span>`:'');
+  document.getElementById('head').innerHTML='<th>Item</th><th class="n">Margin</th><th class="n">Profit / unit</th><th class="n hide-s">Price</th><th class="n hide-s">Cost / unit</th><th class="n hide-s">Units / day</th>'+(S.v==='d'?'<th></th>':'');
+  document.getElementById('rows').innerHTML=ITEMS.map(it=>{
+    const m=margin(it,it.price);
+    const open=S.v==='d'?S.marketOpen.has(it.id):S.open===it.id;
+    const bOpen=S.v==='d'&&S.builds.has(it.id);
+    let row=`<tr class="row${open||bOpen?' open':''}" data-id="${it.id}"><td><span class="tog">${open?'▾':'▸'}</span>${it.name}</td>
+      <td class="n">${pct(m)}</td><td class="n">${isk(it.price*(100-FEE)/100-it.cost)}</td><td class="n hide-s">${isk(it.price)}</td>
+      <td class="n hide-s">${isk(it.cost)}</td><td class="n hide-s">${it.upd.toLocaleString('en-US')}</td>`
+      +(S.v==='d'?`<td class="n"><button class="mini${bOpen?' on':''}" data-buildrow="${it.id}">Build</button></td>`:'')+'</tr>';
+    const cols=S.v==='d'?7:6;
+    if(S.v==='d'){
+      if(open)row+=`<tr class="detail"><td colspan="${cols}">${market(it)}</td></tr>`;
+      if(bOpen)row+=`<tr class="detail"><td colspan="${cols}">${build(it)}</td></tr>`;
+      return row}
+    return open?row+`<tr class="detail"><td colspan="${cols}">${detail(it)}</td></tr>`:row}).join('');
+  document.querySelectorAll('tr.row').forEach(r=>r.onclick=e=>{
+    if(e.target.closest('[data-buildrow]'))return;
+    const id=+r.dataset.id;
+    if(S.v==='d'){S.marketOpen.has(id)?S.marketOpen.delete(id):S.marketOpen.add(id)}else{S.open=S.open===id?-1:id;S.build=false}
+    render()});
+  document.querySelectorAll('[data-buildrow]').forEach(b=>b.onclick=()=>{const id=+b.dataset.buildrow;S.builds.has(id)?S.builds.delete(id):S.builds.add(id);render()});
+  document.querySelectorAll('[data-act="build"]').forEach(b=>b.onclick=()=>{S.build=!S.build;render()});
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;render()});
+  document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{S.page=b.dataset.page;render()});
+}
+document.querySelectorAll('.bar button').forEach(b=>b.onclick=()=>{S.v=b.dataset.v;render()});
+render();
+</script>
+</body>
+</html>

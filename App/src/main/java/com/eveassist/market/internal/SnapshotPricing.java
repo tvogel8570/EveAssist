@@ -1,6 +1,7 @@
 package com.eveassist.market.internal;
 
 import com.eveassist.esi.MarketOrder;
+import com.eveassist.market.SellDepth;
 import com.eveassist.sde.TypeId;
 import java.math.BigDecimal;
 import java.time.Instant;

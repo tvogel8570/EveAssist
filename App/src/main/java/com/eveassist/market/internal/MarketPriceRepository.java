@@ -1,5 +1,7 @@
 package com.eveassist.market.internal;
 
+import com.eveassist.market.SellDepth;
+import com.eveassist.market.SnapshotQuote;
 import com.eveassist.sde.TypeId;
 import java.sql.Timestamp;
 import java.sql.Types;
@@ -60,16 +62,28 @@ public class MarketPriceRepository {
     /** The stored sell depth of each item that has one. */
     public Map<TypeId, SellDepth> depthsOf(int regionId, Collection<TypeId> types) {
         var result = new HashMap<TypeId, SellDepth>();
+        quotesOf(regionId, types).forEach((type, quote) -> {
+            if (quote.depth() != null) {
+                result.put(type, quote.depth());
+            }
+        });
+        return result;
+    }
+
+    /** Each item's stored prices with their sell depth, read together so that both are from the same load. */
+    public Map<TypeId, SnapshotQuote> quotesOf(int regionId, Collection<TypeId> types) {
+        var result = new HashMap<TypeId, SnapshotQuote>();
         if (!types.isEmpty()) {
             jdbc.sql("""
-                    SELECT type_id, hub_sell_orders, sell_price_set_at, outside_lowest_sell, outside_units_below_sell
-                    FROM market_price WHERE region_id = :region AND type_id IN (:types) AND hub_sell_orders IS NOT NULL""")
+                    SELECT type_id, sell, buy, hub_sell_orders, sell_price_set_at, outside_lowest_sell, outside_units_below_sell
+                    FROM market_price WHERE region_id = :region AND type_id IN (:types)""")
                     .param("region", regionId).param("types", types.stream().map(TypeId::value).toList())
                     .query(rs -> {
+                        var orders = rs.getObject("hub_sell_orders", Integer.class);
                         var setAt = rs.getTimestamp("sell_price_set_at");
-                        result.put(new TypeId(rs.getInt("type_id")), new SellDepth(rs.getInt("hub_sell_orders"),
-                                setAt == null ? null : setAt.toInstant(), rs.getBigDecimal("outside_lowest_sell"),
-                                rs.getObject("outside_units_below_sell", Long.class)));
+                        var depth = orders == null ? null : new SellDepth(orders, setAt == null ? null : setAt.toInstant(),
+                                rs.getBigDecimal("outside_lowest_sell"), rs.getObject("outside_units_below_sell", Long.class));
+                        result.put(new TypeId(rs.getInt("type_id")), new SnapshotQuote(rs.getBigDecimal("sell"), rs.getBigDecimal("buy"), depth));
                     });
         }
         return result;

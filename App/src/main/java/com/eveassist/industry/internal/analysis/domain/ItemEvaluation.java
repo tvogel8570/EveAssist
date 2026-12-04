@@ -38,7 +38,6 @@ import java.util.function.Function;
  */
 public final class ItemEvaluation {
 
-    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     private static final int SCALE = 6;
 
     /**
@@ -356,12 +355,9 @@ public final class ItemEvaluation {
         if (complete) {
             costPerUnit = cost.deliveredCost().divide(BigDecimal.valueOf(units), SCALE, RoundingMode.HALF_UP);
             if (sale != null) {
-                var fees = settings.fees();
-                var afterFees = sale.multiply(HUNDRED.subtract(fees.percent())).movePointLeft(2);
-                // the flat fee is paid once for the batch, so each unit carries its part
-                var flatPerUnit = fees.flatFee().divide(BigDecimal.valueOf(units), SCALE, RoundingMode.HALF_UP);
-                profit = afterFees.subtract(flatPerUnit).subtract(costPerUnit).setScale(SCALE, RoundingMode.HALF_UP);
-                margin = profit.multiply(HUNDRED).divide(sale, SCALE, RoundingMode.HALF_UP);
+                var sold = settings.fees().sale(sale, costPerUnit, units);
+                profit = sold.profitPerUnit();
+                margin = sold.marginPercent();
             }
         }
         return new ItemResult(product, runs, units, sale, costPerUnit, profit, margin, cost.totalSeconds(),

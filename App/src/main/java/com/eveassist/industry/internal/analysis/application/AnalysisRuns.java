@@ -23,6 +23,7 @@ import com.eveassist.market.AdjustedPriceService;
 import com.eveassist.market.HistoryFigures;
 import com.eveassist.market.MarketHistoryService;
 import com.eveassist.market.PriceSnapshotService;
+import com.eveassist.market.SnapshotQuote;
 import com.eveassist.market.SnapshotQuotes;
 import com.eveassist.sde.MarketProduct;
 import com.eveassist.sde.SdeService;
@@ -109,7 +110,8 @@ public class AnalysisRuns {
                     inputs(settings, snapshot, adjusted, offers, techOneCopies));
             var traded = history.figures(products);
             var items = products.stream().map(evaluation::evaluate)
-                    .map(result -> stored(result, settings, traded.get(result.type()), offers)).toList();
+                    .map(result -> stored(result, settings, traded.get(result.type()), offers, snapshot.quotes().get(result.type()), snapshot.asOf()))
+                    .toList();
             var run = new RunInfo(asAt, analysis.version(), sde.version(), facility != null, settings.researchFacility() != null,
                     snapshot.asOf());
             if (!analyses.saveResult(viewer, id, run, items)) {
@@ -209,7 +211,7 @@ public class AnalysisRuns {
     }
 
     private AnalysisResultItem stored(ItemResult result, AnalysisSettings settings, HistoryFigures figures,
-            Function<TypeId, BlueprintOffer> offers) {
+            Function<TypeId, BlueprintOffer> offers, SnapshotQuote quote, java.time.Instant pricesAsOf) {
         var cost = result.cost();
         var warnings = new ArrayList<>(result.warnings());
         if (aboveTraded(result.salePrice(), figures)) {
@@ -242,7 +244,21 @@ public class AnalysisRuns {
         }).toList();
         return new AnalysisResultItem(row,
                 new AnalysisBreakdownV1(lines, bought, built, result.salePrice(), settings.fees().percent(),
-                        settings.fees().flatFee(), invented(result)));
+                        settings.fees().flatFee(), invented(result), market(result, settings, figures, quote, pricesAsOf)));
+    }
+
+    /** What the market said of the item's sale price: its sell depth, its history, and the margin at the prices they give. */
+    private static AnalysisBreakdownV1.Market market(ItemResult result, AnalysisSettings settings, HistoryFigures figures,
+            SnapshotQuote quote, java.time.Instant pricesAsOf) {
+        var depth = quote == null ? null : quote.depth();
+        var traded = figures == null ? null : figures.averagePrice();
+        var lowest = depth == null ? null : depth.outsideLowestSell();
+        var cost = result.costPerUnit();
+        Function<BigDecimal, BigDecimal> marginAt = price -> cost == null || price == null || price.signum() <= 0 ? null
+                : settings.fees().sale(price, cost, result.units()).marginPercent();
+        return new AnalysisBreakdownV1.Market(pricesAsOf, depth == null ? null : depth.hubSellOrders(), depth == null ? null : depth.sellPriceSetAt(),
+                lowest, depth == null ? null : depth.outsideUnitsBelowSell(), traded, figures == null ? null : figures.unitsPerDay(),
+                cost, result.marginPercent(), marginAt.apply(lowest), marginAt.apply(traded));
     }
 
     /** The invented copies the item is built from: its own first, then its invented parts'. */
