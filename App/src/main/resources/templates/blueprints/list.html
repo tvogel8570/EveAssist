@@ -17,6 +17,7 @@
         <div class="alert alert-info mb-3" th:unless="${view.hasSources}">
             <span th:text="#{blueprints.noFeatures}">Turn on blueprint reads from Characters to use this page.</span>
             <a class="link" th:href="@{/characters}" th:text="#{blueprints.charactersLink}">Characters →</a>
+            <button th:replace="~{fragments/dismiss :: close}"></button>
         </div>
 
         <!--/* stays in view with the whole filter while the list is long (app.css, data-list-page) */-->

@@ -14,7 +14,7 @@
     <h1 class="area-title text-xl font-semibold" th:text="${id != null} ? ${form.name} : #{facilities.newTitle}">Facility</h1>
     <p class="text-sm opacity-70 mb-3" th:text="#{facilities.editorIntro}">Everything a job here depends on.</p>
 
-    <div id="error" th:if="${facilityError != null}" class="alert alert-error my-3" role="alert"><span th:text="#{'facility.error.' + ${facilityError}}">Error</span></div>
+    <div id="error" th:if="${facilityError != null}" class="alert alert-error my-3" role="alert"><span th:text="#{'facility.error.' + ${facilityError}}">Error</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
 
     <form id="facility-form" class="group flex flex-col gap-4" data-track-unsaved data-facility-form method="post"
           th:action="${id != null} ? @{/facilities/{id}(id=${id})} : @{/facilities}">

@@ -50,10 +50,11 @@
     <p id="ccp-notice" class="mt-3 opacity-70" th:text="#{footer.ccp}">CCP notice</p>
 </footer>
 <div class="toast toast-end z-30">
-    <div id="error-toast" class="alert alert-error" role="alert" hidden
+    <div id="error-toast" class="alert alert-error" role="alert" hidden data-dismiss-keep
          th:data-failed="#{error.failed}" th:data-conflict="#{error.conflict}" th:data-invalid="#{error.invalid}"
          th:data-units-low="#{plan.unitsTooLow}" th:data-units-high="#{plan.unitsTooHigh}">
         <span></span>
+        <button th:replace="~{fragments/dismiss :: close}"></button>
     </div>
 </div>
 </body>
