@@ -703,7 +703,7 @@ class HttpEsiClient implements EsiClient {
 
     private static MarketOrder toMarketOrder(EsiOrder order) {
         return new MarketOrder(order.orderId(), order.typeId(), order.locationId(), order.buy(), order.price(),
-                order.volumeRemain());
+                order.volumeRemain(), order.issued());
     }
 
     private static CharacterAsset toCharacterAsset(EsiAsset asset) {
@@ -822,7 +822,8 @@ class HttpEsiClient implements EsiClient {
             @JsonProperty("location_id") long locationId,
             @JsonProperty("is_buy_order") boolean buy,
             @JsonProperty("price") BigDecimal price,
-            @JsonProperty("volume_remain") long volumeRemain) {
+            @JsonProperty("volume_remain") long volumeRemain,
+            @JsonProperty("issued") Instant issued) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

@@ -15,6 +15,7 @@ import com.eveassist.market.internal.OrderRepository;
 import com.eveassist.market.internal.PriceQuoting;
 import com.eveassist.market.internal.PriceStatistics;
 import com.eveassist.market.internal.PriceStatisticsRepository;
+import com.eveassist.market.internal.SellDepth;
 import com.eveassist.market.internal.SnapshotPrice;
 import com.eveassist.market.internal.TradeHub;
 import com.eveassist.sde.TypeId;
@@ -133,6 +134,49 @@ class OrderBookLoaderIT extends IntegrationTest {
         assertThat(stored().get(MINERAL)).isEqualTo(new SnapshotPrice(new BigDecimal("5.80"), new BigDecimal("3.02")));
         assertThat(stored().get(SHIP).buy()).isNull();
         assertThat(prices.asOf(hub.regionId())).contains(NOON);
+    }
+
+    /**
+     * The sell orders of Simple Asteroid Mining Crystal Type B I in The Forge as ESI gave them on 2026-12-04 (Last-Modified 01:37:57
+     * UTC): three asks at Jita 4-4, one of them changed minutes before, and stock elsewhere at a fiftieth of the price.
+     */
+    @Test
+    void storesTheSellDepthTheRegionsOtherSellOrdersGive() {
+        var crystal = MINERAL.value();
+        var esi = new Scripted().answer(book(
+                new MarketOrder(1, crystal, 60003760L, false, new BigDecimal("6865000.00"), 153, Instant.parse("2026-12-04T01:35:16Z")),
+                new MarketOrder(2, crystal, 60003760L, false, new BigDecimal("6868000.00"), 193, Instant.parse("2026-11-17T10:42:33Z")),
+                new MarketOrder(3, crystal, 60003760L, false, new BigDecimal("8819000.00"), 125, Instant.parse("2026-11-14T01:01:18Z")),
+                new MarketOrder(4, crystal, 60004048L, false, new BigDecimal("140500.00"), 409, Instant.parse("2026-11-15T23:18:57Z")),
+                new MarketOrder(5, crystal, 60002281L, false, new BigDecimal("141000.00"), 14, Instant.parse("2026-09-08T05:29:23Z")),
+                new MarketOrder(6, crystal, 60012667L, false, new BigDecimal("499000.00"), 10, Instant.parse("2026-11-15T18:52:02Z")),
+                // a buy order elsewhere is neither price nor depth
+                new MarketOrder(7, crystal, 60004048L, true, new BigDecimal("9000000.00"), 50, Instant.parse("2026-12-04T01:00:00Z"))));
+
+        loader(esi, NOON).load();
+
+        // 5% of 471 units is 23.55, all from the cheapest ask, so the price is that ask and only it sets the price
+        assertThat(stored().get(MINERAL)).isEqualTo(new SnapshotPrice(new BigDecimal("6865000.00"), null));
+        assertThat(prices.depthsOf(hub.regionId(), List.of(MINERAL))).containsEntry(MINERAL,
+                new SellDepth(3, Instant.parse("2026-12-04T01:35:16Z"), new BigDecimal("140500.00"), 433L));
+    }
+
+    @Test
+    void anItemWithNoSellOrderAtTheHubHasNoSellPriceAgeAndNoUnitsBelowIt() {
+        var esi = new Scripted().answer(book(order(1, SHIP, true, "100.00", 5),
+                new MarketOrder(2, SHIP.value(), 60008494L, false, new BigDecimal("120.00"), 7, NOON)));
+
+        loader(esi, NOON).load();
+
+        assertThat(prices.depthsOf(hub.regionId(), List.of(SHIP)))
+                .containsEntry(SHIP, new SellDepth(0, null, new BigDecimal("120.00"), null));
+    }
+
+    @Test
+    void pricesStoredWithoutDepthHaveNone() {
+        prices.replace(hub.regionId(), Map.of(SHIP, new SnapshotPrice(BigDecimal.TEN, null)), NOON);
+
+        assertThat(prices.depthsOf(hub.regionId(), List.of(SHIP))).isEmpty();
     }
 
     @Test

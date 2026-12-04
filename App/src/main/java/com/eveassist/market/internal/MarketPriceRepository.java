@@ -2,6 +2,7 @@ package com.eveassist.market.internal;
 
 import com.eveassist.sde.TypeId;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -25,18 +26,53 @@ public class MarketPriceRepository {
         this.batch = batch;
     }
 
-    /** Makes the region hold exactly these prices. Readers see the old prices until all the new ones are there. */
+    /** Makes the region hold exactly these prices, with no sell depth. Readers see the old prices until all the new ones are there. */
     @Transactional
     public void replace(int regionId, Map<TypeId, SnapshotPrice> prices, Instant asOf) {
+        replace(regionId, prices, Map.of(), asOf);
+    }
+
+    /**
+     * Makes the region hold exactly these prices, each with its sell depth where one is given. Readers see the old prices until
+     * all the new ones are there.
+     */
+    @Transactional
+    public void replace(int regionId, Map<TypeId, SnapshotPrice> prices, Map<TypeId, SellDepth> depths, Instant asOf) {
         jdbc.sql("DELETE FROM market_price WHERE region_id = :region").param("region", regionId).update();
-        batch.batchUpdate("INSERT INTO market_price (region_id, type_id, sell, buy, as_of) VALUES (?, ?, ?, ?, ?)",
+        batch.batchUpdate("""
+                INSERT INTO market_price (region_id, type_id, sell, buy, as_of, hub_sell_orders, sell_price_set_at, outside_lowest_sell,
+                                          outside_units_below_sell)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 prices.entrySet(), 1000, (statement, price) -> {
+                    var depth = depths.get(price.getKey());
                     statement.setInt(1, regionId);
                     statement.setInt(2, price.getKey().value());
                     statement.setBigDecimal(3, price.getValue().sell());
                     statement.setBigDecimal(4, price.getValue().buy());
                     statement.setTimestamp(5, Timestamp.from(asOf));
+                    statement.setObject(6, depth == null ? null : depth.hubSellOrders(), Types.INTEGER);
+                    statement.setTimestamp(7, depth == null || depth.sellPriceSetAt() == null ? null : Timestamp.from(depth.sellPriceSetAt()));
+                    statement.setBigDecimal(8, depth == null ? null : depth.outsideLowestSell());
+                    statement.setObject(9, depth == null ? null : depth.outsideUnitsBelowSell(), Types.BIGINT);
                 });
+    }
+
+    /** The stored sell depth of each item that has one. */
+    public Map<TypeId, SellDepth> depthsOf(int regionId, Collection<TypeId> types) {
+        var result = new HashMap<TypeId, SellDepth>();
+        if (!types.isEmpty()) {
+            jdbc.sql("""
+                    SELECT type_id, hub_sell_orders, sell_price_set_at, outside_lowest_sell, outside_units_below_sell
+                    FROM market_price WHERE region_id = :region AND type_id IN (:types) AND hub_sell_orders IS NOT NULL""")
+                    .param("region", regionId).param("types", types.stream().map(TypeId::value).toList())
+                    .query(rs -> {
+                        var setAt = rs.getTimestamp("sell_price_set_at");
+                        result.put(new TypeId(rs.getInt("type_id")), new SellDepth(rs.getInt("hub_sell_orders"),
+                                setAt == null ? null : setAt.toInstant(), rs.getBigDecimal("outside_lowest_sell"),
+                                rs.getObject("outside_units_below_sell", Long.class)));
+                    });
+        }
+        return result;
     }
 
     /** Says that the region's prices are still current at that time, and gives how many there are. */

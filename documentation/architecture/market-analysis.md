@@ -85,6 +85,20 @@ could use it later.
 - A loader reads `GET /markets/10000002/orders?order_type=all`, keeps Jita 4-4 orders, works out each item's buy and sell
   price with the existing `PriceRule`, and **stores only the prices**: one row per item in `market_price`
   (`region_id`, `type_id`, `sell`, `buy`, `as_of`). The region is The Forge, with prices from Jita 4-4. A run replaces the rows in one transaction.
+- **Sell depth** (built 2026-12-04, the developer asked for it after [the Jita scammer check](../jita-scammer.md)). The loader
+  also keeps the region's sell orders away from Jita 4-4, and stores four figures beside each item's price in `market_price`:
+  - `hub_sell_orders`: how many sell orders Jita 4-4 has.
+  - `sell_price_set_at`: the newest ESI `issued` among the sell orders `PriceRule` takes for the sell price. ESI sets `issued`
+    when an order is placed and again when its price changes.
+  - `outside_lowest_sell`: the cheapest sell order in The Forge away from Jita 4-4.
+  - `outside_units_below_sell`: the units for sale away from Jita 4-4 priced below Jita's sell price.
+
+  They are figures, not a rule. Nothing reads them yet: how a hub price only a few asks hold up is told from a real one is
+  still open, and the item detail is to show them first (mockup `documentation/mockups/analysis-sell-depth.html`). Orders in
+  player structures count as away from the hub when ESI lists them in the region's book, though a structure's access list
+  may keep a buyer out. Rows from before the change have the four null until the next load. **Cost:** the sell orders
+  elsewhere stay in memory until the load is stored, roughly 30–40 MB for The Forge's sell side (about 280,000 orders on
+  2026-12-04); an estimate, not yet measured.
 - **`jita_order` and `jita_fetch` are not touched.** Plans and projects keep fetching item by item. Writing the book into
   those tables would mix an older bulk copy with newer per-item answers and their cached `ETag`s.
   - The cost: two sources of Jita prices, which can differ by a few minutes. Moving plans and projects to the snapshot
