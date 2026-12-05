@@ -10,7 +10,9 @@ import com.eveassist.industry.internal.project.domain.Project;
 import com.eveassist.industry.internal.project.domain.ProjectLockedException;
 import com.eveassist.industry.internal.shared.application.UnknownProductException;
 import com.eveassist.market.AdjustedPriceService;
+import com.eveassist.market.JitaQuote;
 import com.eveassist.market.JitaQuotes;
+import com.eveassist.sde.TypeId;
 import com.eveassist.market.MarketService;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -62,7 +64,7 @@ public class ProjectEntry {
         products.add(new PlanProduct(command.type(), command.quantity()));
         var missing = new HashSet<>(recipes.requiredTypes(products));
         missing.removeAll(project.prices().keySet());
-        var fetched = missing.isEmpty() ? new JitaQuotes(Map.of(), Map.of()) : market.currentPrices(missing);
+        var fetched = currentPrices(missing);
         return editing.addProduct(viewer, command, fetched.quotes());
     }
 
@@ -72,14 +74,14 @@ public class ProjectEntry {
      */
     public ProjectChanged useMarketPrice(Viewer viewer, UseMarketPriceCommand command) {
         loadDraft(viewer, command.project());
-        var fetched = market.currentPrices(java.util.Set.of(command.type()));
+        var fetched = currentPrices(java.util.Set.of(command.type()));
         return editing.useMarketPrice(viewer, command, java.util.Optional.ofNullable(fetched.quotes().get(command.type())));
     }
 
     /** Fetches current prices for everything the project could need. Items ESI cannot answer for keep their old price. */
     public ProjectPriceRefresh refreshPrices(Viewer viewer, ProjectId id) {
         var project = loadDraft(viewer, id);
-        var fetched = market.currentPrices(recipes.requiredTypes(project.products()));
+        var fetched = currentPrices(recipes.requiredTypes(project.products()));
         var changed = editing.replacePrices(viewer, id, project.version(), fetched.quotes());
         return new ProjectPriceRefresh(changed, fetched.failed().keySet().stream().map(recipes::name).sorted().toList());
     }
@@ -103,13 +105,46 @@ public class ProjectEntry {
      * A plan with nothing to build leaves the project uncosted, and the project exists either way.
      */
     public ProjectChanged startAndCost(Viewer viewer, StartProjectCommand command) {
-        var started = editing.start(viewer, command);
+        var started = fetchMissingPrices(viewer, editing.start(viewer, command));
         try {
             cost(viewer, started.project());
         } catch (NothingToCostException nothing) {
             // an empty plan: the page says "not costed yet", and the developer adds products first
         }
         return started;
+    }
+
+    /**
+     * Fetches the prices a project needs that it has none for: after a start, what invention takes, which a plan does not price
+     * (datacores, decryptors and Tech I copies from contracts). Nothing is asked when nothing is missing.
+     */
+    private ProjectChanged fetchMissingPrices(Viewer viewer, ProjectChanged project) {
+        var loaded = loadDraft(viewer, project.project());
+        var missing = new HashSet<>(recipes.requiredTypes(loaded.products()));
+        missing.removeAll(loaded.prices().keySet());
+        var fetched = currentPrices(missing);
+        if (fetched.quotes().isEmpty()) {
+            return project;
+        }
+        return editing.replacePrices(viewer, project.project(), project.version(), fetched.quotes());
+    }
+
+    /**
+     * The current prices of these items: from Jita's orders, and for a Tech I blueprint no NPC sells, the price per run of an ME 0 /
+     * TE 0 copy on contracts, the same on both sides, as the analysis prices the copy an invention attempt uses. A blueprint no
+     * contract offers has no price, and is not counted as failed: there is nothing to ask again.
+     */
+    private JitaQuotes currentPrices(java.util.Collection<TypeId> types) {
+        var contracts = types.stream().filter(recipes::pricedFromContracts).toList();
+        var orders = types.stream().filter(type -> !recipes.pricedFromContracts(type)).toList();
+        var fetched = orders.isEmpty() ? new JitaQuotes(Map.of(), Map.of()) : market.currentPrices(orders);
+        if (contracts.isEmpty()) {
+            return fetched;
+        }
+        var quotes = new java.util.HashMap<>(fetched.quotes());
+        market.bpcPrices(contracts, 0, 0).forEach((blueprint, quote) ->
+                quotes.put(blueprint, new JitaQuote(blueprint, quote.perRun(), quote.perRun(), quote.asOf())));
+        return new JitaQuotes(quotes, fetched.failed());
     }
 
     private Project loadDraft(Viewer viewer, ProjectId id) {

@@ -5,6 +5,8 @@ import com.eveassist.industry.internal.costing.domain.Costing;
 import com.eveassist.industry.internal.costing.domain.LineCost;
 import com.eveassist.industry.internal.costing.domain.PlanProduct;
 import com.eveassist.industry.internal.project.domain.Project;
+import com.eveassist.sde.Blueprint;
+import com.eveassist.sde.ProductKind;
 import com.eveassist.sde.Recipe;
 import com.eveassist.sde.SdeService;
 import com.eveassist.sde.TimeSkill;
@@ -32,8 +34,46 @@ public class ProjectRecipes {
      * so that buying or building a part never needs a new one.
      */
     public Set<TypeId> requiredTypes(List<PlanProduct> products) {
-        return new Costing(sde::recipeFor, type -> Optional.empty()).cost(products).lines().stream()
-                .map(LineCost::type).collect(Collectors.toUnmodifiableSet());
+        var types = new java.util.HashSet<TypeId>();
+        new Costing(sde::recipeFor, type -> Optional.empty()).cost(products).lines().forEach(line -> types.add(line.type()));
+        types.addAll(inventionTypes(types));
+        return Set.copyOf(types);
+    }
+
+    /**
+     * What inventing the invented Tech II items among these takes that a project prices (step 3 of
+     * documentation/architecture/invention-in-plans-and-projects.md): the datacores of every source, every decryptor, since the
+     * cheapest is only known when each is costed, and the Tech I blueprints no NPC sells, whose copies are priced from contracts.
+     * Whether the item is built from invented copies yet does not matter, so that switching it needs no new price.
+     */
+    Set<TypeId> inventionTypes(Set<TypeId> types) {
+        var needed = new java.util.HashSet<TypeId>();
+        var contracts = contractBlueprints();
+        for (var type : types) {
+            if (sde.productKind(type).filter(ProductKind::invented).isEmpty()) {
+                continue;
+            }
+            sde.inventionOf(type).ifPresent(recipe -> {
+                recipe.sources().forEach(source -> {
+                    source.datacores().forEach(datacore -> needed.add(datacore.material()));
+                    if (contracts.contains(source.blueprint())) {
+                        needed.add(source.blueprint());
+                    }
+                });
+                sde.decryptors().forEach(decryptor -> needed.add(decryptor.type()));
+            });
+        }
+        return needed;
+    }
+
+    /** True for a blueprint whose copies a project prices from contracts, per run: one no NPC sells. */
+    public boolean pricedFromContracts(TypeId type) {
+        return contractBlueprints().contains(type);
+    }
+
+    private Set<TypeId> contractBlueprints() {
+        return sde.blueprints().values().stream().filter(blueprint -> !blueprint.soldByNpcs()).map(Blueprint::type)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     /** True for a part the project shows: it has a blueprint, is not a product, and is not hidden below a part that is bought. */

@@ -1,7 +1,7 @@
 # Invention in plans and projects: design and build order
 
 Status: **proposed**, drafted 2026-12-05; the developer decided P1 to P5 the same day (see [Decisions](#decisions)). **Steps 1 (the
-shared code) and 2 (project storage) are built**; the rest is not. It comes before adding marked items to
+shared code), 2 (project storage) and 3 (project prices) are built**; the rest is not. It comes before adding marked items to
 a plan: the developer decided on 2026-12-04 that **plans and projects cost invention first**, so that an invented item costs the
 same there as in the analysis that found it ([Marking items](../requirements/market-analysis.md#marking-items)). It reuses what
 [Invention](invention.md) built for the analysis (steps 1 to 5) and adds no new costing formula.
@@ -106,17 +106,26 @@ erDiagram
 
 ### Prices
 
-A project owns its prices and never reads the shared Jita orders when it costs
+**Built** 2026-12-05 (step 3). A project owns its prices and never reads the shared Jita orders when it costs
 ([projects.md, Decisions](projects.md#decisions-the-developer-2026-11-18)). Invention needs more of them:
 
-- **Datacores and decryptors** join `ProjectRecipes.requiredTypes` for every invented item the products could need, so that
-  starting a project, adding a product and refreshing prices fetch them like any material. All 8 decryptors are priced, since
-  the cheapest is only known when each is costed.
-- **The Tech I copy from contracts** (29 products, the Triglavian and EDENCOM lines): its price per run is stored as a project
-  price of the **Tech I blueprint type**, source `contract`. Refresh takes it from `BlueprintOffers` again. With none, the item
-  is unobtainable and the costing says so.
-- **Adjusted prices** for the copying and invention fees are the shared ones, already read for manufacturing.
-- A plan that starts a project must therefore hold these prices too (see Plans below), so that the project copies them.
+- **`ProjectRecipes.requiredTypes`** adds, for every invented Tech II type the products could need (`ProductKind.invented`, as
+  the analysis reads it), the datacores of every source, **all the decryptors** (the cheapest is only known when each is costed),
+  and the **Tech I blueprints no NPC sells**. It does so whether the item is set to invented yet or not, so that switching it
+  needs no new price. Everything that uses the set follows: adding a product fetches them, removing it drops them, a refresh
+  replaces them, and their price can be typed.
+- **The Tech I copy from contracts** (29 products, the Triglavian and EDENCOM lines) is an **ordinary project price of the Tech I
+  blueprint type**: the price per run of an ME 0 / TE 0 copy, on both sides, so that the price side does not change it (decided in
+  the code: simpler than the `contract` source first proposed, and it needs no schema change). `ProjectEntry` sends a blueprint
+  no NPC sells to the contract prices (`MarketService.bpcPrices`) and everything else to Jita's orders, whichever path asks:
+  adding a product, a refresh, or taking the market's price again. A blueprint no contract offers gets no price and is not
+  counted as failed, and a refresh then keeps the price it had, as for an item ESI could not answer; step 4 says when that price
+  is old.
+- **Starting a project** copies the plan's prices, which do not hold these until plans cost invention (step 7), so
+  `ProjectEntry.startAndCost` fetches whatever the project needs and has no price for, before it costs.
+- **Adjusted prices** for the copying and invention fees are the shared ones. The copying fee is worked out on the **Tech I
+  product's** materials, which a project does not otherwise need: step 4 asks for their adjusted prices.
+- A plan that starts a project will hold these prices too once step 7 is built, so that the project copies them.
 
 ### Costing
 
@@ -231,7 +240,7 @@ Each step is merged on its own, with its tests, as in [Invention](invention.md#b
 |---|---|---|
 | 1. Shared code (**built** 2026-12-05) | `InventedBuilds` and `TechOneCopies` in `industry.internal.costing`, `FacilityAnswer` and `ResearchAnswers` moved there; `ItemEvaluation` and `AnalysisRuns` call them | Every analysis test passing with no assertion changed (`ItemEvaluationTest` gained two imports). `InventedBuildsTest`, since five mutations of the moved rules showed two the analysis's tests never covered (a copying gap and an unpriced decryptor for a part): all five fail it now. A mutation of `TechOneCopies` fails `AnalysisIT`. **Not done:** comparing a run on the development data before and after, which needs both versions run back to back on one price snapshot through the app |
 | 2. Project storage (**built** 2026-12-05) | Migration `V20261205_1424`: `project.research_facility_id`, `project.invents_by_default` (P4), `invented` as a blueprint kind, `decryptor_choice` and `decryptor_type_id` with their checks; `BlueprintSource.INVENTED`, `DecryptorChoice`, `ProjectInvention`; the repository and the export; the default research facility copied at start | Repository round trips (each decryptor choice, back to typed, the research facility kept and cleared when deleted, another account's refused, the default kept); the table's checks; domain rules; start copies the default; the export. Six mutations (facility not written, owner not checked, not copied at start, a table check dropped, the item rule dropped, every choice stored as cheapest) each fail them. No migration test is needed: no existing row changes |
-| 3. Project prices | Datacores, decryptors and the contract Tech I copy in `requiredTypes` and the refresh | `ProjectEditingIT`: adding an invented product fetches them once; removing it drops them |
+| 3. Project prices (**built** 2026-12-05) | Datacores, decryptors and the contract Tech I copy in `requiredTypes`; blueprints priced from contracts in every fetch; missing prices fetched at start | `ProjectEditingIT` on the test SDE's invented freighter: adding it prices its datacores, the decryptor and the drone's blueprint copy (50 for 5 runs, 10 a run, on both sides) and not the hauler's, which NPCs sell; Jita is never asked for a blueprint; removing it drops them; starting from a plan asks ESI for exactly the three it lacks; a refresh takes the copy from contracts again; a datacore's price can be typed. Five mutations (no invention types, blueprints asked of Jita, nothing fetched at start, no decryptors, the NPC-sold blueprint priced too) each fail them |
 | 4. Project costing | The invented branch, the decryptor choice per item, the warnings; `CostingStaleness` and facility deletion for the research facility; new projects start with `invents_by_default` | Worked by hand: one invented product with no decryptor and with one, against the analysis's figure for the same item and prices (the same delivered cost, with no time value and contract fee); a gap in the research facility; mutations (the dearest option kept, no job cap, fees left out) fail them; the timing of the 12 Polarized weapons |
 | 5. Quotes and documents | The optional fields of `QuoteInputsV1`, `CostingDocumentV1` and `TraceDocumentV1`; a new version from a quote with an invented item | A stored quote of format 1 without them reads as before; the round trip to the digit; a research facility change reported |
 | 6. Project page | After a mockup: the Invented choice, the decryptor, the research facility setting, the figures under the item | Page and browser tests |
