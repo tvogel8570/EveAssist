@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.eveassist.industry.internal.analysis.domain.ItemWarning.Kind;
+import com.eveassist.industry.internal.costing.domain.FacilityAnswer;
 import com.eveassist.industry.internal.costing.domain.FacilityTerms;
 import com.eveassist.industry.internal.costing.domain.PartsMode;
+import com.eveassist.industry.internal.costing.domain.ResearchAnswers;
 import com.eveassist.industry.internal.project.domain.PriceSide;
 import com.eveassist.industry.internal.project.domain.ProjectBuilder;
 import com.eveassist.sde.ProductClass;

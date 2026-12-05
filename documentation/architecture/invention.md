@@ -5,7 +5,8 @@ systems from the SDE), 3b (their storage), 3c (terms per activity), 3d (structur
 3f-1 (the facility values reshaped) 3f-2 (the facility pages), 3g (the default research facility), 4a (the analysis's research facility), 4b (invented items costed and ranked), 4c (the invention time and breakdown) and 5 (invented parts) are built**; the rest is not. The requirements are in
 [Market analysis, Invention](../requirements/market-analysis.md#invention), with the facts they rest on in
 [What invention would need](../requirements/market-analysis.md#what-invention-would-need). The first user is the
-[market analysis](market-analysis.md); a [project](projects.md) is meant to use the same domain code later.
+[market analysis](market-analysis.md); plans and projects follow, designed in
+[Invention in plans and projects](invention-in-plans-and-projects.md).
 
 ## What it works out
 

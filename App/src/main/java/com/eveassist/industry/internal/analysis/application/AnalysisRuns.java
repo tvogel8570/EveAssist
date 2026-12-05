@@ -15,8 +15,9 @@ import com.eveassist.industry.internal.costing.domain.PlanProduct;
 import com.eveassist.industry.internal.facility.application.FacilityNotFoundException;
 import com.eveassist.industry.internal.facility.application.ActivityTerms;
 import com.eveassist.industry.internal.facility.application.FacilityJobTerms;
-import com.eveassist.industry.internal.analysis.domain.FacilityAnswer;
-import com.eveassist.industry.internal.analysis.domain.ResearchAnswers;
+import com.eveassist.industry.internal.costing.application.TechOneCopies;
+import com.eveassist.industry.internal.costing.domain.FacilityAnswer;
+import com.eveassist.industry.internal.costing.domain.ResearchAnswers;
 import com.eveassist.sde.IndustryActivity;
 import com.eveassist.industry.internal.project.domain.PriceSide;
 import com.eveassist.market.AdjustedPriceService;
@@ -63,11 +64,13 @@ public class AnalysisRuns {
     private final AdjustedPriceService adjustedPrices;
     private final MarketHistoryService history;
     private final BlueprintOffers blueprints;
+    private final TechOneCopies techOneCopies;
     private final Clock clock;
     private final Set<AnalysisId> running = ConcurrentHashMap.newKeySet();
 
     AnalysisRuns(AnalysisRepository analyses, FacilityJobTerms facilities, SdeService sde, PriceSnapshotService prices,
-            AdjustedPriceService adjustedPrices, MarketHistoryService history, BlueprintOffers blueprints, Clock clock) {
+            AdjustedPriceService adjustedPrices, MarketHistoryService history, BlueprintOffers blueprints, TechOneCopies techOneCopies,
+            Clock clock) {
         this.analyses = analyses;
         this.facilities = facilities;
         this.sde = sde;
@@ -75,6 +78,7 @@ public class AnalysisRuns {
         this.adjustedPrices = adjustedPrices;
         this.history = history;
         this.blueprints = blueprints;
+        this.techOneCopies = techOneCopies;
         this.clock = clock;
     }
 
@@ -104,10 +108,10 @@ public class AnalysisRuns {
             var adjusted = adjustedPrices.of(needed);
             var started = System.nanoTime();
             var offers = blueprints.forOneRun();
-            var techOneCopies = blueprints.techOneCopies(inventions.stream()
+            var copies = techOneCopies.of(inventions.stream()
                     .flatMap(invention -> invention.sources().stream().map(source -> source.blueprint())).collect(Collectors.toSet()));
             var evaluation = new ItemEvaluation(settings, facility, research,
-                    inputs(settings, snapshot, adjusted, offers, techOneCopies));
+                    inputs(settings, snapshot, adjusted, offers, copies));
             var traded = history.figures(products);
             var items = products.stream().map(evaluation::evaluate)
                     .map(result -> stored(result, settings, traded.get(result.type()), offers, snapshot.quotes().get(result.type()), snapshot.asOf()))
