@@ -169,6 +169,17 @@ public class Project {
         replaceInputs(newProducts, newBoughtParts, newItems, newPrices, Set.of(), newConfig);
     }
 
+    /** The same, with the items whose price the user typed, and how the project invents, which a quote holds as well. */
+    public void replaceInputs(
+            List<PlanProduct> newProducts, Set<TypeId> newBoughtParts, Map<TypeId, ProjectItem> newItems,
+            Map<TypeId, PlanPrice> newPrices, Set<TypeId> newTypedPrices, ProjectConfig newConfig, ProjectInvention newInvention) {
+        if (newInvention == null) {
+            throw new IllegalArgumentException("A project needs its invention settings, ProjectInvention.NONE for none");
+        }
+        replaceInputs(newProducts, newBoughtParts, newItems, newPrices, newTypedPrices, newConfig);
+        invention = newInvention;
+    }
+
     /** The same, with the items whose price the user typed, which stay typed. */
     public void replaceInputs(
             List<PlanProduct> newProducts, Set<TypeId> newBoughtParts, Map<TypeId, ProjectItem> newItems,

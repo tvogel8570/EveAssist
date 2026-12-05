@@ -10,7 +10,7 @@ import java.util.List;
  * turned back into domain objects. See {@link CostingDocumentV1} for how format versions work.
  */
 public record TraceDocumentV1(
-        Data data, Inputs inputs, List<Demand> demands, List<Job> jobs, List<UnitPrice> unitPrices) {
+        Data data, Inputs inputs, List<Demand> demands, List<Job> jobs, List<UnitPrice> unitPrices, List<Attempt> attempts) {
 
     public static final int FORMAT = 1;
 
@@ -18,6 +18,12 @@ public record TraceDocumentV1(
         demands = List.copyOf(demands);
         jobs = List.copyOf(jobs);
         unitPrices = List.copyOf(unitPrices);
+        attempts = attempts == null ? List.of() : List.copyOf(attempts);
+    }
+
+    /** A trace with no item built from invented copies, as every trace stored before 2026-12-05. */
+    public TraceDocumentV1(Data data, Inputs inputs, List<Demand> demands, List<Job> jobs, List<UnitPrice> unitPrices) {
+        this(data, inputs, demands, jobs, unitPrices, List.of());
     }
 
     /** The build and the data it ran on. {@code appCommit} is the short commit id the running image was built from, or dev. */
@@ -86,6 +92,13 @@ public record TraceDocumentV1(
 
     /** A base material of the job at its adjusted price, which the estimated item value adds up. The price is null if there is none. */
     public record EivLine(int type, long baseQuantity, BigDecimal adjustedPrice) {
+    }
+
+    /**
+     * The jobs of one invention attempt for an item built from invented copies (came 2026-12-05): the copying job's install cost lines,
+     * null when the Tech I copy is bought, the invention job's, and how long each takes.
+     */
+    public record Attempt(int type, Install copying, Install invention, long copyingSeconds, long inventionSeconds) {
     }
 
     /** The project's own price of an item it buys or makes, with the time it was taken. */

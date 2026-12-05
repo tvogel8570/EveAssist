@@ -1,7 +1,7 @@
 # Invention in plans and projects: design and build order
 
 Status: **proposed**, drafted 2026-12-05; the developer decided P1 to P5 the same day (see [Decisions](#decisions)). **Steps 1 (the
-shared code), 2 (project storage), 3 (project prices) and 4 (project costing) are built**; the rest is not. It comes before adding marked items to
+shared code), 2 (project storage), 3 (project prices), 4 (project costing) and 5 (quotes and documents) are built**; the rest is not. It comes before adding marked items to
 a plan: the developer decided on 2026-12-04 that **plans and projects cost invention first**, so that an invented item costs the
 same there as in the analysis that found it ([Marking items](../requirements/market-analysis.md#marking-items)). It reuses what
 [Invention](invention.md) built for the analysis (steps 1 to 5) and adds no new costing formula.
@@ -98,8 +98,7 @@ erDiagram
 - **Exported** with the project: `researchFacility`, `researchFacilityId` and `inventsByDefault`, and for each item `decryptor`,
   `decryptorTypeId` and `decryptorName`. Support still cannot read the project tables
   ([projects.md, Support access](projects.md#support-access)).
-- **Not yet, and safe until then:** a quote with an invented item would not be read back, since its inputs have no decryptor
-  (step 5); P3 blocks every such quote meanwhile. The page cannot yet switch an item between typed and invented (step 6).
+- **Not yet:** the page cannot switch an item between typed and invented (step 6).
 
 ### Prices
 
@@ -191,24 +190,35 @@ where switching does pay item by item.
 
 ### Documents and quotes
 
-All three are **additions of optional fields**, so by the [format rules](projects.md#how-the-json-is-stored-the-hybrid) they
-stay at format 1 and old documents read as before:
+**Built** 2026-12-05 (step 5). All three are **additions of optional fields**, so by the
+[format rules](projects.md#how-the-json-is-stored-the-hybrid) they stay at format 1 and old documents read as before
+(`DocumentJsonTest` reads each without them):
 
-- **`QuoteInputsV1.Item`** gains `decryptor` (a type id, or a marker for none or cheapest). An old quote has only `typed`
-  items, which read as they always did. `Config` gains `researchFacility`, and `FacilityValues` gains the copying and invention
-  values that can change an attempt (indices, the structure's and rigs' research bonuses, the Research tax), so a new version
-  can say the research facility changed, as it does for manufacturing.
-- **`CostingDocumentV1`** gains an `invented` list per item: source, decryptor, chance, runs per copy, ME and TE, expected
-  attempts, the cost of an attempt by part (datacores, decryptor, Tech I copy, two fees) and the cost per run. The page shows
-  it under the item, as the analysis's breakdown does.
-- **`TraceDocumentV1`** gains each attempt's install-cost lines and times, as for a manufacturing job.
+- **`QuoteInputsV1.Item`** gains `decryptor`: `cheapest`, `none` or the chosen decryptor's type id, and null for an item that is
+  not invented. An old quote has only `typed` items, which read as they always did. **`Config`** gains `researchFacility` and
+  `inventsByDefault`; an old quote reads as no research facility and false, which is what every project was before step 4.
+  **`FacilityValues`** gains `research`, for the project's research facility only: for copying and for invention, whether it runs
+  the job, whether it has the index, and the terms that change an attempt (index, structure and rig time and cost bonuses, tax,
+  SCC surcharge). A new version says the research facility changed when any of these did, as it does for manufacturing; an old
+  quote, which has none, cannot say so. `FacilityJobTerms.basis` gives an activity's terms whatever the item, as
+  `manufacturingBasis` did for manufacturing. `Project.replaceInputs` takes the restored `ProjectInvention`, and a research
+  facility that is gone is left out and reported.
+- **`CostingDocumentV1`** gains an `invented` list per item: source, decryptor, chance, runs per copy, ME and TE, the runs built
+  and the expected attempts for them, the cost of an attempt by part (datacores, decryptor, Tech I copy, two fees), per attempt and
+  per run, and the two jobs' times. The page shows it under the item in step 6, as the analysis's breakdown does.
+- **`TraceDocumentV1`** gains `attempts`: each invented item's copying and invention install-cost lines (copying null for a
+  bought copy) and times, as for a manufacturing job. The prices of the datacores and decryptors are not listed with the unit
+  prices, since `InventedCopy` keeps only their sums: the costing document holds those.
 - **Invariant kept**: a new version from a quote, costed again with the same prices, gives the quote's delivered cost to the
-  digit. With "cheapest" the choice is made again from the same prices, so it lands on the same decryptor.
+  digit. With "cheapest" the choice is made again from the same prices, so it lands on the same decryptor. `ProjectQuotingIT`
+  checks it on a Freighter with no row of its own, so built from invented copies by default, at a research facility. No such
+  quote can be issued yet (P3, which `JdbcProjectQuoteRepository` checks too), so the test stores the quote through the
+  repository with the inputs `ProjectQuoting.inputsOf` gives, after marking the costing quotable.
 - **Costing out of date** (`CostingStaleness`) also when the research facility changed after the costing, as for any facility
   the project uses: **built** in step 4 (`QuoteInputs.facilitiesOf`, the project list's query), and deleting the research
   facility adds one to the version of the Drafts that use it and counts them as using it.
-- **`invents_by_default` goes into the quote's inputs** as well, so that a new version from a quote costs items with no row of
-  their own as the quote did (found in step 4).
+- **`invents_by_default` goes into the quote's inputs** as well (`Config.inventsByDefault`), so that a new version from a quote
+  costs items with no row of their own as the quote did (found in step 4).
 
 ### Page
 
@@ -262,7 +272,7 @@ Each step is merged on its own, with its tests, as in [Invention](invention.md#b
 | 2. Project storage (**built** 2026-12-05) | Migration `V20261205_1424`: `project.research_facility_id`, `project.invents_by_default` (P4), `invented` as a blueprint kind, `decryptor_choice` and `decryptor_type_id` with their checks; `BlueprintSource.INVENTED`, `DecryptorChoice`, `ProjectInvention`; the repository and the export; the default research facility copied at start | Repository round trips (each decryptor choice, back to typed, the research facility kept and cleared when deleted, another account's refused, the default kept); the table's checks; domain rules; start copies the default; the export. Six mutations (facility not written, owner not checked, not copied at start, a table check dropped, the item rule dropped, every choice stored as cheapest) each fail them. No migration test is needed: no existing row changes |
 | 3. Project prices (**built** 2026-12-05) | Datacores, decryptors and the contract Tech I copy in `requiredTypes`; blueprints priced from contracts in every fetch; missing prices fetched at start | `ProjectEditingIT` on the test SDE's invented freighter: adding it prices its datacores, the decryptor and the drone's blueprint copy (50 for 5 runs, 10 a run, on both sides) and not the hauler's, which NPCs sell; Jita is never asked for a blueprint; removing it drops them; starting from a plan asks ESI for exactly the three it lacks; a refresh takes the copy from contracts again; a datacore's price can be typed. Five mutations (no invention types, blueprints asked of Jita, nothing fetched at start, no decryptors, the NPC-sold blueprint priced too) each fail them |
 | 4. Project costing (**built** 2026-12-05) | The invented branch, the decryptor choice per item (`CheapestBuilds`), the warnings; `CostingStaleness` and facility deletion for the research facility; new projects start with `invents_by_default` | `ProjectCostingsIT` worked by hand on the test SDE's Zeta Freighter: the cheapest run (the drone's contract copy, 685,737.14 a run), a chosen decryptor (the hauler's, 1,600,000), a decryptor that pays (285,733.33) and none, the research facility's fees (the copying fee on the Tech I product's materials), its gaps, a contract copy, an unpriced decryptor, an unobtainable copy, a project that does not invent by default. `CheapestBuildsTest` by hand. `FacilityEditingIT` for staleness and deletion, `ProjectPagesIT` for the texts and the item form. Eighteen mutations (a chosen or no decryptor ignored, the choice not applied, the job cap dropped, fees from no research facility, no Tech I materials, each warning dropped or misplaced, the default flag ignored, each staleness and deletion query, the item form dropping the decryptor) each fail them; three survived the first run and got the tests that now catch them: the choice not applied (a time value that makes the Accelerant the project's cheapest though its run costs more), the job cap (3 Freighters from 1-run copies), and the contract notice blocking a quote (`ProjectWarningTest`, since every contract case also carries the blocking estimate). **Not done:** the comparison with the analysis's figure (both take the copy from `InventedBuilds`, so the IT would compare it with itself; a run on the development data would not) and the timing of the 12 Polarized weapons, which the test SDE does not hold |
-| 5. Quotes and documents | The optional fields of `QuoteInputsV1`, `CostingDocumentV1` and `TraceDocumentV1`; a new version from a quote with an invented item | A stored quote of format 1 without them reads as before; the round trip to the digit; a research facility change reported |
+| 5. Quotes and documents (**built** 2026-12-05) | The optional fields of `QuoteInputsV1`, `CostingDocumentV1` and `TraceDocumentV1`; a new version from a quote with an invented item | `DocumentJsonTest`: each document without the new fields reads as before. `QuoteInputsTest`: the decryptor choices, the research facility and inventing by default come back; an old quote reads as none and false; a research facility whose invention values changed, or that stopped inventing, is reported, and one that is gone is left out. `ProjectQuotingIT`: the round trip to the digit, the costing's `invented` line and the trace's attempt by hand (an invention fee of 0.04 + 0.016), and a changed invention index reported. `ProjectQuotingIT` also restores an earlier quote's research facility after a later quote had none. Fifteen mutations (inventing by default, the research facility or the decryptor not written, a chosen decryptor read as cheapest, the invention not restored, the research values not compared or not read, the index or the service not compared, no `invented` lines, no attempts, no runs built, the basis on the manufacturing index, an old quote read as inventing, an old costing's list left null) each fail them; the invention not being restored survived the first run, since a Quoted project cannot change it, and the earlier-quote test was added for it |
 | 6. Project page | After a mockup: the Invented choice, the decryptor, the research facility setting, the figures under the item | Page and browser tests |
 | 7. Plans | P1 as decided, on the signed-in and the visitor plan | Worked by hand: a plan of one invented product, its shopping list and total; a plan of a Tech I product unchanged |
 

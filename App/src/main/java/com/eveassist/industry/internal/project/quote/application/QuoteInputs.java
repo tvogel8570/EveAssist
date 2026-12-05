@@ -8,10 +8,12 @@ import com.eveassist.industry.internal.costing.domain.SplitPolicy;
 import com.eveassist.industry.internal.costing.domain.SplitStrategy;
 import com.eveassist.industry.internal.project.application.UnreadableDocumentException;
 import com.eveassist.industry.internal.project.domain.BlueprintSource;
+import com.eveassist.industry.internal.project.domain.DecryptorChoice;
 import com.eveassist.industry.internal.project.domain.PriceSide;
 import com.eveassist.industry.internal.project.domain.Project;
 import com.eveassist.industry.internal.project.domain.ProjectBuilder;
 import com.eveassist.industry.internal.project.domain.ProjectConfig;
+import com.eveassist.industry.internal.project.domain.ProjectInvention;
 import com.eveassist.industry.internal.project.domain.ProjectItem;
 import com.eveassist.industry.internal.project.domain.ProjectSettings;
 import com.eveassist.industry.internal.project.domain.ProjectSettings.QuoteMode;
@@ -41,7 +43,8 @@ public final class QuoteInputs {
     /** What a Draft's inputs become when restored from a snapshot, and which facilities could not be restored as they were. */
     record Restored(
             List<PlanProduct> products, Set<TypeId> boughtParts, Map<TypeId, ProjectItem> items, Map<TypeId, PlanPrice> prices,
-            Set<TypeId> typedPrices, ProjectConfig config, List<FacilityId> changedFacilities, List<FacilityId> goneFacilities) {
+            Set<TypeId> typedPrices, ProjectConfig config, ProjectInvention invention, List<FacilityId> changedFacilities,
+            List<FacilityId> goneFacilities) {
     }
 
     /**
@@ -50,10 +53,22 @@ public final class QuoteInputs {
      */
     public record FacilityState(
             FacilityTerms terms, List<Integer> rigs, String securityBand, boolean manufactures, BigDecimal capitalsTax,
-            BigDecimal superCapitalsTax, boolean indexMissing) {
+            BigDecimal superCapitalsTax, boolean indexMissing, ResearchState research) {
 
         public FacilityState {
             rigs = List.copyOf(rigs);
+        }
+
+        /** A facility as far as manufacturing goes, with nothing said of research. */
+        public FacilityState(
+                FacilityTerms terms, List<Integer> rigs, String securityBand, boolean manufactures, BigDecimal capitalsTax,
+                BigDecimal superCapitalsTax, boolean indexMissing) {
+            this(terms, rigs, securityBand, manufactures, capitalsTax, superCapitalsTax, indexMissing, null);
+        }
+
+        /** The same facility with what it does to copying and invention. */
+        public FacilityState withResearch(ResearchState value) {
+            return new FacilityState(terms, rigs, securityBand, manufactures, capitalsTax, superCapitalsTax, indexMissing, value);
         }
 
         /** A facility as one was before facilities by activity: no rigs, it manufactures, and no category taxes. */
@@ -65,7 +80,32 @@ public final class QuoteInputs {
             return sameValues(terms, other.terms) && rigs.equals(other.rigs)
                     && (rigs.isEmpty() || java.util.Objects.equals(securityBand, other.securityBand))
                     && manufactures == other.manufactures && capitalsTax.compareTo(other.capitalsTax) == 0
-                    && superCapitalsTax.compareTo(other.superCapitalsTax) == 0 && indexMissing == other.indexMissing;
+                    && superCapitalsTax.compareTo(other.superCapitalsTax) == 0 && indexMissing == other.indexMissing
+                    // what the quote said of research, when it said anything
+                    && (research == null || research.same(other.research));
+        }
+    }
+
+    /** What the research facility does to copying and to invention, whatever the item. */
+    public record ResearchState(ActivityState copying, ActivityState invention) {
+
+        boolean same(ResearchState other) {
+            return other != null && copying.same(other.copying) && invention.same(other.invention);
+        }
+    }
+
+    /** What a facility does to one research activity: whether it runs it, whether it has its index, and its terms. */
+    public record ActivityState(boolean offered, boolean indexMissing, FacilityTerms terms) {
+
+        boolean same(ActivityState other) {
+            return offered == other.offered && indexMissing == other.indexMissing
+                    && terms.structureTimePercent().compareTo(other.terms.structureTimePercent()) == 0
+                    && terms.rigTimePercent().compareTo(other.terms.rigTimePercent()) == 0
+                    && terms.structureCostPercent().compareTo(other.terms.structureCostPercent()) == 0
+                    && terms.rigCostPercent().compareTo(other.terms.rigCostPercent()) == 0
+                    && terms.systemCostIndexPercent().compareTo(other.terms.systemCostIndexPercent()) == 0
+                    && terms.taxPercent().compareTo(other.terms.taxPercent()) == 0
+                    && terms.sccSurchargePercent().compareTo(other.terms.sccSurchargePercent()) == 0;
         }
     }
 
@@ -89,7 +129,8 @@ public final class QuoteInputs {
         new TreeSet<>(project.items().keySet().stream().map(TypeId::value).toList()).forEach(type -> {
             var item = project.items().get(new TypeId(type));
             items.add(new QuoteInputsV1.Item(type, name(item.source()), item.me(), item.te(), item.blueprintCostPerRun(),
-                    item.facility() == null ? null : item.facility().value().toString(), policy(item.policy()), List.of()));
+                    item.facility() == null ? null : item.facility().value().toString(), policy(item.policy()), List.of(),
+                    decryptor(item.decryptor())));
         });
         var prices = new ArrayList<QuoteInputsV1.Price>();
         new TreeSet<>(project.prices().keySet().stream().map(TypeId::value).toList()).forEach(type -> {
@@ -104,8 +145,10 @@ public final class QuoteInputs {
             facilities.add(new QuoteInputsV1.FacilityValues(entry.getKey().value().toString(), terms.structureMaterialPercent(),
                     terms.rigMaterialPercent(), terms.structureTimePercent(), terms.rigTimePercent(), terms.structureCostPercent(),
                     terms.systemCostIndexPercent(), terms.taxPercent(), terms.sccSurchargePercent(), state.rigs(),
-                    state.securityBand(), state.manufactures(), state.capitalsTax(), state.superCapitalsTax(), state.indexMissing()));
+                    state.securityBand(), state.manufactures(), state.capitalsTax(), state.superCapitalsTax(), state.indexMissing(),
+                    research(state.research())));
         });
+        var invention = project.invention();
         return new QuoteInputsV1(
                 project.products().stream().map(product -> new QuoteInputsV1.Product(product.type().value(), product.quantity())).toList(),
                 new TreeSet<>(project.boughtParts().stream().map(TypeId::value).toList()).stream().toList(), items,
@@ -115,7 +158,9 @@ public final class QuoteInputs {
                         config.defaultFacility() == null ? null : config.defaultFacility().value().toString(),
                         new QuoteInputsV1.Builder(config.builder().industry(), config.builder().advancedIndustry(),
                                 config.builder().implantTimePercent(), skills(config.builder())),
-                        config.buyerName(), config.note()),
+                        config.buyerName(), config.note(),
+                        invention.researchFacility() == null ? null : invention.researchFacility().value().toString(),
+                        invention.byDefault()),
                 prices, facilities);
     }
 
@@ -143,7 +188,7 @@ public final class QuoteInputs {
             for (var item : inputs.items()) {
                 items.put(new TypeId(item.type()), new ProjectItem(new TypeId(item.type()),
                         enumOf(BlueprintSource.class, item.blueprintSource()), item.me(), item.te(), item.blueprintCostPerRun(),
-                        existing(item.facility(), gone), policy(item.policy())));
+                        existing(item.facility(), gone), policy(item.policy()), decryptor(item.decryptor())));
             }
             var prices = new HashMap<TypeId, PlanPrice>();
             var typed = new HashSet<TypeId>();
@@ -162,9 +207,11 @@ public final class QuoteInputs {
                     new ProjectBuilder(config.builder().industry(), config.builder().advancedIndustry(),
                             config.builder().implantTimePercent(), skillLevels(inputs)),
                     config.buyerName(), config.note());
+            var invention = new ProjectInvention(existing(config.researchFacility(), gone), config.inventsByDefault());
             return new Restored(
                     inputs.products().stream().map(product -> new PlanProduct(new TypeId(product.type()), product.quantity())).toList(),
-                    new HashSet<>(inputs.boughtParts().stream().map(TypeId::new).toList()), items, prices, typed, restoredConfig, changed, gone);
+                    new HashSet<>(inputs.boughtParts().stream().map(TypeId::new).toList()), items, prices, typed, restoredConfig, invention,
+                    changed, gone);
         } catch (RuntimeException e) {
             throw new UnreadableDocumentException("A stored quote's inputs cannot be restored", e);
         }
@@ -210,7 +257,45 @@ public final class QuoteInputs {
         return new FacilityState(new FacilityTerms(values.structureMaterialPercent(), values.rigMaterialPercent(),
                 values.structureTimePercent(), values.rigTimePercent(), values.structureCostPercent(), values.systemCostIndexPercent(),
                 values.taxPercent(), values.sccSurchargePercent()), values.rigTypeIds(), values.securityBand(), values.manufactures(),
-                values.capitalsTaxPercent(), values.superCapitalsTaxPercent(), values.manufacturingIndexMissing());
+                values.capitalsTaxPercent(), values.superCapitalsTaxPercent(), values.manufacturingIndexMissing(),
+                values.research() == null ? null
+                        : new ResearchState(activity(values.research().copying()), activity(values.research().invention())));
+    }
+
+    private static ActivityState activity(QuoteInputsV1.Activity values) {
+        return new ActivityState(values.offered(), values.indexMissing(), new FacilityTerms(BigDecimal.ZERO, BigDecimal.ZERO,
+                values.structureTimePercent(), values.rigTimePercent(), values.structureCostPercent(), values.systemCostIndexPercent(),
+                values.taxPercent(), values.sccSurchargePercent(), values.rigCostPercent()));
+    }
+
+    private static QuoteInputsV1.Research research(ResearchState state) {
+        return state == null ? null : new QuoteInputsV1.Research(activity(state.copying()), activity(state.invention()));
+    }
+
+    private static QuoteInputsV1.Activity activity(ActivityState state) {
+        var terms = state.terms();
+        return new QuoteInputsV1.Activity(state.offered(), state.indexMissing(), terms.structureTimePercent(), terms.rigTimePercent(),
+                terms.structureCostPercent(), terms.rigCostPercent(), terms.systemCostIndexPercent(), terms.taxPercent(),
+                terms.sccSurchargePercent());
+    }
+
+    /** A decryptor choice as the snapshot writes it: {@code cheapest}, {@code none}, or the chosen decryptor's type id. */
+    private static String decryptor(DecryptorChoice choice) {
+        if (choice == null) {
+            return null;
+        }
+        return choice.kind() == DecryptorChoice.Kind.CHOSEN ? String.valueOf(choice.decryptor().value()) : name(choice.kind());
+    }
+
+    private static DecryptorChoice decryptor(String stored) {
+        if (stored == null) {
+            return null;
+        }
+        return switch (stored) {
+            case "cheapest" -> DecryptorChoice.CHEAPEST;
+            case "none" -> DecryptorChoice.NONE;
+            default -> DecryptorChoice.chosen(new TypeId(Integer.parseInt(stored)));
+        };
     }
 
     private static QuoteInputsV1.Policy policy(SplitPolicy policy) {

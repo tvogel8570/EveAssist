@@ -101,16 +101,26 @@ public class FacilityJobTerms {
      * product, so the rigs are compared apart. Empty when the viewer has no such facility.
      */
     public Optional<FacilityTerms> manufacturingBasis(Viewer viewer, FacilityId id) {
-        return facilities.find(viewer, id).map(this::manufacturingBasis);
+        return basis(viewer, id, IndustryActivity.MANUFACTURING);
     }
 
-    private FacilityTerms manufacturingBasis(FacilityOverview facility) {
+    /**
+     * The same for another activity that is no reaction, such as copying and invention for a research facility: its index, its tax
+     * (Research for copying, Invention for invention) and, for research jobs, the rigs' cost bonus as typed.
+     */
+    public Optional<FacilityTerms> basis(Viewer viewer, FacilityId id, IndustryActivity activity) {
+        if (activity == IndustryActivity.REACTION) {
+            throw new IllegalArgumentException("A reaction's basis depends on its kind");
+        }
+        return facilities.find(viewer, id).map(facility -> basis(facility, activity));
+    }
+
+    private FacilityTerms basis(FacilityOverview facility, IndustryActivity activity) {
         var structure = structureOf(facility);
-        var terms = ActivityTermsRules.terms(IndustryActivity.MANUFACTURING, facility.typed(), structureTyped(facility, structure),
+        return ActivityTermsRules.terms(activity, facility.typed(), structureTyped(facility, structure),
                 structure, List.of(), null, filter -> filter == null,
-                facility.indices().getOrDefault(IndustryActivity.MANUFACTURING, BigDecimal.ZERO),
-                facility.taxes().getOrDefault(TaxCategory.MANUFACTURING, BigDecimal.ZERO));
-        return terms;
+                facility.indices().getOrDefault(activity, BigDecimal.ZERO),
+                facility.taxes().getOrDefault(TaxCategory.of(activity, TaxCategory.ManufacturingClass.ORDINARY, null), BigDecimal.ZERO));
     }
 
     private TaxCategory.ManufacturingClass manufacturingClass(TypeId product) {
