@@ -116,7 +116,7 @@ class ProjectDefaultsIT extends IntegrationTest {
 
         var invention = projects.find(owner, started.project()).orElseThrow().invention();
         assertThat(invention.researchFacility()).isEqualTo(research);
-        assertThat(invention.byDefault()).as("a project invents no item by default until projects cost invention").isFalse();
+        assertThat(invention.byDefault()).as("a new project builds invented items from invented copies").isTrue();
     }
 
     @Test

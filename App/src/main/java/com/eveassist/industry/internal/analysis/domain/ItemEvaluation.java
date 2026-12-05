@@ -348,6 +348,9 @@ public final class ItemEvaluation {
             // the analysis says the facility's gaps itself, from its own answers
             case NO_FACILITY, NO_MARKET_PRICE, TOO_FEW_RUNS, USES_ORIGINAL, TIME_BOUND_NOT_MET, MISSING_COST_INDEX, NOT_OFFERED ->
                     Optional.empty();
+            // a project's own invention warnings, which its use case adds and the costing never raises
+            case INVENTION_ESTIMATED, NO_RESEARCH_FACILITY, COPYING_MISSING_INDEX, INVENTION_MISSING_INDEX, COPYING_NOT_OFFERED,
+                 INVENTION_NOT_OFFERED, UNOBTAINABLE_BLUEPRINT, CONTRACT_BLUEPRINT -> Optional.empty();
         };
     }
 

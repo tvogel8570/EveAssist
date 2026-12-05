@@ -151,7 +151,7 @@ class ProjectAccountDataIT extends IntegrationTest {
         assertThat(tritanium).containsEntry("source", "market").containsEntry("asOf", "2026-11-18T12:00:00Z");
         assertThat(number(tritanium.get("sell"))).isEqualByComparingTo("5");
         assertThat(number(tritanium.get("buy"))).isEqualByComparingTo("4");
-        assertThat(project).containsEntry("researchFacility", null).containsEntry("inventsByDefault", false);
+        assertThat(project).containsEntry("researchFacility", null).containsEntry("inventsByDefault", true);
     }
 
     @Test

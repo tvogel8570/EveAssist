@@ -5,7 +5,10 @@ import com.eveassist.industry.internal.costing.domain.Costing;
 import com.eveassist.industry.internal.costing.domain.LineCost;
 import com.eveassist.industry.internal.costing.domain.PlanProduct;
 import com.eveassist.industry.internal.project.domain.Project;
+import com.eveassist.industry.internal.project.domain.ProjectItem;
 import com.eveassist.sde.Blueprint;
+import com.eveassist.sde.Decryptor;
+import com.eveassist.sde.InventionRecipe;
 import com.eveassist.sde.ProductKind;
 import com.eveassist.sde.Recipe;
 import com.eveassist.sde.SdeService;
@@ -74,6 +77,49 @@ public class ProjectRecipes {
     private Set<TypeId> contractBlueprints() {
         return sde.blueprints().values().stream().filter(blueprint -> !blueprint.soldByNpcs()).map(Blueprint::type)
                 .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** True for an item whose blueprint is invented, which a project can build from invented copies. */
+    public boolean invented(TypeId type) {
+        return sde.productKind(type).filter(ProductKind::invented).isPresent() && sde.inventionOf(type).isPresent();
+    }
+
+    /**
+     * How the project makes an item: its own choice, or with none, invented copies when the project invents by default and the
+     * item's blueprint is invented, and otherwise a typed blueprint at ME 10 / TE 20. The one place that says so, for costing
+     * and for the page.
+     */
+    public ProjectItem itemOf(Project project, TypeId type) {
+        var chosen = project.items().get(type);
+        if (chosen != null) {
+            return chosen;
+        }
+        return project.invention().byDefault() && invented(type) ? ProjectItem.invented(type) : ProjectItem.typed(type);
+    }
+
+    public Optional<InventionRecipe> inventionOf(TypeId type) {
+        return sde.inventionOf(type);
+    }
+
+    public List<Decryptor> decryptors() {
+        return sde.decryptors();
+    }
+
+    public Optional<Recipe> recipeOfBlueprint(TypeId blueprint) {
+        return sde.recipeOfBlueprint(blueprint);
+    }
+
+    /**
+     * The materials of the Tech I products these invented types are copied from, whose adjusted prices give the copying fee.
+     * A project does not otherwise need them.
+     */
+    public Set<TypeId> techOneMaterials(java.util.Collection<TypeId> inventedTypes) {
+        var materials = new java.util.HashSet<TypeId>();
+        for (var type : inventedTypes) {
+            sde.inventionOf(type).ifPresent(recipe -> recipe.sources().forEach(source -> sde.recipeOfBlueprint(source.blueprint())
+                    .ifPresent(techOne -> techOne.materials().forEach(material -> materials.add(material.material())))));
+        }
+        return materials;
     }
 
     /** True for a part the project shows: it has a blueprint, is not a product, and is not hidden below a part that is bought. */

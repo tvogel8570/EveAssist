@@ -66,11 +66,13 @@ public record ProjectDetails(
 
     /**
      * An item the project builds (a product or a part that is not bought) and how it is made. {@code configured} is false for an item the
-     * developer has not chosen anything for, which is shown at the plan's ME 10 and TE 20 in the default facility.
+     * developer has not chosen anything for, which is shown as the project will cost it. {@code decryptor} is the choice of an invented
+     * item, and null for any other.
      */
     public record ItemLine(
             int type, String name, String group, boolean product, boolean configured, String blueprintSource, int me, int te,
-            BigDecimal blueprintCostPerRun, FacilityId facility, SplitPolicy policy) {
+            BigDecimal blueprintCostPerRun, FacilityId facility, SplitPolicy policy,
+            com.eveassist.industry.internal.project.domain.DecryptorChoice decryptor) {
     }
 
     /** A skill that some built item's blueprint requires and that shortens its time: the builder's level (0 if not typed in) and what each level saves. */

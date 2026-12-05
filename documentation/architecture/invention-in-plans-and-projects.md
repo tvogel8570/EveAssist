@@ -1,7 +1,7 @@
 # Invention in plans and projects: design and build order
 
 Status: **proposed**, drafted 2026-12-05; the developer decided P1 to P5 the same day (see [Decisions](#decisions)). **Steps 1 (the
-shared code), 2 (project storage) and 3 (project prices) are built**; the rest is not. It comes before adding marked items to
+shared code), 2 (project storage), 3 (project prices) and 4 (project costing) are built**; the rest is not. It comes before adding marked items to
 a plan: the developer decided on 2026-12-04 that **plans and projects cost invention first**, so that an invented item costs the
 same there as in the analysis that found it ([Marking items](../requirements/market-analysis.md#marking-items)). It reuses what
 [Invention](invention.md) built for the analysis (steps 1 to 5) and adds no new costing formula.
@@ -92,17 +92,14 @@ erDiagram
   typed finds them; `ProjectItem.invented(type)` starts at ME 10, TE 20, no cost and the cheapest decryptor.
 - **P4 without touching existing items** (decided in the code, replacing the typed rows the first draft proposed, which needed
   the SDE inside a migration). `project.invents_by_default` says whether an item **with no row of its own** is invented when its
-  blueprint is. It is false for every project that exists, and stays false for new ones until step 4 can cost invented items,
-  when starting a project sets it to true. An item with no row then stays typed at ME 10 / TE 20 in every project started before,
+  blueprint is. It is false for every project that existed before step 4, and true for every project started since
+  (`JdbcProjectRepository.create`). An item with no row then stays typed at ME 10 / TE 20 in every project started before,
   so none changes cost on its own, and no migration needs to know which items are invented.
 - **Exported** with the project: `researchFacility`, `researchFacilityId` and `inventsByDefault`, and for each item `decryptor`,
   `decryptorTypeId` and `decryptorName`. Support still cannot read the project tables
   ([projects.md, Support access](projects.md#support-access)).
-- **Not yet, and safe until then:** costing still reads every item as typed or owned, so an invented item would be costed as
-  typed (step 4), and a quote with an invented item would not be read back, since its inputs have no decryptor (step 5).
-  Nothing can make an invented item before step 6 offers it on the page. Deleting a research facility does not yet add to
-  the version of the Drafts that use it, as deleting a default facility does: that comes with the costing that reads it
-  (step 4).
+- **Not yet, and safe until then:** a quote with an invented item would not be read back, since its inputs have no decryptor
+  (step 5); P3 blocks every such quote meanwhile. The page cannot yet switch an item between typed and invented (step 6).
 
 ### Prices
 
@@ -129,13 +126,28 @@ erDiagram
 
 ### Costing
 
-`ProjectCostings.compute` gains one branch. For an item that is `invented`:
+**Built** 2026-12-05 (step 4). How an item is made is said in one place, `ProjectRecipes.itemOf`: the item's own row, or with
+none, `ProjectItem.invented` when the project invents by default and the SDE says the item is invented, and otherwise typed at
+ME 10 / TE 20. Costing and the page both call it. `ProjectCostings.compute` gains one branch. For an item that is `invented`:
 
 1. Read the research facility once, for copying (by the Tech I product) and invention (by the Tech II product), as `forActivity`
-   does for manufacturing.
-2. Ask `InventedBuilds` for the options. With a decryptor chosen, keep that one; with "cheapest", cost the whole project once per
-   option of that item and keep the lowest delivered cost, as the analysis does per item.
-3. Put the kept copy in `builds` as `ProjectBuild.Typed(copy terms, copy.perRun(), policy, copy.runs())`.
+   does for manufacturing. The datacores, the decryptors and the Tech I copy bought from contracts are priced from the
+   **project's own prices** at its price side; a Tech I copy whose original NPCs sell is copied. Skills are all at V, as in the
+   analysis. The adjusted prices asked for include the Tech I products' materials, for the copying fee.
+2. Ask `InventedBuilds` for the options, and keep the **candidates** the decryptor choice allows: with a decryptor chosen, that
+   one; with none, none; with "cheapest", all of them. Each is still the cheapest **source** for its decryptor, and if two sources
+   are left (a choice of none or one decryptor) the project's cost picks between them as below. An option with no price is not a
+   candidate: under "cheapest" a decryptor with no price is passed over **without a warning**, which can only leave the cost
+   higher than with it, never lower, so no quote is too low for it.
+3. Put each candidate in as `ProjectBuild.Typed(copy terms, copy.perRun(), policy, copy.runs())` and choose among them with
+   `CheapestBuilds` (below), starting each item at its cheapest run. `ProjectCostResult.invented` names the copy each item was
+   costed with.
+4. With **no candidate** (no Tech I copy can be had, or the decryptor chosen, or the datacores, have no price) the item is costed
+   at its kept typed ME, TE and cost, so that the rest of the project can be, and a blocking warning says why: the cost shown is
+   not how it can be made.
+
+A **gap in the research facility** does not stop the item being costed: the job's fee is left out and the warning says so, as for
+`NO_FACILITY` in manufacturing. A copying gap is not raised for a copy bought from contracts, which needs no copying.
 
 **Several invented items in one project.** Choosing each one's cheapest decryptor by costing the whole project would be 9ⁿ
 costings for n invented items. Instead each item's decryptor is chosen **on its own**, the others held at their current choice,
@@ -154,6 +166,8 @@ surplus is credited 60 ISK a unit. A decryptor on either lowers its need to 5 an
 | decryptor, decryptor | 20,800 | 10 | 1 | 1,000 | **21,800** |
 
 Neither item gains from switching alone, so the choice stays at 22,000, while both switching gives 21,800.
+`CheapestBuildsTest` works the same kind of case through `ProjectCosting` (3,100 kept where both switching gives 2,200), and one
+where switching does pay item by item.
 
 - **The bound:** about one run of a shared part, times the share of that run left as surplus, times what a surplus unit costs to
   build less what it is credited. It needs both a part made in batches and a build cost above the part's market price.
@@ -163,7 +177,7 @@ Neither item gains from switching alone, so the choice stays at 22,000, while bo
 - The result names the decryptor used for each item, and the user can choose another (P2). Trying every combination among the
   items that share a batch part is the way to an exact answer, and is left until a real project shows a difference worth it.
 
-**Warnings**, new kinds of `ProjectWarning`:
+**Warnings**, new kinds of `ProjectWarning`, with their page texts (built):
 
 | Kind | When | Blocks a quote |
 |---|---|---|
@@ -171,7 +185,8 @@ Neither item gains from switching alone, so the choice stays at 22,000, while bo
 | `NO_RESEARCH_FACILITY` | an invented item with no research facility: fees left out | yes, as `NO_FACILITY` |
 | `COPYING_MISSING_INDEX`, `INVENTION_MISSING_INDEX` | the research facility has no index for the activity | yes |
 | `COPYING_NOT_OFFERED`, `INVENTION_NOT_OFFERED` | the research facility does not run it | yes |
-| `UNOBTAINABLE_BLUEPRINT` | no Tech I copy can be had | yes |
+| `UNOBTAINABLE_BLUEPRINT` | no Tech I copy can be had; costed typed | yes |
+| `UNPRICED_MATERIAL` (existing), naming the datacore or decryptor | the decryptor chosen, or every option, has no price; costed typed | yes |
 | `CONTRACT_BLUEPRINT` | the Tech I copy is priced from contracts | no, a notice |
 
 ### Documents and quotes
@@ -190,7 +205,10 @@ stay at format 1 and old documents read as before:
 - **Invariant kept**: a new version from a quote, costed again with the same prices, gives the quote's delivered cost to the
   digit. With "cheapest" the choice is made again from the same prices, so it lands on the same decryptor.
 - **Costing out of date** (`CostingStaleness`) also when the research facility changed after the costing, as for any facility
-  the project uses.
+  the project uses: **built** in step 4 (`QuoteInputs.facilitiesOf`, the project list's query), and deleting the research
+  facility adds one to the version of the Drafts that use it and counts them as using it.
+- **`invents_by_default` goes into the quote's inputs** as well, so that a new version from a quote costs items with no row of
+  their own as the quote did (found in step 4).
 
 ### Page
 
@@ -200,6 +218,8 @@ stay at format 1 and old documents read as before:
 - The item's invention figures open under it (chance, runs, attempts, the attempt's costs), with the estimate warning.
 - Total time gains the expected copying and invention time, shown apart from the build time, as in the analysis.
 - A mockup comes before this step (`documentation/mockups/`), with options for where the decryptor choice and figures sit.
+- **Until then** (step 4): an invented item shows its kept typed ME and TE, which costing does not use, and the warnings say it is
+  invented. Saving its row keeps it invented with its decryptor choice (`ProjectDetails.ItemLine.decryptor`).
 
 ## Plans
 
@@ -241,7 +261,7 @@ Each step is merged on its own, with its tests, as in [Invention](invention.md#b
 | 1. Shared code (**built** 2026-12-05) | `InventedBuilds` and `TechOneCopies` in `industry.internal.costing`, `FacilityAnswer` and `ResearchAnswers` moved there; `ItemEvaluation` and `AnalysisRuns` call them | Every analysis test passing with no assertion changed (`ItemEvaluationTest` gained two imports). `InventedBuildsTest`, since five mutations of the moved rules showed two the analysis's tests never covered (a copying gap and an unpriced decryptor for a part): all five fail it now. A mutation of `TechOneCopies` fails `AnalysisIT`. **Not done:** comparing a run on the development data before and after, which needs both versions run back to back on one price snapshot through the app |
 | 2. Project storage (**built** 2026-12-05) | Migration `V20261205_1424`: `project.research_facility_id`, `project.invents_by_default` (P4), `invented` as a blueprint kind, `decryptor_choice` and `decryptor_type_id` with their checks; `BlueprintSource.INVENTED`, `DecryptorChoice`, `ProjectInvention`; the repository and the export; the default research facility copied at start | Repository round trips (each decryptor choice, back to typed, the research facility kept and cleared when deleted, another account's refused, the default kept); the table's checks; domain rules; start copies the default; the export. Six mutations (facility not written, owner not checked, not copied at start, a table check dropped, the item rule dropped, every choice stored as cheapest) each fail them. No migration test is needed: no existing row changes |
 | 3. Project prices (**built** 2026-12-05) | Datacores, decryptors and the contract Tech I copy in `requiredTypes`; blueprints priced from contracts in every fetch; missing prices fetched at start | `ProjectEditingIT` on the test SDE's invented freighter: adding it prices its datacores, the decryptor and the drone's blueprint copy (50 for 5 runs, 10 a run, on both sides) and not the hauler's, which NPCs sell; Jita is never asked for a blueprint; removing it drops them; starting from a plan asks ESI for exactly the three it lacks; a refresh takes the copy from contracts again; a datacore's price can be typed. Five mutations (no invention types, blueprints asked of Jita, nothing fetched at start, no decryptors, the NPC-sold blueprint priced too) each fail them |
-| 4. Project costing | The invented branch, the decryptor choice per item, the warnings; `CostingStaleness` and facility deletion for the research facility; new projects start with `invents_by_default` | Worked by hand: one invented product with no decryptor and with one, against the analysis's figure for the same item and prices (the same delivered cost, with no time value and contract fee); a gap in the research facility; mutations (the dearest option kept, no job cap, fees left out) fail them; the timing of the 12 Polarized weapons |
+| 4. Project costing (**built** 2026-12-05) | The invented branch, the decryptor choice per item (`CheapestBuilds`), the warnings; `CostingStaleness` and facility deletion for the research facility; new projects start with `invents_by_default` | `ProjectCostingsIT` worked by hand on the test SDE's Zeta Freighter: the cheapest run (the drone's contract copy, 685,737.14 a run), a chosen decryptor (the hauler's, 1,600,000), a decryptor that pays (285,733.33) and none, the research facility's fees (the copying fee on the Tech I product's materials), its gaps, a contract copy, an unpriced decryptor, an unobtainable copy, a project that does not invent by default. `CheapestBuildsTest` by hand. `FacilityEditingIT` for staleness and deletion, `ProjectPagesIT` for the texts and the item form. Eighteen mutations (a chosen or no decryptor ignored, the choice not applied, the job cap dropped, fees from no research facility, no Tech I materials, each warning dropped or misplaced, the default flag ignored, each staleness and deletion query, the item form dropping the decryptor) each fail them; three survived the first run and got the tests that now catch them: the choice not applied (a time value that makes the Accelerant the project's cheapest though its run costs more), the job cap (3 Freighters from 1-run copies), and the contract notice blocking a quote (`ProjectWarningTest`, since every contract case also carries the blocking estimate). **Not done:** the comparison with the analysis's figure (both take the copy from `InventedBuilds`, so the IT would compare it with itself; a run on the development data would not) and the timing of the 12 Polarized weapons, which the test SDE does not hold |
 | 5. Quotes and documents | The optional fields of `QuoteInputsV1`, `CostingDocumentV1` and `TraceDocumentV1`; a new version from a quote with an invented item | A stored quote of format 1 without them reads as before; the round trip to the digit; a research facility change reported |
 | 6. Project page | After a mockup: the Invented choice, the decryptor, the research facility setting, the figures under the item | Page and browser tests |
 | 7. Plans | P1 as decided, on the signed-in and the visitor plan | Worked by hand: a plan of one invented product, its shopping list and total; a plan of a Tech I product unchanged |

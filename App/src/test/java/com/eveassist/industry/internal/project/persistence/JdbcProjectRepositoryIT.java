@@ -91,7 +91,8 @@ class JdbcProjectRepositoryIT extends IntegrationTest {
         assertThat(project.products()).isEmpty();
         assertThat(project.items()).isEmpty();
         assertThat(project.prices()).isEmpty();
-        assertThat(project.invention()).isEqualTo(ProjectInvention.NONE);
+        // no research facility, and items whose blueprint is invented are built from invented copies
+        assertThat(project.invention()).isEqualTo(new ProjectInvention(null, true));
     }
 
     @Test
@@ -359,9 +360,9 @@ class JdbcProjectRepositoryIT extends IntegrationTest {
 
         projects.save(owner, project);
 
-        assertThat(projects.find(owner, id).orElseThrow().invention()).isEqualTo(new ProjectInvention(research, false));
+        assertThat(projects.find(owner, id).orElseThrow().invention()).isEqualTo(new ProjectInvention(research, true));
         jdbc.sql("DELETE FROM facility WHERE public_id = :id").param("id", research.value()).update();
-        assertThat(projects.find(owner, id).orElseThrow().invention()).isEqualTo(ProjectInvention.NONE);
+        assertThat(projects.find(owner, id).orElseThrow().invention().researchFacility()).isNull();
     }
 
     @Test
@@ -373,7 +374,7 @@ class JdbcProjectRepositoryIT extends IntegrationTest {
         project.researchFacility(foreign);
 
         assertThatThrownBy(() -> projects.save(owner, project)).isInstanceOf(FacilityNotFoundException.class);
-        assertThat(projects.find(owner, id).orElseThrow().invention()).isEqualTo(ProjectInvention.NONE);
+        assertThat(projects.find(owner, id).orElseThrow().invention().researchFacility()).isNull();
     }
 
     @Test

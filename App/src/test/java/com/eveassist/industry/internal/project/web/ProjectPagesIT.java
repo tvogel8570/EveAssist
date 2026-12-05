@@ -202,6 +202,33 @@ class ProjectPagesIT extends IntegrationTest {
                 .andExpect(redirectedUrl("/projects/" + id)).andExpect(flash().attribute("error", "changed"));
     }
 
+    /**
+     * A new project builds the Zeta Freighter from invented copies: the page names why it cannot be quoted, and saving the item's
+     * typed ME and TE keeps it invented, with its decryptor choice.
+     */
+    @Test
+    void anInventedItemIsWarnedOfAndStaysInventedWhenItsFormIsSaved() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var freighter = new com.eveassist.sde.TypeId(1020);
+        var plan = planEditing.create(viewer, new CreatePlanCommand("Freighters"));
+        planEntry.addProduct(viewer, new AddProductCommand(plan, freighter, 1));
+        var location = mvc.perform(post("/projects").param("plan", plan.value().toString()).with(signedIn(sub)).with(csrf()))
+                .andReturn().getResponse().getRedirectedUrl();
+        var id = UUID.fromString(location.substring("/projects/".length()));
+
+        page(sub, id).andExpect(content().string(containsString("whose cost is an expectation from formulas not yet confirmed")))
+                .andExpect(content().string(containsString("No research facility for Zeta Freighter")));
+
+        mvc.perform(post("/projects/" + id + "/items/" + freighter.value()).param("expectedVersion", String.valueOf(versionOf(id)))
+                        .param("me", "8").param("te", "16").with(signedIn(sub)).with(csrf()))
+                .andExpect(redirectedUrl("/projects/" + id)).andExpect(flash().attributeCount(0));
+        org.assertj.core.api.Assertions.assertThat(jdbc.sql("""
+                SELECT i.blueprint_kind || ' ' || i.decryptor_choice || ' ' || i.me FROM project_item i JOIN project p ON p.id = i.project_id
+                WHERE p.public_id = :id AND i.type_id = 1020
+                """).param("id", id).query(String.class).single()).isEqualTo("invented cheapest 8");
+    }
+
     @Test
     void anItemsMeAndTeAreSavedAndShownAgain() throws Exception {
         var sub = newSub();

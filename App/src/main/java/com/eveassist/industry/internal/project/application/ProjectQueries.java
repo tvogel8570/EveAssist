@@ -13,7 +13,6 @@ import com.eveassist.industry.internal.project.costing.application.CostingView;
 import com.eveassist.industry.internal.project.costing.application.ProjectCostingRepository;
 import com.eveassist.industry.internal.project.costing.application.StoredCosting;
 import com.eveassist.industry.internal.project.domain.Project;
-import com.eveassist.industry.internal.project.domain.ProjectItem;
 import com.eveassist.industry.internal.project.quote.application.ProjectQuoteRepository;
 import com.eveassist.sde.ItemType;
 import com.eveassist.sde.SdeService;
@@ -139,10 +138,10 @@ public class ProjectQueries {
         var lines = new ArrayList<ProjectDetails.ItemLine>();
         for (var type : recipes.builtItems(project)) {
             var chosen = project.items().get(type);
-            var item = chosen != null ? chosen : ProjectItem.typed(type);
+            var item = recipes.itemOf(project, type);
             lines.add(new ProjectDetails.ItemLine(type.value(), recipes.name(type), recipes.groupName(type), project.hasProduct(type),
                     chosen != null, item.source().name().toLowerCase(java.util.Locale.ROOT), item.me(), item.te(),
-                    item.blueprintCostPerRun(), item.facility(), item.policy()));
+                    item.blueprintCostPerRun(), item.facility(), item.policy(), item.decryptor()));
         }
         return lines;
     }

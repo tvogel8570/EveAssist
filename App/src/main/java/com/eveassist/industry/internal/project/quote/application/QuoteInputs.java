@@ -75,6 +75,9 @@ public final class QuoteInputs {
         if (project.config().defaultFacility() != null) {
             ids.add(project.config().defaultFacility());
         }
+        if (project.invention().researchFacility() != null) {
+            ids.add(project.invention().researchFacility());
+        }
         project.items().values().stream().filter(item -> item.facility() != null).forEach(item -> ids.add(item.facility()));
         return ids;
     }

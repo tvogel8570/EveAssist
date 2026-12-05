@@ -342,6 +342,38 @@ class FacilityEditingIT extends IntegrationTest {
         assertThat(projectQueries.details(owner, id).costing().outOfDate()).contains(CostingStaleness.PROJECT_EDITED);
     }
 
+    /** A Draft's research facility is one it uses: changing it puts the costing out of date, and deleting it moves the version. */
+    @Test
+    void aDraftsResearchFacilityIsOneItUses() {
+        var owner = viewerFor(newSub());
+        var id = haulers.project(owner, haulers.azbel(owner, "2"));
+        var research = editing.add(owner, azbel("Laboratory", "0", "1"));
+        var project = projects.find(owner, id).orElseThrow();
+        project.researchFacility(research);
+        projects.save(owner, project);
+        entry.cost(owner, id);
+        assertThat(projectQueries.details(owner, id).costing().outOfDate()).isEmpty();
+        assertThat(outOfDateInTheList(owner)).isFalse();
+        assertThat(queries.list(owner).stream().filter(line -> line.facility().id().equals(research)).findFirst().orElseThrow()
+                .draftProjects()).as("the Drafts the page says use it").isEqualTo(1);
+
+        editing.change(owner, research, azbel("Laboratory", "1", "2"));
+
+        assertThat(projectQueries.details(owner, id).costing().outOfDate()).contains(CostingStaleness.FACILITY_CHANGED);
+        assertThat(outOfDateInTheList(owner)).isTrue();
+
+        var version = versionOf(owner, id);
+        assertThat(editing.delete(owner, research).draftProjectsChanged()).isEqualTo(1);
+        assertThat(versionOf(owner, id)).isEqualTo(version + 1);
+        assertThat(projects.find(owner, id).orElseThrow().invention().researchFacility()).isNull();
+    }
+
+    private boolean outOfDateInTheList(Viewer owner) {
+        var sdeVersion = jdbc.sql("SELECT costed_sde_version FROM project_costing c JOIN project p ON p.id = c.project_id "
+                + "WHERE p.owner_account_id = :owner").param("owner", owner.accountId().value()).query(String.class).single();
+        return projects.overviews(owner, sdeVersion, false).getFirst().outOfDate();
+    }
+
     @Test
     void deletingAFacilityLeavesAQuotedProjectAndItsQuoteAlone() {
         var owner = viewerFor(newSub());

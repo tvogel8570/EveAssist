@@ -56,8 +56,8 @@ public class JdbcProjectRepository implements ProjectRepository {
     public ProjectId create(Viewer viewer, String name, PlanId sourcePlan) {
         var id = UUID.randomUUID();
         jdbc.sql("""
-                INSERT INTO project (public_id, owner_account_id, name, source_plan_id)
-                VALUES (:id, :owner, :name, (SELECT id FROM plan WHERE public_id = :plan AND owner_account_id = :owner))
+                INSERT INTO project (public_id, owner_account_id, name, source_plan_id, invents_by_default)
+                VALUES (:id, :owner, :name, (SELECT id FROM plan WHERE public_id = :plan AND owner_account_id = :owner), true)
                 """)
                 .param("id", id)
                 .param("owner", viewer.accountId().value())
@@ -382,7 +382,8 @@ public class JdbcProjectRepository implements ProjectRepository {
                     CASE WHEN p.status = 'quoted' THEN qc.costed_at ELSE dc.costed_at END AS costed_at,
                     (p.status = 'draft' AND dc.id IS NOT NULL AND (
                         dc.costed_project_version <> p.version OR dc.costed_sde_version <> :sde OR EXISTS (
-                            SELECT 1 FROM facility f WHERE f.updated_at > dc.costed_at AND (f.id = p.default_facility_id OR f.id IN (
+                            SELECT 1 FROM facility f WHERE f.updated_at > dc.costed_at AND (f.id = p.default_facility_id
+                                OR f.id = p.research_facility_id OR f.id IN (
                                 SELECT i.facility_id FROM project_item i WHERE i.project_id = p.id AND i.facility_id IS NOT NULL))))
                     ) AS out_of_date
                 FROM project p

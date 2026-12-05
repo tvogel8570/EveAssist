@@ -191,7 +191,7 @@ class JdbcFacilityRepository implements FacilityRepository {
                 SELECT f.public_id, (
                     SELECT count(*) FROM project p
                     WHERE p.owner_account_id = f.owner_account_id AND p.status = 'draft'
-                      AND (p.default_facility_id = f.id
+                      AND (p.default_facility_id = f.id OR p.research_facility_id = f.id
                            OR EXISTS (SELECT 1 FROM project_item i WHERE i.project_id = p.id AND i.facility_id = f.id))) AS drafts
                 FROM facility f WHERE f.owner_account_id = :owner
                 """)
@@ -363,6 +363,7 @@ class JdbcFacilityRepository implements FacilityRepository {
                 UPDATE project SET version = version + 1
                 WHERE owner_account_id = :owner AND status = 'draft'
                   AND (default_facility_id = (SELECT id FROM facility WHERE public_id = :id AND owner_account_id = :owner)
+                       OR research_facility_id = (SELECT id FROM facility WHERE public_id = :id AND owner_account_id = :owner)
                        OR id IN (SELECT i.project_id FROM project_item i
                                  WHERE i.facility_id = (SELECT id FROM facility WHERE public_id = :id AND owner_account_id = :owner)))
                 """)
