@@ -1,7 +1,7 @@
 # Invention in plans and projects: design and build order
 
-Status: **proposed**, drafted 2026-12-05; the developer decided P1 to P5 the same day (see [Decisions](#decisions)). **Step 1 (the
-shared code) is built**; the rest is not. It comes before adding marked items to
+Status: **proposed**, drafted 2026-12-05; the developer decided P1 to P5 the same day (see [Decisions](#decisions)). **Steps 1 (the
+shared code) and 2 (project storage) are built**; the rest is not. It comes before adding marked items to
 a plan: the developer decided on 2026-12-04 that **plans and projects cost invention first**, so that an invented item costs the
 same there as in the analysis that found it ([Marking items](../requirements/market-analysis.md#marking-items)). It reuses what
 [Invention](invention.md) built for the analysis (steps 1 to 5) and adds no new costing formula.
@@ -58,34 +58,51 @@ No new module dependency: all of it stays inside `industry`.
 
 ### Storage
 
+**Built** 2026-12-05 (step 2), migration `V20261205_1424__project-invention`. Nothing is costed from it yet.
+
 ```mermaid
 erDiagram
     project ||--o{ project_item : "built items"
     project }o--o| facility : "research_facility_id"
     project ||--o{ project_price : "prices, datacores and decryptors too"
+    project {
+        bigint research_facility_id "ON DELETE SET NULL"
+        boolean invents_by_default "false for every project so far"
+    }
     project_item {
         bigint project_id
         int type_id
-        text blueprint_source "typed, owned, invented (new)"
-        int me "typed only"
-        int te "typed only"
-        numeric blueprint_cost_per_run "typed only"
-        text decryptor_choice "invented: cheapest, none or chosen (P2)"
+        text blueprint_kind "typed, owned, invented (new)"
+        int me "kept, unused when invented"
+        int te "kept, unused when invented"
+        numeric blueprint_cost_per_run "kept, unused when invented"
+        text decryptor_choice "cheapest, none or chosen; only when invented"
         int decryptor_type_id "only when chosen"
     }
 ```
 
 - **`project.research_facility_id`** (`ON DELETE SET NULL`), copied from `project_default.default_research_facility_id` when a
-  project starts, as an analysis copies it (step 4a). Changeable in a Draft like the default facility. One per project: a
-  per-item research facility is not asked for.
-- **`project_item.blueprint_source` gains `invented`.** An invented item has no typed ME, TE or cost: they come from the copy.
-  How the decryptor is stored is decision **P2** below.
-- **New items default to `invented` when the SDE says the type is invented** (`ProductKind.invented`), and to `typed` ME 10 /
-  TE 20 otherwise, as today. The user switches an item to `typed` for a Tech II original, or for copies bought elsewhere.
-- **Projects that exist are not changed** by the migration: their items keep their typed values and their costs, and the user
-  can switch an item to invented. A project whose invented items have no stored row (the default `ProjectItem.typed`) would
-  change cost on its next costing, so the migration writes a typed row for each such item first. Which items those are is known
-  only from the SDE, so this is a Java migration or a one-off use case, not plain SQL (to be settled in the code).
+  project starts, as an analysis copies it (step 4a). One per project: a per-item research facility is not asked for. In the
+  domain it is `ProjectInvention`, kept **beside** `ProjectConfig` and not in it, as the defaults keep their research facility
+  beside theirs (decided in the code: both can move into the configuration in one later change). `Project.researchFacility`
+  changes it in a Draft; a facility of another account is refused (`FacilityNotFoundException`), as for the default facility.
+- **`project_item.blueprint_kind` gains `invented`**, with `DecryptorChoice` (P2): *cheapest*, *none*, or *chosen* with the
+  decryptor's type. The table and `ProjectItem` both require a choice when, and only when, the item is invented, and a type
+  when, and only when, one is chosen. An invented item **keeps its typed ME, TE and cost unused**, so that switching it back to
+  typed finds them; `ProjectItem.invented(type)` starts at ME 10, TE 20, no cost and the cheapest decryptor.
+- **P4 without touching existing items** (decided in the code, replacing the typed rows the first draft proposed, which needed
+  the SDE inside a migration). `project.invents_by_default` says whether an item **with no row of its own** is invented when its
+  blueprint is. It is false for every project that exists, and stays false for new ones until step 4 can cost invented items,
+  when starting a project sets it to true. An item with no row then stays typed at ME 10 / TE 20 in every project started before,
+  so none changes cost on its own, and no migration needs to know which items are invented.
+- **Exported** with the project: `researchFacility`, `researchFacilityId` and `inventsByDefault`, and for each item `decryptor`,
+  `decryptorTypeId` and `decryptorName`. Support still cannot read the project tables
+  ([projects.md, Support access](projects.md#support-access)).
+- **Not yet, and safe until then:** costing still reads every item as typed or owned, so an invented item would be costed as
+  typed (step 4), and a quote with an invented item would not be read back, since its inputs have no decryptor (step 5).
+  Nothing can make an invented item before step 6 offers it on the page. Deleting a research facility does not yet add to
+  the version of the Drafts that use it, as deleting a default facility does: that comes with the costing that reads it
+  (step 4).
 
 ### Prices
 
@@ -213,9 +230,9 @@ Each step is merged on its own, with its tests, as in [Invention](invention.md#b
 | Step | Delivers | Checked by |
 |---|---|---|
 | 1. Shared code (**built** 2026-12-05) | `InventedBuilds` and `TechOneCopies` in `industry.internal.costing`, `FacilityAnswer` and `ResearchAnswers` moved there; `ItemEvaluation` and `AnalysisRuns` call them | Every analysis test passing with no assertion changed (`ItemEvaluationTest` gained two imports). `InventedBuildsTest`, since five mutations of the moved rules showed two the analysis's tests never covered (a copying gap and an unpriced decryptor for a part): all five fail it now. A mutation of `TechOneCopies` fails `AnalysisIT`. **Not done:** comparing a run on the development data before and after, which needs both versions run back to back on one price snapshot through the app |
-| 2. Project storage | Migration: `project.research_facility_id`, `invented` as a source, the decryptor columns, typed rows for existing invented items (P4); `ProjectItem` and `Project` learn them; the export and support rules; the research facility copied at start | Repository round trip; a migration test over a project with an invented item stored the old way, whose cost does not change |
+| 2. Project storage (**built** 2026-12-05) | Migration `V20261205_1424`: `project.research_facility_id`, `project.invents_by_default` (P4), `invented` as a blueprint kind, `decryptor_choice` and `decryptor_type_id` with their checks; `BlueprintSource.INVENTED`, `DecryptorChoice`, `ProjectInvention`; the repository and the export; the default research facility copied at start | Repository round trips (each decryptor choice, back to typed, the research facility kept and cleared when deleted, another account's refused, the default kept); the table's checks; domain rules; start copies the default; the export. Six mutations (facility not written, owner not checked, not copied at start, a table check dropped, the item rule dropped, every choice stored as cheapest) each fail them. No migration test is needed: no existing row changes |
 | 3. Project prices | Datacores, decryptors and the contract Tech I copy in `requiredTypes` and the refresh | `ProjectEditingIT`: adding an invented product fetches them once; removing it drops them |
-| 4. Project costing | The invented branch, the decryptor choice per item, the warnings; `CostingStaleness` for the research facility | Worked by hand: one invented product with no decryptor and with one, against the analysis's figure for the same item and prices (the same delivered cost, with no time value and contract fee); a gap in the research facility; mutations (the dearest option kept, no job cap, fees left out) fail them; the timing of the 12 Polarized weapons |
+| 4. Project costing | The invented branch, the decryptor choice per item, the warnings; `CostingStaleness` and facility deletion for the research facility; new projects start with `invents_by_default` | Worked by hand: one invented product with no decryptor and with one, against the analysis's figure for the same item and prices (the same delivered cost, with no time value and contract fee); a gap in the research facility; mutations (the dearest option kept, no job cap, fees left out) fail them; the timing of the 12 Polarized weapons |
 | 5. Quotes and documents | The optional fields of `QuoteInputsV1`, `CostingDocumentV1` and `TraceDocumentV1`; a new version from a quote with an invented item | A stored quote of format 1 without them reads as before; the round trip to the digit; a research facility change reported |
 | 6. Project page | After a mockup: the Invented choice, the decryptor, the research facility setting, the figures under the item | Page and browser tests |
 | 7. Plans | P1 as decided, on the signed-in and the visitor plan | Worked by hand: a plan of one invented product, its shopping list and total; a plan of a Tech I product unchanged |

@@ -48,6 +48,7 @@ public class ProjectEditing {
         var id = projects.create(viewer, command.name() == null ? plan.name() : command.name(), plan.id());
         var project = load(viewer, id);
         defaults.find(viewer).ifPresent(project::startWith);
+        defaults.researchFacility(viewer).ifPresent(project::researchFacility);
         plan.products().forEach(product -> project.addProduct(product.type(), product.quantity()));
         plan.boughtParts().forEach(project::buyPart);
         plan.prices().forEach(project::setPrice);
