@@ -161,6 +161,50 @@ class ProjectEditingIT extends IntegrationTest {
     }
 
     @Test
+    void aProjectStartsFromAnalysedItemsWithNoPlanAndKeepsTheAnalysisFigures() {
+        var owner = viewerFor(newSub());
+        var offers = java.util.List.of(
+                new com.eveassist.industry.ProjectItemOffer(HAULER, 4, Set.of(COMPONENT), Set.of(),
+                        new BigDecimal("1234.50"), new BigDecimal("12.3")),
+                new com.eveassist.industry.ProjectItemOffer(SECOND_SHIP, 2, Set.of(), Set.of(),
+                        new BigDecimal("99"), null));
+
+        var started = editing.startFrom(owner, new StartProjectFromItemsCommand(" From marks ", offers),
+                Map.of(TRITANIUM, quote(TRITANIUM, "5.00")));
+
+        var project = projects.find(owner, started.project()).orElseThrow();
+        assertThat(project.name()).isEqualTo("From marks");
+        assertThat(project.draft()).isTrue();
+        assertThat(project.products()).containsExactlyInAnyOrder(new PlanProduct(HAULER, 4), new PlanProduct(SECOND_SHIP, 2));
+        assertThat(project.boughtParts()).containsExactly(COMPONENT);
+        assertThat(project.prices()).containsOnlyKeys(TRITANIUM);
+        assertThat(project.analysisFigures()).containsOnlyKeys(HAULER, SECOND_SHIP);
+        assertThat(project.analysisFigures().get(HAULER).unitCost()).isEqualByComparingTo("1234.50");
+        assertThat(project.analysisFigures().get(HAULER).marginPercent()).isEqualByComparingTo("12.3");
+        assertThat(project.analysisFigures().get(SECOND_SHIP).marginPercent()).isNull();
+        assertThat(jdbc.sql("SELECT source_plan_id FROM project WHERE public_id = :id").param("id", started.project().value())
+                .query(Long.class).optional()).isEmpty();
+
+        // the figures belong to the product: taking it out takes them too, and a product added later has none
+        var removed = projects.find(owner, started.project()).orElseThrow();
+        removed.removeProduct(SECOND_SHIP);
+        projects.save(owner, removed);
+        assertThat(projects.find(owner, started.project()).orElseThrow().analysisFigures()).containsOnlyKeys(HAULER);
+    }
+
+    @Test
+    void startingFromItemsRefusesAnItemThatCannotBeBuilt() {
+        var owner = viewerFor(newSub());
+        var offers = java.util.List.of(new com.eveassist.industry.ProjectItemOffer(TRITANIUM, 1, Set.of(), Set.of(), null, null));
+
+        assertThatThrownBy(() -> editing.startFrom(owner, new StartProjectFromItemsCommand("Nope", offers), Map.of()))
+                .isInstanceOf(UnknownProductException.class);
+        assertThatThrownBy(() -> new StartProjectFromItemsCommand("Nope", java.util.List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new StartProjectFromItemsCommand("  ", offers)).isInstanceOf(InvalidProjectNameException.class);
+    }
+
+    @Test
     void aProductThePlanDidNotHaveIsAddedAndPricesAreTakenOnlyForItemsWithNone() {
         var owner = viewerFor(newSub());
         var id = emptyProject(owner);

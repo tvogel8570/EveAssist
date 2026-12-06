@@ -1,16 +1,22 @@
 package com.eveassist.industry.internal.project.application;
 
 import com.eveassist.identity.Viewer;
+import com.eveassist.industry.PlanId;
 import com.eveassist.industry.ProjectId;
+import com.eveassist.industry.ProjectItemOffer;
 import com.eveassist.industry.internal.costing.domain.PlanPrice;
 import com.eveassist.industry.internal.plan.application.PlanNotFoundException;
 import com.eveassist.industry.internal.plan.application.PlanRepository;
 import com.eveassist.industry.internal.project.defaults.application.ProjectDefaultsRepository;
+import com.eveassist.industry.internal.project.domain.AnalysisFigures;
 import com.eveassist.industry.internal.project.domain.Project;
 import com.eveassist.industry.internal.shared.application.UnknownProductException;
 import com.eveassist.market.JitaQuote;
 import com.eveassist.sde.TypeId;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jmolecules.architecture.hexagonal.PrimaryPort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,14 +51,48 @@ public class ProjectEditing {
      */
     public ProjectChanged start(Viewer viewer, StartProjectCommand command) {
         var plan = plans.find(viewer, command.plan()).orElseThrow(PlanNotFoundException::new);
-        var id = projects.create(viewer, command.name() == null ? plan.name() : command.name(), plan.id());
-        var project = load(viewer, id);
-        defaults.find(viewer).ifPresent(project::startWith);
-        defaults.researchFacility(viewer).ifPresent(project::researchFacility);
+        var project = begin(viewer, command.name() == null ? plan.name() : command.name(), plan.id());
         plan.products().forEach(product -> project.addProduct(product.type(), product.quantity()));
         plan.boughtParts().forEach(project::buyPart);
         plan.prices().forEach(project::setPrice);
-        return new ProjectChanged(id, save(viewer, project));
+        return new ProjectChanged(project.id(), save(viewer, project));
+    }
+
+    /**
+     * Starts a Draft from the items of a market analysis, with no plan: each at the quantity the analysis made, with the figures
+     * the analysis worked out for it, and with the prices given (already fetched, as for {@link #addProduct}). A part is bought only
+     * when an item bought it and no other item built it, so the project is never cheaper than the analysis said. The project does not
+     * name the analysis.
+     */
+    public ProjectChanged startFrom(Viewer viewer, StartProjectFromItemsCommand command, Map<TypeId, JitaQuote> prices) {
+        if (!command.items().stream().allMatch(offer -> recipes.isBuildable(offer.type()))) {
+            throw new UnknownProductException();
+        }
+        var project = begin(viewer, command.name(), null);
+        prices.forEach((type, quote) -> project.setPrice(type, priceOf(quote)));
+        for (var offer : command.items()) {
+            project.addProduct(offer.type(), offer.quantity());
+            project.setAnalysisFigures(offer.type(), new AnalysisFigures(offer.analysisUnitCost(), offer.analysisMarginPercent()));
+        }
+        boughtForAll(command.items()).forEach(project::buyPart);
+        return new ProjectChanged(project.id(), save(viewer, project));
+    }
+
+    /** The parts some item bought and no item built, less the items themselves, which a project builds. */
+    static Set<TypeId> boughtForAll(List<ProjectItemOffer> offers) {
+        var bought = new HashSet<TypeId>();
+        offers.forEach(offer -> bought.addAll(offer.boughtParts()));
+        offers.forEach(offer -> bought.removeAll(offer.builtParts()));
+        offers.forEach(offer -> bought.remove(offer.type()));
+        return bought;
+    }
+
+    /** A new Draft with the settings of the account's project defaults. */
+    private Project begin(Viewer viewer, String name, PlanId sourcePlan) {
+        var project = load(viewer, projects.create(viewer, name, sourcePlan));
+        defaults.find(viewer).ifPresent(project::startWith);
+        defaults.researchFacility(viewer).ifPresent(project::researchFacility);
+        return project;
     }
 
     /** A rename is not an edit of the inputs: it works on a quoted project and keeps the version. */

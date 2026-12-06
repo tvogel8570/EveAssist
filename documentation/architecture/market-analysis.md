@@ -455,8 +455,17 @@ The rest of this section is **not built**: sorting, the breakdown panel and its 
   as out of date until **Run again**. So does a change of the chosen **facility's values** after the run (2026-11-29).
 - The breakdown panel is an htmx fragment. Layout, the circle on a row, the widening from 1440 px and the breadcrumb
   follow the [mockup](../mockups/market-analysis-page.html).
-- **Start a project:** a new use case in `project` that creates a Draft from one product. Today a project starts only
-  from a plan. It takes the analysis's settings, the item's choices of parts, ME, TE and blueprint cost, and **the prices
+- **Start a project** (changed 2026-12-06, the developer: from all the marked items, no plan, no link back): a new use case in
+  `project` that creates a Draft from several products. `ProjectEditing.startFrom(viewer, command, prices)` and `start(plan)` share
+  one private method that creates the Draft with the account's defaults. `source_plan_id` stays null.
+  Quantities are each item's `unitsMade` from the analysis. A part is in `boughtParts` only when every offered item that uses it bought it. Each item's **analysis cost and margin** are stored on the project's product (`project_product.analysis_unit_cost` and
+  `analysis_margin_percent`, nullable, migration `V20261206_2130`), shown beside the project's own, and **no analysis id is stored**. The public port in
+  `industry` is a record such as `ProjectItemOffer(TypeId, quantity, Set<TypeId> boughtParts, analysisCost, analysisMargin)`,
+  since `project` may not use `analysis`: it also lists the parts the analysis built, so that
+  `ProjectEditing.boughtForAll` can leave a part built when any item built it. **Built 2026-12-06 (step 1):** the migration, `ProjectItemOffer`,
+  `StartProjectFromItemsCommand`, `startFrom` and `AnalysisFigures`, with `StartFromItemsTest` and `ProjectEditingIT`. A quantity over a project's
+  limit of 1,000,000 is refused by `InvalidQuantityException`; the analysis's step must clamp or say so. Missing prices are fetched between two short transactions, as `PlanEntry.addProduct`
+  does. Today a project starts only from a plan. It takes the analysis's settings, the item's choices of parts, ME, TE and blueprint cost, and **the prices
   the analysis used** (agreed), so the breakdown stores them. Time value and contract fee, which an analysis leaves out,
   come from the project defaults.
 

@@ -46,6 +46,8 @@ public class Project {
     /** The items whose price the user typed. Their price is the same on both sides, and a refresh of the market prices leaves it as it is. */
     private final Set<TypeId> typedPrices;
     private ProjectInvention invention;
+    /** What a market analysis worked out for a product, when the project was started from one. */
+    private final Map<TypeId, AnalysisFigures> analysisFigures;
 
     public Project(
             ProjectId id, String name, long version, ProjectStatus status, int lastQuoteNumber, boolean archived,
@@ -66,6 +68,15 @@ public class Project {
             ProjectId id, String name, long version, ProjectStatus status, int lastQuoteNumber, boolean archived,
             ProjectConfig config, List<PlanProduct> products, Set<TypeId> boughtParts, Map<TypeId, ProjectItem> items,
             Map<TypeId, PlanPrice> prices, Set<TypeId> typedPrices, ProjectInvention invention) {
+        this(id, name, version, status, lastQuoteNumber, archived, config, products, boughtParts, items, prices, typedPrices, invention,
+                Map.of());
+    }
+
+    public Project(
+            ProjectId id, String name, long version, ProjectStatus status, int lastQuoteNumber, boolean archived,
+            ProjectConfig config, List<PlanProduct> products, Set<TypeId> boughtParts, Map<TypeId, ProjectItem> items,
+            Map<TypeId, PlanPrice> prices, Set<TypeId> typedPrices, ProjectInvention invention,
+            Map<TypeId, AnalysisFigures> analysisFigures) {
         if (invention == null) {
             throw new IllegalArgumentException("A project needs its invention settings, ProjectInvention.NONE for none");
         }
@@ -83,6 +94,23 @@ public class Project {
         this.prices = new HashMap<>(prices);
         this.typedPrices = new HashSet<>(typedPrices);
         this.typedPrices.retainAll(prices.keySet());
+        this.analysisFigures = new HashMap<>(analysisFigures);
+        var productTypes = products.stream().map(PlanProduct::type).toList();
+        this.analysisFigures.keySet().retainAll(productTypes);
+    }
+
+    /** The figures a market analysis gave the products this project was started with; a product without them is not listed. */
+    public Map<TypeId, AnalysisFigures> analysisFigures() {
+        return Map.copyOf(analysisFigures);
+    }
+
+    /** Keeps what the analysis worked out for a product, to show beside the project's own figures. */
+    public void setAnalysisFigures(TypeId type, AnalysisFigures figures) {
+        requireDraft();
+        if (!hasProduct(type)) {
+            throw new IllegalArgumentException("The project has no product " + type);
+        }
+        analysisFigures.put(type, figures);
     }
 
     public ProjectId id() {
@@ -220,6 +248,7 @@ public class Project {
     public void removeProduct(TypeId type) {
         requireDraft();
         products.removeIf(product -> product.type().equals(type));
+        analysisFigures.remove(type);
     }
 
     public void buyPart(TypeId type) {
