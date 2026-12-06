@@ -159,6 +159,6 @@ public class PlanEditing {
                         .map(costings::describe)
                         .toList(),
                 costings.runs(plan, after),
-                after.total(), after.unpricedLines(), costings.pricesAsOf(after, inputs));
+                after.total(), after.inventionCredit(), after.unpricedLines(), costings.pricesAsOf(after, inputs));
     }
 }

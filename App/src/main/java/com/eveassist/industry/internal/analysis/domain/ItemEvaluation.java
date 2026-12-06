@@ -213,7 +213,6 @@ public final class ItemEvaluation {
      */
     private ItemResult invented(TypeId product, ProductKind kind, int runs, long units, PartChoice.Parts chosen) {
         var warnings = new ArrayList<ItemWarning>();
-        warnings.add(new ItemWarning(ItemWarning.Kind.INVENTION_ESTIMATED, product));
         if (research == null) {
             warnings.add(new ItemWarning(ItemWarning.Kind.NO_RESEARCH_FACILITY, product));
         }
@@ -274,7 +273,6 @@ public final class ItemEvaluation {
             var runsOfPart = cost.demands().stream().filter(demand -> demand.type().equals(part)).mapToLong(demand -> demand.runsNeeded())
                     .findFirst().orElse(0L);
             inventedParts.add(new ItemResult.InventedPart(part, copy, runsOfPart));
-            warnings.add(new ItemWarning(ItemWarning.Kind.INVENTION_ESTIMATED, part));
             if (research == null) {
                 warnings.add(new ItemWarning(ItemWarning.Kind.NO_RESEARCH_FACILITY, part));
             }
@@ -349,7 +347,7 @@ public final class ItemEvaluation {
             case NO_FACILITY, NO_MARKET_PRICE, TOO_FEW_RUNS, USES_ORIGINAL, TIME_BOUND_NOT_MET, MISSING_COST_INDEX, NOT_OFFERED ->
                     Optional.empty();
             // a project's own invention warnings, which its use case adds and the costing never raises
-            case INVENTION_ESTIMATED, NO_RESEARCH_FACILITY, COPYING_MISSING_INDEX, INVENTION_MISSING_INDEX, COPYING_NOT_OFFERED,
+            case NO_RESEARCH_FACILITY, COPYING_MISSING_INDEX, INVENTION_MISSING_INDEX, COPYING_NOT_OFFERED,
                  INVENTION_NOT_OFFERED, UNOBTAINABLE_BLUEPRINT, CONTRACT_BLUEPRINT -> Optional.empty();
         };
     }

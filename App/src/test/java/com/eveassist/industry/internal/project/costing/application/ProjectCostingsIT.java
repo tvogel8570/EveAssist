@@ -534,7 +534,7 @@ class ProjectCostingsIT extends IntegrationTest {
         assertThat(result.cost().amount(Component.MATERIALS)).isEqualByComparingTo("25");
         assertThat(result.cost().amount(Component.INSTALL_COST)).isEqualByComparingTo("1.184");
         assertThat(result.cost().deliveredCost()).isCloseTo(new BigDecimal("695763.326857"), CENT);
-        assertThat(result.warnings()).containsExactlyInAnyOrder(new ProjectWarning(Kind.INVENTION_ESTIMATED, FREIGHTER),
+        assertThat(result.warnings()).containsExactlyInAnyOrder(
                 new ProjectWarning(Kind.NO_RESEARCH_FACILITY, FREIGHTER), new ProjectWarning(Kind.CONTRACT_BLUEPRINT, FREIGHTER));
         assertThat(result.quotable()).isFalse();
     }
@@ -555,7 +555,7 @@ class ProjectCostingsIT extends IntegrationTest {
         assertThat(termsOfTheOnlyJob(result).te()).isEqualTo(14);
         assertThat(result.cost().deliveredCost()).isCloseTo(new BigDecimal("1610026.184"), CENT);
         // copied from the original, so no contract
-        assertThat(result.warnings()).containsExactlyInAnyOrder(new ProjectWarning(Kind.INVENTION_ESTIMATED, FREIGHTER),
+        assertThat(result.warnings()).containsExactlyInAnyOrder(
                 new ProjectWarning(Kind.NO_RESEARCH_FACILITY, FREIGHTER));
     }
 
@@ -624,7 +624,7 @@ class ProjectCostingsIT extends IntegrationTest {
 
         var result = costings.cost(owner, id);
 
-        assertThat(result.warnings()).containsExactlyInAnyOrder(new ProjectWarning(Kind.INVENTION_ESTIMATED, FREIGHTER),
+        assertThat(result.warnings()).containsExactlyInAnyOrder(
                 new ProjectWarning(Kind.INVENTION_NOT_OFFERED, FREIGHTER), new ProjectWarning(Kind.COPYING_NOT_OFFERED, FREIGHTER));
     }
 
@@ -658,7 +658,9 @@ class ProjectCostingsIT extends IntegrationTest {
         assertThat(copy.copying().total()).isEqualByComparingTo("1.68");
         assertThat(copy.invention().total()).isEqualByComparingTo("0.056");
         assertThat(copy.perRun()).isCloseTo(new BigDecimal("1600000.992"), CENT);
-        assertThat(result.warnings()).containsExactly(new ProjectWarning(Kind.INVENTION_ESTIMATED, FREIGHTER));
+        assertThat(result.warnings()).isEmpty();
+        // the invention's figures were confirmed in the game, so a Tech II project can be quoted (P3, the developer, 2026-12-06)
+        assertThat(result.quotable()).isTrue();
     }
 
     @Test
@@ -672,7 +674,7 @@ class ProjectCostingsIT extends IntegrationTest {
         var result = costings.cost(owner, id);
 
         assertThat(result.invented().get(FREIGHTER).techOneCopyBought()).isTrue();
-        assertThat(result.warnings()).containsExactlyInAnyOrder(new ProjectWarning(Kind.INVENTION_ESTIMATED, FREIGHTER),
+        assertThat(result.warnings()).containsExactlyInAnyOrder(
                 new ProjectWarning(Kind.INVENTION_NOT_OFFERED, FREIGHTER), new ProjectWarning(Kind.CONTRACT_BLUEPRINT, FREIGHTER));
     }
 
@@ -688,7 +690,7 @@ class ProjectCostingsIT extends IntegrationTest {
 
         assertThat(termsOfTheOnlyJob(result).me()).isEqualTo(10);
         assertThat(result.invented()).isEmpty();
-        assertThat(result.warnings()).containsExactlyInAnyOrder(new ProjectWarning(Kind.INVENTION_ESTIMATED, FREIGHTER),
+        assertThat(result.warnings()).containsExactlyInAnyOrder(
                 new ProjectWarning(Kind.NO_RESEARCH_FACILITY, FREIGHTER), new ProjectWarning(Kind.UNPRICED_MATERIAL, ACCELERANT));
     }
 
@@ -718,7 +720,7 @@ class ProjectCostingsIT extends IntegrationTest {
         // ME 10: 20 x 0.9 x 0.99 = 17.82, so 18 Tritanium at 5 ISK; the install cost on 20 x 4 = 80 ISK at 0.0592
         assertThat(termsOfTheOnlyJob(result).me()).isEqualTo(10);
         assertThat(result.cost().deliveredCost()).isEqualByComparingTo("10094.736");
-        assertThat(result.warnings()).containsExactlyInAnyOrder(new ProjectWarning(Kind.INVENTION_ESTIMATED, INTERCEPTOR),
+        assertThat(result.warnings()).containsExactlyInAnyOrder(
                 new ProjectWarning(Kind.NO_RESEARCH_FACILITY, INTERCEPTOR), new ProjectWarning(Kind.UNOBTAINABLE_BLUEPRINT, INTERCEPTOR));
         assertThat(result.quotable()).isFalse();
     }

@@ -253,13 +253,11 @@ public class ProjectCostings {
 
     /**
      * The copies an invented item may be built from, by its decryptor choice, the cheapest run first: every priced one for
-     * "cheapest", else the one chosen or the one with none. The warnings that the item is invented, and why it may not be built so as
-     * costed, are added. Empty when it cannot be costed from a copy.
+     * "cheapest", else the one chosen or the one with none. The warnings why it may not be built as costed are added. Empty when it cannot be costed from a copy.
      */
     private static List<InventedCopy> candidates(
             ProjectItem item, InventedBuilds.Invention invention, boolean hasResearchFacility, List<ProjectWarning> warnings) {
         var type = item.type();
-        warnings.add(new ProjectWarning(Kind.INVENTION_ESTIMATED, type));
         if (!hasResearchFacility) {
             warnings.add(new ProjectWarning(Kind.NO_RESEARCH_FACILITY, type));
         }

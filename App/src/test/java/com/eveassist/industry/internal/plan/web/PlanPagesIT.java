@@ -93,7 +93,10 @@ class PlanPagesIT extends IntegrationTest {
                 .andExpect(content().string(containsString("id=\"run-1020\"")))
                 .andExpect(content().string(containsString("Attempts")))
                 .andExpect(content().string(containsString("Datacore - Test Science")))
-                .andExpect(content().string(containsString("Zeta Drone Blueprint")));
+                .andExpect(content().string(containsString("Zeta Drone Blueprint")))
+                // 3 attempts of 300,010 for one run, of which 2.29 are expected: 214,292.86 credited from 900,055 bought
+                .andExpect(content().string(containsString("To buy 900,055 ISK, less 214,293 ISK for invented runs the plan does not use")))
+                .andExpect(content().string(containsString("685,762 ISK")));
     }
 
     @Test
@@ -103,7 +106,8 @@ class PlanPagesIT extends IntegrationTest {
 
         rendered(mvc.perform(get("/plans/" + id.value()).with(signedIn(sub))))
                 .andExpect(content().string(not(containsString("runs-invention-note"))))
-                .andExpect(content().string(not(containsString(">Attempts<"))));
+                .andExpect(content().string(not(containsString(">Attempts<"))))
+                .andExpect(content().string(not(containsString("plan-invention-credit"))));
     }
 
     private static ResultActions rendered(ResultActions result) throws Exception {

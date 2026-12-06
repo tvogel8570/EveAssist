@@ -255,7 +255,9 @@ The tool helps with:
 - **BPC sourcing**: copy T1 BPCs from owned BPOs (including the copy jobs) or buy them.
 - **Result tracking**: record actual successes and failures and compare them with the expected chance.
 - **Leftover runs**: invented BPCs whose runs a project does not use stay available as blueprints for later plans. Their
-  share of the invention cost goes with them.
+  share of the invention cost goes with them. **Until tracking is built** (the developer, 2026-12-06), that share is credited
+  to the plan or project that invents them: each charges only the runs it builds, and a plan's total says what it buys and
+  what it credits.
 
 ## Reverse engineering
 

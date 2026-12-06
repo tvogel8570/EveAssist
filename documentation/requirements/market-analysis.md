@@ -122,9 +122,9 @@ An invented Tech II item is costed as if the user **invents the copies**, from a
   system's index comes from ESI, which the code does not do for manufacturing either
   ([#103](https://github.com/tvogel8570/EveAssist/issues/103)). The fees are charged on **2% of the estimated item value**
   ([Costing components](costing-detail.md)).
-- **Marked as an estimate.** The chance formula is the community's, and the copying and invention fees have not been
-  read in the game. Every invented item carries a warning that its blueprint cost is estimated, **until the
-  [readings](costing-detail.md#8-invention-and-copy-readings) confirm them**, when the warning is removed.
+- **Marked as an estimate** until the [readings](costing-detail.md#8-invention-and-copy-readings) confirmed the chance
+  formula and the copying and invention fees. The developer removed the warning on 2026-12-06. The cost still rests on
+  expected attempts, which the breakdown says.
 - **Invented parts** join the [parts switch](#how-an-item-is-costed) like any other (the developer, 2026-12-02): built
   by invention when that is cheaper than buying, under *cheapest*. Each of the 12 Polarized weapons needs its Tech II
   counterpart, and 93 faction and 9 officer items need one too.

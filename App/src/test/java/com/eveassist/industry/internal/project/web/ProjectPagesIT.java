@@ -203,7 +203,8 @@ class ProjectPagesIT extends IntegrationTest {
     }
 
     /**
-     * A new project builds the Zeta Freighter from invented copies: the page names why it cannot be quoted, and saving the item's
+     * A new project builds the Zeta Freighter from invented copies: the page names why it cannot be quoted (no research facility, not
+     * that the invention is an estimate, since that warning went on 2026-12-06), and saving the item's
      * typed ME and TE keeps it invented, with its decryptor choice.
      */
     @Test
@@ -217,7 +218,7 @@ class ProjectPagesIT extends IntegrationTest {
                 .andReturn().getResponse().getRedirectedUrl();
         var id = UUID.fromString(location.substring("/projects/".length()));
 
-        page(sub, id).andExpect(content().string(containsString("whose cost is an expectation from formulas not yet confirmed")))
+        page(sub, id).andExpect(content().string(not(containsString("whose cost is an expectation"))))
                 .andExpect(content().string(containsString("No research facility for Zeta Freighter")));
 
         mvc.perform(post("/projects/" + id + "/items/" + freighter.value()).param("expectedVersion", String.valueOf(versionOf(id)))

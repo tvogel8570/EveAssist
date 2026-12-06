@@ -104,7 +104,7 @@ public class PlanCostings {
                 lines.stream().filter(PlanLineCosting::buildable)
                         .sorted(Comparator.comparing(PlanLineCosting::name)).toList(),
                 runs(plan, cost),
-                cost.total(), cost.unpricedLines(), pricesAsOf(cost, inputs), sde.version(), plan.archived());
+                cost.total(), cost.inventionCredit(), cost.unpricedLines(), pricesAsOf(cost, inputs), sde.version(), plan.archived());
     }
 
     /** Everything the plan builds, the products first, each with the runs of its blueprint. */

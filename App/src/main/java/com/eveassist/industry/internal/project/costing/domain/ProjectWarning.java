@@ -45,11 +45,6 @@ public record ProjectWarning(Kind kind, TypeId type) {
         USES_ORIGINAL,
         /** One run already takes longer than the time bound, so a job is over it. A notice: the bound cannot be met. */
         TIME_BOUND_NOT_MET,
-        /**
-         * The item is built from invented copies, whose cost is an expectation from formulas not yet confirmed in the game. It blocks
-         * the quote until the readings confirm them (the developer, P3, 2026-12-05).
-         */
-        INVENTION_ESTIMATED,
         /** The item is invented with no research facility chosen, so the copying and invention fees are left out. */
         NO_RESEARCH_FACILITY,
         /** The research facility has no copying cost index, so the copying fee is left out. */

@@ -5,12 +5,14 @@
 <input th:fragment="version(version, oob)" type="hidden" id="plan-version" name="expectedVersion" th:value="${version}"
        th:attr="hx-swap-oob=${oob ? 'true' : null}">
 
-<div th:fragment="total(total, unpriced, pricesAsOf, oob)" id="plan-total"
+<div th:fragment="total(total, credit, unpriced, pricesAsOf, oob)" id="plan-total"
      class="sticky top-0 z-20 bg-base-200 rounded-box p-3 mb-4 flex flex-wrap gap-x-6 gap-y-1 items-baseline shadow"
      th:attr="hx-swap-oob=${oob ? 'true' : null}">
     <span class="text-sm opacity-70" th:text="#{plan.total}">Total</span>
     <span id="plan-total-value" class="text-2xl font-semibold num"
           th:text="${#numbers.formatDecimal(total, 1, 'COMMA', 0, 'POINT')} + ' ISK'">0 ISK</span>
+    <span id="plan-invention-credit" class="text-sm opacity-70" th:if="${credit != null and credit.signum() > 0}"
+          th:text="#{plan.inventionCredit(${#numbers.formatDecimal(total + credit, 1, 'COMMA', 0, 'POINT')}, ${#numbers.formatDecimal(credit, 1, 'COMMA', 0, 'POINT')})}">To buy, less unused invented runs</span>
     <span class="text-sm opacity-70" th:if="${pricesAsOf != null}"
           th:text="#{plan.pricesAsOf(${@utcTime.format(pricesAsOf)})}">Prices from</span>
     <span id="plan-unpriced" class="badge badge-warning badge-sm" th:if="${unpriced > 0}"
@@ -172,7 +174,7 @@
 <th:block th:fragment="planRedraw">
     <input th:replace="~{plans/fragments :: version(${plan.version}, true)}">
     <div th:replace="~{plans/fragments :: priceWarning(${failedItems}, true)}"></div>
-    <div th:replace="~{plans/fragments :: total(${plan.totalCost}, ${plan.unpricedLines}, ${plan.pricesAsOf}, true)}"></div>
+    <div th:replace="~{plans/fragments :: total(${plan.totalCost}, ${plan.inventionCredit}, ${plan.unpricedLines}, ${plan.pricesAsOf}, true)}"></div>
     <details th:replace="~{plans/fragments :: parts(${plan}, true)}"></details>
     <details th:replace="~{plans/fragments :: runs(${plan.runs}, true)}"></details>
     <details th:replace="~{plans/fragments :: materials(${plan}, true)}"></details>
@@ -274,7 +276,7 @@
 
 <th:block th:fragment="change">
     <input th:replace="~{plans/fragments :: version(${change.version}, true)}">
-    <div th:replace="~{plans/fragments :: total(${change.totalCost}, ${change.unpricedLines}, ${change.pricesAsOf}, true)}"></div>
+    <div th:replace="~{plans/fragments :: total(${change.totalCost}, ${change.inventionCredit}, ${change.unpricedLines}, ${change.pricesAsOf}, true)}"></div>
     <details th:replace="~{plans/fragments :: runs(${change.runs}, true)}"></details>
     <span th:id="'saved-' + ${editedTypeId}" hx-swap-oob="true"><span class="saved-cue text-xs text-success" th:text="#{plan.saved}">Saved</span></span>
     <!--/* A row needs its own hx-partial: the browser would drop a bare tr here, because the response starts with an input. */-->

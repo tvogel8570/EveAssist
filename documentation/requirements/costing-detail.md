@@ -636,8 +636,10 @@ invention jobs did not.
   invention. Science's `copySpeedBonus` is −5% a level. Neither Science nor that rig showed in the invention jobs.
 
 **Settled by I1 to I3:** the chance formula at V, the decryptor's four modifiers (chance multiplied, runs, ME and TE
-added), the time bonuses (structure and Advanced Industry) and the job cost base for invention. **Still to read:**
-copying, a facility tax on an invention job in an Upwell structure (an NPC station's is read in N3), and research rigs.
+added), the time bonuses (structure and Advanced Industry) and the job cost base for invention. Copying and the copy rig
+were read afterwards (C1 and C2, above). **Still to read:** a facility tax on an invention job in an Upwell structure (an
+NPC station's is read in N3) and an invention rig. On 2026-12-06 the developer judged these readings enough to remove the
+estimate warning.
 
 ### R1 and M1. A reaction and a manufacturing job in one wormhole system, 2026-12-02
 

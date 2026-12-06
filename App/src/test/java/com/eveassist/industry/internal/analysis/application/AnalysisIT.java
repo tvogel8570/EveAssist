@@ -464,7 +464,7 @@ class AnalysisIT extends IntegrationTest {
         assertThat(freighter.costPerUnit()).isCloseTo(new BigDecimal("756.43"), org.assertj.core.data.Offset.offset(new BigDecimal("0.5")));
         assertThat(freighter.unobtainable()).isFalse();
         assertThat(freighter.warnings()).extracting(AnalysisRow.Warning::kind)
-                .contains(ItemWarning.Kind.INVENTION_ESTIMATED, ItemWarning.Kind.NO_RESEARCH_FACILITY)
+                .contains(ItemWarning.Kind.NO_RESEARCH_FACILITY)
                 .doesNotContain(ItemWarning.Kind.CONTRACT_BLUEPRINT);
 
         // the copy kept, and the time to invent it, which a level one item has none of

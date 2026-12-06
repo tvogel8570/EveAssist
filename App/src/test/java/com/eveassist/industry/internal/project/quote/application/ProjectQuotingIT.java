@@ -511,8 +511,8 @@ class ProjectQuotingIT extends IntegrationTest {
         assertThat(versionOf(owner, id)).isEqualTo(version);
     }
 
-    // Invention (step 5 of documentation/architecture/invention-in-plans-and-projects.md). P3 lets no quote with an invented item be
-    // issued yet, so the quote is stored through the repository, with the inputs ProjectQuoting would give it.
+    // Invention (step 5 of documentation/architecture/invention-in-plans-and-projects.md). A quote with an invented item is issued as
+    // any other since the developer lifted P3's block on 2026-12-06.
 
     private static final com.eveassist.sde.TypeId FREIGHTER = new com.eveassist.sde.TypeId(1020);
 
@@ -550,16 +550,18 @@ class ProjectQuotingIT extends IntegrationTest {
         project.researchFacility(lab);
         projects.save(owner, project);
         entry.cost(owner, id);
-        project = projects.find(owner, id).orElseThrow();
-        storeQuote(owner, id);
+        quoting.issue(owner, new IssueQuoteCommand(id, versionOf(owner, id), "Buyer", null, inAWeek()));
         return id;
     }
 
-    /** Stores a quote of the Draft's latest costing, as issuing would once P3 allows it. */
+    /**
+     * Stores a quote of the Draft's latest costing, which has no research facility and so cannot be issued: a quote stored with what
+     * the inputs gave, as a project quoted when the facility was chosen and later deleted would hold.
+     */
     private void storeQuote(Viewer owner, ProjectId id) {
         var project = projects.find(owner, id).orElseThrow();
         var costing = costings.latest(owner, id).orElseThrow();
-        // the estimate warning blocks the quote (P3), and the repository checks that as well: this stands in for the readings
+        // a costing without its research facility's fees blocks the quote, and the repository checks that as well
         jdbc.sql("UPDATE project_costing SET quotable = true WHERE quote_id IS NULL AND project_id = "
                 + "(SELECT id FROM project WHERE public_id = :id)").param("id", id.value()).update();
         quotes.issue(owner, id, project.version(), new ProjectQuoteRepository.NewQuote("Buyer", null, inAWeek(), "margin",

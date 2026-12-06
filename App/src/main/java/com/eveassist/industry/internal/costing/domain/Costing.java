@@ -4,6 +4,7 @@ import com.eveassist.sde.Recipe;
 import com.eveassist.sde.RecipeMaterial;
 import com.eveassist.sde.TypeId;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -56,6 +57,7 @@ public final class Costing {
         products.forEach(product -> demand.merge(product.type(), product.quantity(), Long::sum));
         List<LineCost> lines = new ArrayList<>();
         var total = BigDecimal.ZERO;
+        var credit = BigDecimal.ZERO;
         int unpriced = 0;
         for (TypeId type : parentsFirst(products, bought, ways)) {
             long quantity = demand.get(type);
@@ -82,6 +84,7 @@ public final class Costing {
                         demand.merge(used.material(), Math.multiplyExact(used.quantity(), attempts), Long::sum);
                     }
                     invention = new LineCost.Invention(way.decryptor(), attempts, way.copies(runs));
+                    credit = credit.add(unusedRuns(way, runs, attempts));
                 }
                 lines.add(new LineCost(type, quantity, true, true, null, null, runs,
                         Math.multiplyExact(runs, recipe.get().unitsPerRun()), seconds, invention));
@@ -96,7 +99,27 @@ public final class Costing {
                 lines.add(LineCost.bought(type, quantity, recipe.isPresent(), price.orElse(null), cost));
             }
         }
-        return new PlanCost(lines, total, unpriced);
+        credit = credit.setScale(2, RoundingMode.HALF_UP);
+        return new PlanCost(lines, total.subtract(credit), unpriced, credit);
+    }
+
+    /**
+     * What the whole attempts bought for an invented item cost beyond the runs the plan builds: the attempts past the expected
+     * ones, at what an attempt's inputs cost (item 10 of documentation/architecture/invention-in-plans-and-projects.md, the
+     * developer, 2026-12-06). The expected copies' runs beyond those built and the rounding up of the attempts are both in it,
+     * as a run is charged an attempt over the runs a success is expected to give, as a project and an analysis charge it.
+     * Zero when an input of the attempt has no price: the item's cost is then unknown anyway.
+     */
+    private BigDecimal unusedRuns(InventedWay way, long runs, long attempts) {
+        var attempt = BigDecimal.ZERO;
+        for (RecipeMaterial used : way.perAttempt()) {
+            var price = prices.apply(used.material());
+            if (price.isEmpty()) {
+                return BigDecimal.ZERO;
+            }
+            attempt = attempt.add(price.get().multiply(BigDecimal.valueOf(used.quantity())));
+        }
+        return BigDecimal.valueOf(attempts).subtract(way.copy().attemptsFor(runs)).multiply(attempt);
     }
 
     /**

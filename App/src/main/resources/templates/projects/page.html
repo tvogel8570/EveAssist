@@ -271,7 +271,6 @@
                                                 <dd class="num font-semibold" th:text="${#numbers.formatDecimal(copy.perRun, 1, 'COMMA', 0, 'POINT')}">1</dd>
                                                 <dt th:text="#{project.invention.blueprintCost}">Blueprint cost</dt>
                                                 <dd class="num" th:text="${#numbers.formatDecimal(copy.perRun * copy.runsBuilt, 1, 'COMMA', 0, 'POINT')}">1</dd>
-                                                <dd class="col-span-2 text-warning pt-1" th:text="#{project.invention.estimate}">An estimate</dd>
                                             </dl>
                                         </div>
                                     </details>
