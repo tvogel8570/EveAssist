@@ -57,4 +57,35 @@ class StartFromItemsTest {
         }
         new StartProjectFromItemsCommand("Name", List.of(new ProjectItemOffer(SHIP, ProjectItemOffer.MAX_QUANTITY, Set.of(), Set.of(), null, null)));
     }
+
+    private static ProjectItemOffer withTerms(TypeId type, Set<TypeId> built, java.util.Map<TypeId, ProjectItemOffer.BuildTerms> terms) {
+        return new ProjectItemOffer(type, 1, Set.of(), built, BigDecimal.TEN, null, terms);
+    }
+
+    @Test
+    void anItemTakesItsOwnTermsAndASharedPartTakesTheDearerOfTheTwo() {
+        var contractCopy = new ProjectItemOffer.BuildTerms(0, 0, new BigDecimal("200"));
+        var original = new ProjectItemOffer.BuildTerms(10, 20, BigDecimal.ZERO);
+        var offers = List.of(
+                withTerms(SHIP, Set.of(HULL), java.util.Map.of(SHIP, original, HULL, original)),
+                withTerms(OTHER_SHIP, Set.of(HULL), java.util.Map.of(OTHER_SHIP, contractCopy, HULL, contractCopy)));
+
+        var terms = ProjectEditing.termsForAll(offers, Set.of());
+
+        assertThat(terms).containsEntry(SHIP, original).containsEntry(OTHER_SHIP, contractCopy);
+        assertThat(terms).as("the part is built for both, at the dearer terms").containsEntry(HULL, contractCopy);
+    }
+
+    @Test
+    void aBoughtPartAndAnItemThatIsAlsoAPartOfAnotherHaveNoTermsOfTheOthers() {
+        var cheap = new ProjectItemOffer.BuildTerms(10, 20, BigDecimal.ZERO);
+        var dear = new ProjectItemOffer.BuildTerms(2, 4, new BigDecimal("5"));
+        var offers = List.of(
+                withTerms(SHIP, Set.of(SENSORS, HULL), java.util.Map.of(SHIP, cheap, SENSORS, dear, OTHER_SHIP, dear)),
+                withTerms(OTHER_SHIP, Set.of(), java.util.Map.of(OTHER_SHIP, cheap)));
+
+        var terms = ProjectEditing.termsForAll(offers, Set.of(SENSORS));
+
+        assertThat(terms).doesNotContainKey(SENSORS).containsEntry(OTHER_SHIP, cheap);
+    }
 }

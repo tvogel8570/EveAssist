@@ -9,7 +9,9 @@ import com.eveassist.industry.internal.plan.application.PlanNotFoundException;
 import com.eveassist.industry.internal.plan.application.PlanRepository;
 import com.eveassist.industry.internal.project.defaults.application.ProjectDefaultsRepository;
 import com.eveassist.industry.internal.project.domain.AnalysisFigures;
+import com.eveassist.industry.internal.project.domain.BlueprintSource;
 import com.eveassist.industry.internal.project.domain.Project;
+import com.eveassist.industry.internal.project.domain.ProjectItem;
 import com.eveassist.industry.internal.shared.application.UnknownProductException;
 import com.eveassist.market.JitaQuote;
 import com.eveassist.sde.TypeId;
@@ -74,8 +76,46 @@ public class ProjectEditing {
             project.addProduct(offer.type(), offer.quantity());
             project.setAnalysisFigures(offer.type(), new AnalysisFigures(offer.analysisUnitCost(), offer.analysisMarginPercent()));
         }
-        boughtForAll(command.items()).forEach(project::buyPart);
+        var bought = boughtForAll(command.items());
+        bought.forEach(project::buyPart);
+        termsForAll(command.items(), bought).forEach((type, terms) -> project.setItem(new ProjectItem(type, BlueprintSource.TYPED,
+                terms.me(), terms.te(), terms.blueprintCostPerRun(), null, null)));
         return new ProjectChanged(project.id(), save(viewer, project));
+    }
+
+    /**
+     * How each item the project builds is made, as the analysis costed it: its blueprint's ME, TE and cost per run. An item that is a
+     * product takes what its own offer says. A part several items build, which the analysis may have costed differently for each (a
+     * copy from contracts at ME 0 for one, an NPC original at ME 10 for another), takes the dearer: the lowest ME, then the highest
+     * cost per run, then the lowest TE, so that the project is never cheaper than the analysis said. A part that is bought has none.
+     */
+    static Map<TypeId, ProjectItemOffer.BuildTerms> termsForAll(List<ProjectItemOffer> offers, Set<TypeId> bought) {
+        var products = new HashSet<TypeId>();
+        offers.forEach(offer -> products.add(offer.type()));
+        var chosen = new java.util.HashMap<TypeId, ProjectItemOffer.BuildTerms>();
+        offers.forEach(offer -> offer.terms().forEach((type, terms) -> {
+            if (!bought.contains(type) && !products.contains(type)) {
+                chosen.merge(type, terms, ProjectEditing::dearer);
+            }
+        }));
+        offers.forEach(offer -> {
+            var own = offer.terms().get(offer.type());
+            if (own != null) {
+                chosen.put(offer.type(), own);
+            }
+        });
+        return chosen;
+    }
+
+    private static ProjectItemOffer.BuildTerms dearer(ProjectItemOffer.BuildTerms a, ProjectItemOffer.BuildTerms b) {
+        if (a.me() != b.me()) {
+            return a.me() < b.me() ? a : b;
+        }
+        int byCost = a.blueprintCostPerRun().compareTo(b.blueprintCostPerRun());
+        if (byCost != 0) {
+            return byCost > 0 ? a : b;
+        }
+        return a.te() <= b.te() ? a : b;
     }
 
     /** The parts some item bought and no item built, less the items themselves, which a project builds. */

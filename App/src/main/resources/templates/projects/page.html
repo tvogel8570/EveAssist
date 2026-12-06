@@ -180,10 +180,11 @@
                                 th:with="isInvented=${item.blueprintSource == 'invented'}, copy=${invented.get(item.type)}, formId=${'item-form-' + item.type}">
                             <tr th:id="'item-' + ${item.type}">
                                 <td class="min-w-44"><span th:text="${item.name}">Item</span>
-                                    <span class="block text-xs opacity-70" th:text="${item.group} + ' · ' + (${item.product} ? #{project.product} : #{project.part})">group</span>
-                                    <span class="block text-xs text-warning" th:unless="${item.configured}" th:text="${isInvented} ? #{project.notConfiguredInvented} : #{project.notConfigured}">Default</span></td>
+                                    <span class="block text-xs opacity-70" th:text="${item.group} + ' · ' + (${item.product} ? #{project.product} : #{project.part})">group</span></td>
                                 <td>
-                                    <span class="text-xs opacity-70" th:unless="${item.inventable}" th:text="#{project.blueprint.typed}">Typed</span>
+                                    <!--/* An item nothing was chosen for is costed at the defaults, which is not the same as values typed in; an invented item's toggle says it */-->
+                                    <span class="text-xs opacity-70" th:unless="${item.inventable}"
+                                          th:text="${item.configured} ? #{project.blueprint.typed} : #{project.blueprint.default}">Typed</span>
                                     <div class="join" th:if="${item.inventable}" th:id="'blueprint-' + ${item.type}">
                                         <input class="join-item btn btn-xs" type="radio" name="blueprintSource" value="typed" th:form="${formId}" th:checked="${!isInvented}"
                                                th:aria-label="#{project.blueprint.typed}" th:disabled="${locked}">

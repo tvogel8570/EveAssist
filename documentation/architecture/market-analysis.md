@@ -471,8 +471,13 @@ The rest of this section is **not built**: sorting, the breakdown panel and its 
   limit of 1,000,000 is refused by `InvalidQuantityException`; the analysis's step must clamp or say so. Missing prices are fetched between two short transactions, as `PlanEntry.addProduct`
   does. **Prices (changed 2026-12-06, the developer): current Jita prices fetched when the project starts, not the ones the analysis used.** The
   breakdown holds one unit price for each bought item, and a project needs both sides of every price, so copying them would price the project
-  differently from any other. **Not built yet:** the analysis's settings (facility, builder, selling) and each item's ME, TE and blueprint
-  cost; a project started this way takes the account's project defaults, as one started from a plan does. The analysis's parts mode is
+  differently from any other. **Built 2026-12-06 (the blueprint terms):** each item the analysis built, products and parts, goes to the project as a typed item with the
+  ME, TE and blueprint cost per run the analysis costed it at, so a capital ship is not costed at ME 10 / TE 20, nor a contract copy at no blueprint
+  cost (`AnalysisBreakdownV1.Built.blueprintCostPerRun`, optional: a result stored before has none, and its items keep the project's defaults;
+  `ProjectItemOffer.terms`). An item built from invented copies is left to the project's invention settings. A part built for several items takes the
+  dearer terms (the lowest ME, then the highest cost per run, then the lowest TE), as a bought part is bought only when every item bought it.
+  **Not built yet:** the analysis's facility, research facility, builder and selling; a project started this way takes the account's project
+  defaults for those, as one started from a plan does. The analysis's parts mode is
   carried only as the parts it bought. Time value and contract fee, which an analysis leaves out, come from the project defaults.
 
 ## Privacy and export

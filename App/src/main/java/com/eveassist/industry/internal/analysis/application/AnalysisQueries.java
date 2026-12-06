@@ -151,8 +151,15 @@ public class AnalysisQueries {
             var bought = breakdown.bought().stream().map(item -> new TypeId(item.typeId()))
                     .filter(type -> sde.recipeFor(type).isPresent()).collect(Collectors.toSet());
             var built = breakdown.built().stream().map(item -> new TypeId(item.typeId())).collect(Collectors.toSet());
-            offers.add(new ProjectItemOffer(new TypeId(row.typeId()), Math.min(row.units(), ProjectItemOffer.MAX_QUANTITY), bought, built, row.costPerUnit(),
-                    row.marginPercent()));
+            // what an item built from invented copies is costed with is the project's invention settings; a result stored before the
+            // blueprint cost was kept has nothing to take it from
+            var invented = breakdown.invented().stream().map(copy -> copy.typeId()).collect(Collectors.toSet());
+            var terms = new HashMap<TypeId, ProjectItemOffer.BuildTerms>();
+            breakdown.built().stream().filter(item -> item.blueprintCostPerRun() != null && !invented.contains(item.typeId()))
+                    .forEach(item -> terms.put(new TypeId(item.typeId()),
+                            new ProjectItemOffer.BuildTerms(item.me(), item.te(), item.blueprintCostPerRun())));
+            offers.add(new ProjectItemOffer(new TypeId(row.typeId()), Math.min(row.units(), ProjectItemOffer.MAX_QUANTITY), bought, built,
+                    row.costPerUnit(), row.marginPercent(), terms));
         }
         return offers;
     }

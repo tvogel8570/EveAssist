@@ -193,6 +193,22 @@ class ProjectEditingIT extends IntegrationTest {
     }
 
     @Test
+    void anItemStartedFromAnalysedItemsIsMadeAsTheAnalysisCostedItNotAtTheDefaults() {
+        var owner = viewerFor(newSub());
+        var copy = new com.eveassist.industry.ProjectItemOffer.BuildTerms(0, 0, new BigDecimal("200"));
+        var offers = java.util.List.of(new com.eveassist.industry.ProjectItemOffer(HAULER, 2, Set.of(COMPONENT), Set.of(),
+                new BigDecimal("1"), null, Map.of(HAULER, copy, COMPONENT, copy, TRITANIUM, copy)));
+
+        var started = editing.startFrom(owner, new StartProjectFromItemsCommand("Terms", offers), Map.of());
+
+        var project = projects.find(owner, started.project()).orElseThrow();
+        assertThat(project.items().get(HAULER)).extracting(ProjectItem::source, ProjectItem::me, ProjectItem::te)
+                .containsExactly(BlueprintSource.TYPED, 0, 0);
+        assertThat(project.items().get(HAULER).blueprintCostPerRun()).isEqualByComparingTo("200");
+        assertThat(project.items()).as("a part the analysis bought is not built, so has no terms").doesNotContainKey(COMPONENT);
+    }
+
+    @Test
     void startingFromItemsRefusesAnItemThatCannotBeBuilt() {
         var owner = viewerFor(newSub());
         var offers = java.util.List.of(new com.eveassist.industry.ProjectItemOffer(TRITANIUM, 1, Set.of(), Set.of(), null, null));

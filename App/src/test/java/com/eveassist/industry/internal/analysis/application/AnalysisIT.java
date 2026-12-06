@@ -528,6 +528,33 @@ class AnalysisIT extends IntegrationTest {
         assertThat(weapon.warnings()).extracting(AnalysisRow.Warning::kind).contains(ItemWarning.Kind.CONTRACT_BLUEPRINT);
     }
 
+    /** Documentation/requirements/market-analysis.md, Marking items: a project is costed with the terms the analysis used. */
+    @Test
+    void aMarkedItemIsOfferedWithTheBlueprintTermsTheAnalysisCostedItAt() {
+        var owner = owner();
+        var id = editing.create(owner, "Sleeper", Set.of(5));
+        price(POLARIZED, "1000", "900");
+        store();
+        contractsFor(POLARIZED_BLUEPRINT, new PublicContract(9_700_103, "item_exchange", new BigDecimal("1000"), 5,
+                Instant.now().minusSeconds(60), Instant.now().plusSeconds(86400), 60003760L, 0.01));
+        runs.run(owner, id);
+        editing.mark(owner, id, POLARIZED.value(), true);
+
+        var terms = queries.offersFromMarked(owner, id).getFirst().terms();
+
+        // a copy from contracts at 1,000 for 5 runs is costed at ME 0 and TE 0, 200 a run; a project would have said ME 10, TE 20, 0
+        assertThat(terms).containsOnlyKeys(POLARIZED);
+        assertThat(terms.get(POLARIZED).me()).isZero();
+        assertThat(terms.get(POLARIZED).te()).isZero();
+        assertThat(terms.get(POLARIZED).blueprintCostPerRun()).isEqualByComparingTo("200");
+
+        // a result stored before the blueprint cost was kept has nothing to take it from, and the project's defaults stand
+        jdbc.sql("UPDATE analysis_result SET breakdown = jsonb_set(breakdown, '{built}', "
+                + "(SELECT jsonb_agg(item - 'blueprintCostPerRun') FROM jsonb_array_elements(breakdown -> 'built') item)) "
+                + "WHERE analysis_id = (SELECT id FROM analysis WHERE public_id = :id)").param("id", id.value()).update();
+        assertThat(queries.offersFromMarked(owner, id).getFirst().terms()).isEmpty();
+    }
+
     @Test
     void aPolarizedWeaponNoContractOffersIsListedWithoutAMarginAndNotAsUnobtainable() {
         var owner = owner();

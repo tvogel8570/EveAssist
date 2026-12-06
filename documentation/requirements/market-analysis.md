@@ -287,8 +287,10 @@ were owned, and its cost would not match the analysis.
 - **Next, decided 2026-12-06:** **one project from all the items marked at the moment the user chooses "Start a project"**, a
   multi-item project, with no plan first. The invention costing it needs is built.
   - **Quantity:** the item's `unitsMade` in the analysis (decided 2026-12-06), changeable on the project afterwards.
-  - **What it carries from the analysis:** the parts it bought marked buy, and current prices. **Its settings** (facility, builder, selling) **are the account's project defaults
-    until a later step carries the analysis's**
+  - **What it carries from the analysis:** the parts it bought marked buy, **each built item's blueprint terms** (ME, TE and cost per run, as the analysis costed it, so
+    that a capital ship, a Tech II item with no invention or a copy bought from contracts is not costed at ME 10 / TE 20 and no blueprint
+    cost; a part built for several items takes the dearer), and current prices. **Its facility, builder and selling are the account's project
+    defaults until a later step carries the analysis's**
     ([Build or buy carried over](#build-or-buy-carried-over)).
   - **What it keeps for comparison:** each item's **cost and profit (margin) as the analysis worked them out**, stored on the
     project's item as figures, so the project page can show them beside its own. **There is no link back** to the analysis: the

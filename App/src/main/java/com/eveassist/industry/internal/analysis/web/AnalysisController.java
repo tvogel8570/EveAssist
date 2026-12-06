@@ -279,7 +279,7 @@ class AnalysisController {
         var offers = queries.offersFromMarked(viewer, analysisId).stream().map(offer -> {
             var typed = form.get("quantity-" + offer.type().value());
             return typed == null ? offer : new ProjectItemOffer(offer.type(), quantity(typed), offer.boughtParts(), offer.builtParts(),
-                    offer.analysisUnitCost(), offer.analysisMarginPercent());
+                    offer.analysisUnitCost(), offer.analysisMarginPercent(), offer.terms());
         }).toList();
         var started = projects.startFromItemsAndCost(viewer, new StartProjectFromItemsCommand(name, offers));
         return "redirect:/projects/" + started.project().value();
