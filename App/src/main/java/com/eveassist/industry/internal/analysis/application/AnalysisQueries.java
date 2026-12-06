@@ -2,9 +2,11 @@ package com.eveassist.industry.internal.analysis.application;
 
 import com.eveassist.identity.Viewer;
 import com.eveassist.industry.AnalysisId;
+import com.eveassist.industry.ProjectItemOffer;
 import com.eveassist.industry.internal.analysis.domain.ItemRules;
 import com.eveassist.sde.MarketGroup;
 import com.eveassist.sde.SdeService;
+import com.eveassist.sde.TypeId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -130,6 +132,29 @@ public class AnalysisQueries {
     public Map<Integer, ItemMark> marks(Viewer viewer, AnalysisId id) {
         get(viewer, id);
         return analyses.marks(viewer, id);
+    }
+
+    /**
+     * The marked items that are in the result now, as a project would start from them: each at the units the analysis made, with the
+     * parts it bought and built and the cost and margin it worked out (documentation/requirements/market-analysis.md, Marking
+     * items). A part is one with a recipe; the raw materials the analysis bought are not parts. A marked item the latest run left
+     * out is not offered, since it has no result to start from.
+     */
+    public List<ProjectItemOffer> offersFromMarked(Viewer viewer, AnalysisId id) {
+        var marks = marks(viewer, id);
+        var offers = new java.util.ArrayList<ProjectItemOffer>();
+        for (var row : analyses.rows(viewer, id)) {
+            if (!marks.containsKey(row.typeId())) {
+                continue;
+            }
+            var breakdown = analyses.breakdown(viewer, id, row.typeId()).orElseThrow(AnalysisNotFoundException::new);
+            var bought = breakdown.bought().stream().map(item -> new TypeId(item.typeId()))
+                    .filter(type -> sde.recipeFor(type).isPresent()).collect(Collectors.toSet());
+            var built = breakdown.built().stream().map(item -> new TypeId(item.typeId())).collect(Collectors.toSet());
+            offers.add(new ProjectItemOffer(new TypeId(row.typeId()), row.units(), bought, built, row.costPerUnit(),
+                    row.marginPercent()));
+        }
+        return offers;
     }
 
     public AnalysisBreakdownV1 breakdown(Viewer viewer, AnalysisId id, int typeId) {

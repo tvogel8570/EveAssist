@@ -936,6 +936,42 @@ class AnalysisIT extends IntegrationTest {
                 .query(Long.class).single()).isZero();
     }
 
+    /** Documentation/requirements/market-analysis.md, Marking items: what a project started from the marked items is given. */
+    @Test
+    void theMarkedItemsAreOfferedToAProjectWithWhatTheAnalysisBoughtBuiltAndWorkedOut() {
+        var owner = owner();
+        var id = editing.create(owner, "Goods", Set.of(2));
+        parts(owner, id, PartsMode.BUY);
+        runs.run(owner, id);
+        assertThat(queries.offersFromMarked(owner, id)).isEmpty();
+
+        editing.mark(owner, id, HAULER.value(), true);
+
+        var bought = queries.offersFromMarked(owner, id);
+        assertThat(bought).singleElement().satisfies(offer -> {
+            var row = row(owner, id, HAULER);
+            assertThat(offer.type()).isEqualTo(HAULER);
+            assertThat(offer.quantity()).isEqualTo(row.units());
+            // the component has a recipe, so it is a part; Tritanium is a material, and is not
+            assertThat(offer.boughtParts()).containsExactly(COMPONENT);
+            assertThat(offer.builtParts()).contains(HAULER).doesNotContain(COMPONENT);
+            assertThat(offer.analysisUnitCost()).isEqualByComparingTo(row.costPerUnit());
+            assertThat(offer.analysisMarginPercent()).isEqualByComparingTo(row.marginPercent());
+        });
+
+        // built instead: nothing is bought, and the component is among what was built
+        parts(owner, id, PartsMode.BUILD);
+        runs.run(owner, id);
+        assertThat(queries.offersFromMarked(owner, id)).singleElement().satisfies(offer -> {
+            assertThat(offer.boughtParts()).isEmpty();
+            assertThat(offer.builtParts()).contains(HAULER, COMPONENT);
+        });
+
+        // another account's analysis is as if it did not exist
+        var other = owner();
+        assertThatThrownBy(() -> queries.offersFromMarked(other, id)).isInstanceOf(AnalysisNotFoundException.class);
+    }
+
     @Test
     void deletingAnAnalysisRemovesIt() {
         var owner = owner();
