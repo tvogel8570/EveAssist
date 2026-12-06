@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Start a project from marked items</title>
+<style>
+:root{--bg:#1d232a;--panel:#232a33;--panel2:#2a323d;--line:#38424f;--text:#e6ebf2;--dim:#9aa7b8;--pri:#6d78f0;--ok:#35c28d;--warn:#e8b64a;--err:#ee6b7e;--r:8px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+.bar{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:#3a2f12;border-bottom:1px solid #6b5518;color:#f3d98a}
+.bar button{background:#2a2410;color:#f3d98a;border:1px solid #6b5518;border-radius:6px;padding:4px 10px;cursor:pointer}
+.bar button.on{background:#f3d98a;color:#2a2410}
+main{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 2px}h3{font-size:15px;margin:0 0 6px}
+.dim{color:var(--dim)}.small{font-size:12px}
+.link{color:#aab2ff}
+.head{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;margin-bottom:12px}.head .grow{flex:1;min-width:14rem}
+.btn{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 12px;cursor:pointer;font:inherit}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.star{background:none;border:0;color:var(--dim);font-size:17px;cursor:pointer;padding:0 4px}.star.on{color:var(--warn)}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:0 8px;font-size:12px;color:var(--dim)}
+.layout{display:none}.layout.on{display:block}
+.modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:40}
+.modal.on{display:flex}
+.dialog{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px;width:min(760px,94vw);max-height:90vh;overflow:auto}
+.dialog input[type=text],.dialog input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit}
+.dialog input[type=number]{width:6.5rem;text-align:right}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+.dock{position:sticky;bottom:0;margin:12px -16px -16px;padding:10px 16px;background:var(--panel2);border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.toast{background:#17382b;border:1px solid #2c6b50;color:#9be3c4;border-radius:var(--r);padding:8px 12px;margin-bottom:12px}
+.about{max-width:1100px;margin:0 auto;padding:0 16px 28px}
+.about h3{margin-top:14px}.about li{margin-bottom:4px}
+.about table td{vertical-align:top}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Mockup, fake data</b>
+  <span style="width:14px"></span><span>How "Start a project" is offered:</span>
+  <button data-v="a">A Review in a dialog</button>
+  <button data-v="b">B Bar under the list</button>
+  <button data-v="c">C One click</button>
+  <button data-v="d">D Project page, after</button>
+</div>
+
+<main id="list">
+  <p class="small dim" style="margin:0 0 6px"><span class="link">← Market analysis</span> › Ships, Tech II</p>
+  <div class="head">
+    <div class="grow"><span class="dim small">ANALYSIS</span><br><h1>Ships, Tech II</h1>
+      <p class="dim small" style="margin:0">Result of 2026-12-06 20:14 UTC, prices as of 2026-12-06 20:00 UTC</p></div>
+    <button class="btn pri">Run again</button><button class="btn">Rename</button><button class="btn">Delete</button>
+    <button class="btn pri" id="head-start" style="display:none">★ Start a project from <span class="cnt">3</span> marked…</button>
+  </div>
+
+    <div class="card" style="padding:0">
+    <table id="rows">
+      <thead><tr><th></th><th>Item</th><th class="n">Units</th><th class="n">Cost / unit</th><th class="n">Margin</th><th>Parts bought</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="dock" id="dock" style="display:none">
+    <span><b class="cnt">3</b> marked</span>
+    <button class="btn pri" id="dock-start">Start a project</button>
+    <span class="dim small" id="dock-note"></span>
+  </div>
+</main>
+<main id="after" style="display:none"></main>
+
+<div class="modal" id="modal"><div class="dialog">
+  <h3>Start a project from <span class="cnt">3</span> marked items</h3>
+  <p class="dim small" style="margin:0 0 10px">One project with all of them. It is costed at once with today's Jita prices, and you can change anything on the project afterwards.</p>
+  <p><label>Name <input type="text" value="Ships, Tech II – 2026-12-06" style="width:22rem"></label></p>
+  <table id="review"><thead><tr><th>Item</th><th class="n">Quantity</th><th class="n">Analysis cost / unit</th><th class="n">Margin</th><th>Parts bought</th></tr></thead><tbody></tbody></table>
+  <p class="small dim" id="review-note"></p>
+  <div class="actions"><button class="btn" id="cancel">Cancel</button><button class="btn pri" id="create">Create and cost</button></div>
+</div></div>
+
+<div class="about">
+  <h3>What each option means</h3>
+  <table>
+    <tr><td><b>A Review in a dialog</b></td><td>A button in the header opens a dialog with the name, the items, their quantities and which parts will be bought. Safest: nothing is created until you confirm, and you can still change quantity or name. One more click and one more screen than C.</td></tr>
+    <tr><td><b>B Bar under the list</b></td><td>The marks already show a count, so a bar that stays at the foot of the page says "3 marked · Start a project" wherever you have scrolled. Reaches the same dialog as A. Better on a long list; takes a strip of the screen.</td></tr>
+    <tr><td><b>C One click</b></td><td>No dialog: the project is created and costed at once, named after the analysis and the date, and you land on its page. Fastest for someone who knows what they want. The name and quantities are changed afterwards, and a wrong click leaves a project to delete.</td></tr>
+    <tr><td><b>D Project page, after</b></td><td>What you see after any of A to C: the project, with a note that it came from marked items, and for each item the analysis's cost and margin beside the project's own. The note carries no link back.</td></tr>
+  </table>
+  <h3>Questions this mockup asks</h3>
+  <ul>
+    <li>Quantity: the analysis's units made, editable only in the dialog (A, B). In C it is changed on the project.</li>
+    <li>Marks stay after the project starts (decided). A and B could offer "clear the marks" as a tick box; C cannot.</li>
+    <li>Two clicks on the button must not create two projects: the button is disabled while the project is being costed.</li>
+  </ul>
+</div>
+
+<script>
+const ITEMS=[
+  {id:1,name:'Arazu',units:10,cost:'118,420,310',margin:'12.4%',parts:3,marked:true},
+  {id:2,name:'Lachesis',units:10,cost:'62,115,900',margin:'9.8%',parts:1,marked:true},
+  {id:3,name:'Celestis',units:20,cost:'31,882,040',margin:'6.1%',parts:0,marked:false},
+  {id:4,name:'Zeta Freighter',units:1,cost:'1,204,300,000',margin:'−2.3%',parts:2,marked:true},
+  {id:5,name:'Moa',units:20,cost:'9,410,775',margin:'4.7%',parts:0,marked:false}];
+let view='a';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+function marked(){return ITEMS.filter(i=>i.marked)}
+function draw(){
+  const m=marked();
+  $('#rows tbody').innerHTML=ITEMS.map(i=>`<tr><td><button class="star ${i.marked?'on':''}" data-id="${i.id}" title="Mark">${i.marked?'★':'☆'}</button></td><td>${i.name}</td><td class="n">${i.units}</td><td class="n">${i.cost}</td><td class="n">${i.margin}</td><td>${i.parts?`<span class="chip">${i.parts} bought</span>`:'<span class="dim">none</span>'}</td></tr>`).join('');
+  $$('.cnt').forEach(e=>e.textContent=m.length);
+  $('#review tbody').innerHTML=m.map(i=>`<tr><td>${i.name}</td><td class="n"><input type="number" min="1" value="${i.units}"></td><td class="n">${i.cost}</td><td class="n">${i.margin}</td><td>${i.parts?`${i.parts} marked buy`:'—'}</td></tr>`).join('');
+  $('#review-note').textContent='A part is bought only when every item that uses it bought it. Marks stay on the analysis.';
+  const any=m.length>0;
+  $('#head-start').style.display=(view==='a'||view==='c')&&any?'':'none';
+  $('#dock').style.display=view==='b'&&any?'flex':'none';
+  $('#dock-note').textContent='Costed with today’s Jita prices';
+}
+function setView(v){
+  view=v;$$('.bar button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  $('#list').style.display='';$('#after').style.display='none';
+  if(v==='d'){showAfter();return}
+  draw();
+}
+function showAfter(){
+  $('#list').style.display='none';$('#after').style.display='';
+  $('#after').innerHTML=`<p class="small dim" style="margin:0 0 6px"><span class="link">← Projects</span> › Ships, Tech II – 2026-12-06</p>
+  <div class="head"><div class="grow"><span class="dim small">PROJECT · DRAFT</span><br><h1>Ships, Tech II – 2026-12-06</h1></div><button class="btn">Issue quote</button></div>
+  <div class="toast">Started from 3 items marked in a market analysis. Costed with today’s Jita prices.</div>
+  <div class="card" style="padding:0"><table><thead><tr><th>Item</th><th class="n">Quantity</th><th class="n">Delivered cost / unit</th><th class="n">The analysis said</th><th class="n">Margin then</th></tr></thead><tbody>
+  <tr><td>Arazu</td><td class="n">10</td><td class="n">119,004,880</td><td class="n">118,420,310</td><td class="n">12.4%</td></tr>
+  <tr><td>Lachesis</td><td class="n">10</td><td class="n">62,090,115</td><td class="n">62,115,900</td><td class="n">9.8%</td></tr>
+  <tr><td>Zeta Freighter</td><td class="n">1</td><td class="n">1,207,550,200</td><td class="n">1,204,300,000</td><td class="n">−2.3%</td></tr></tbody></table></div>
+  <p class="small dim">The analysis's figures are kept as they were. The project has its own prices and settings; it does not know which analysis they came from.</p>`;
+}
+document.addEventListener('click',e=>{
+  const s=e.target.closest('.star');
+  if(s){const i=ITEMS.find(x=>x.id==s.dataset.id);i.marked=!i.marked;draw();return}
+  if(e.target.closest('#head-start')){ if(view==='a')$('#modal').classList.add('on'); else if(view==='c')oneClick(); }
+  if(e.target.closest('#dock-start'))$('#modal').classList.add('on');
+  if(e.target.id==='cancel')$('#modal').classList.remove('on');
+  if(e.target.id==='create'){$('#modal').classList.remove('on');showAfter()}
+});
+function oneClick(){const b=$('#head-start');b.disabled=true;b.textContent='Creating and costing…';setTimeout(()=>{b.disabled=false;showAfter()},500)}
+$$('.bar button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+setView('a');
+</script>
+</body>
+</html>

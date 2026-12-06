@@ -2,8 +2,8 @@
 
 Status: **proposed**, drafted 2026-12-05; the developer decided P1 to P5 the same day (see [Decisions](#decisions)). **Steps 1 (the
 shared code), 2 (project storage), 3 (project prices), 4 (project costing), 5 (quotes and documents), 6 (the project page), 7 (plans) and 8 (after the readings: the estimate warning removed, and a plan's
-invention credit) are built**. It comes before adding marked items to
-a plan: the developer decided on 2026-12-04 that **plans and projects cost invention first**, so that an invented item costs the
+invention credit) are built**. It comes before starting a project from marked items
+(first written as adding them to a plan): the developer decided on 2026-12-04 that **plans and projects cost invention first**, so that an invented item costs the
 same there as in the analysis that found it ([Marking items](../requirements/market-analysis.md#marking-items)). It reuses what
 [Invention](invention.md) built for the analysis (steps 1 to 5) and adds no new costing formula.
 
@@ -334,8 +334,9 @@ Each step is merged on its own, with its tests, as in [Invention](invention.md#b
 | 7. Plans (**built** 2026-12-06) | P1 as decided, on the signed-in and the visitor plan, with one job per copy | `PlanInventionIT` worked by hand on the test SDE's Zeta Freighter: 3 with the Accelerant at 10 (3 attempts, 2 jobs, 900,135) and at 2,000,000 (none: 7 attempts, 3 jobs, 2,100,145); 30 in 30 one-run jobs (150 Tritanium, not 147); 7 at exactly 16 attempts, not 17; the hauler's NPC-sold copy not bought (1,600,095); an unpriced decryptor not chosen; unpriced datacores listed; the Interceptor, with no copy to be had, at ME 10 as before. `PlanPagesIT` and `TryPlanPagesIT`: Runs needed and the materials for a Freighter, the drone's copy priced from contracts and never asked of Jita, no invention columns for a Tech I plan, and a copy no contract offers not fetched. Fifteen mutations (one job for all runs, the attempts buying nothing or not visited, attempts rounded down, the copy's ME ignored, the bought copy or the decryptor not bought, never switching, no fallback, unpriced options used, no invention prices, Jita asked for copies, the visitor counting copies or not reading contracts, no decryptor name) each fail them; two survived the first run and got the tests that catch them (the unpriced decryptor, the copy no contract offers). The developer checked a plan in the app on the development data on 2026-12-06 |
 | 8. After the readings (**built** 2026-12-06) | P3 changed: `INVENTION_ESTIMATED` removed from `ItemWarning` and `ProjectWarning`, so a Tech II project can be quoted; migration `V20261206_2040` takes it out of stored analysis results and project costings and marks a costing quotable that it alone blocked. A plan's invention credit (above) | `InventionNoLongerEstimatedMigrationIT` on rows shaped as the development data (726 results and two costings named it); `ProjectCostingsIT` quoting an invented Freighter; `ProjectQuotingIT` issuing such a quote through `ProjectQuoting.issue`; `PlanInventionIT` with the credit worked by hand (3 Freighters: 900,135 bought, 42,860 credited, 857,275) and the page's credit line. Mutations (no migration; every costing marked quotable; no credit) fail them |
 
-Then **adding marked items to a plan** ([Marking items](../requirements/market-analysis.md#marking-items)) can start: the plan and the
-project it starts will cost an invented item as the analysis did, apart from what P1 leaves out.
+Then **starting a project from the marked items** ([Marking items](../requirements/market-analysis.md#marking-items), changed
+2026-12-06: marking, then a project, then an optional plan) can start: the project, and the plan if one is made, cost an invented
+item as the analysis did, apart from what P1 leaves out.
 
 ## Open questions
 

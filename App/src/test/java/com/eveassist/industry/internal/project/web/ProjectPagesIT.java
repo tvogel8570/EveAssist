@@ -288,8 +288,7 @@ class ProjectPagesIT extends IntegrationTest {
                 .andExpect(content().string(containsString("id=\"invention-1020\"")))
                 .andExpect(content().string(containsString("Zeta Drone Blueprint (contract copy)")))
                 .andExpect(content().string(containsString("id=\"invention-time\"")))
-                .andExpect(content().string(containsString("Nothing chosen: built from invented copies with the cheapest decryptor")))
-                .andExpect(content().string(not(containsString("Nothing chosen: costed at ME 10"))))
+                .andExpect(content().string(not(containsString("Nothing chosen"))))
                 .andExpect(content().string(not(containsString("name=\"me\""))))
                 .andExpect(content().string(not(containsString("name=\"blueprintCostPerRun\""))));
     }
@@ -586,6 +585,25 @@ class ProjectPagesIT extends IntegrationTest {
         page(sub, id).andExpect(content().string(containsString("id=\"warnings\"")))
                 .andExpect(content().string(not(tagOf("warnings", "data-keep-open"))))
                 .andExpect(content().string(not(containsString("Blocks the quote"))));
+    }
+
+    /** An item nothing was chosen for is costed at the defaults, which is not the same as values typed in. */
+    @Test
+    void aBlueprintNobodyChoseIsLabelledDefaultAndTypedOnceItIsSaved() throws Exception {
+        var sub = newSub();
+        var id = quotable(sub);
+        var row = java.util.regex.Pattern.compile("(?s)id=\"item-" + HAULER.value() + "\".*?</tr>");
+
+        var before = row.matcher(page(sub, id).andReturn().getResponse().getContentAsString());
+        assertThat(before.find()).isTrue();
+        assertThat(before.group()).contains(">Default<").doesNotContain(">Typed<");
+
+        mvc.perform(post("/projects/" + id + "/items/" + HAULER.value()).param("expectedVersion", String.valueOf(versionOf(id)))
+                .param("me", "9").param("te", "18").with(signedIn(sub)).with(csrf())).andExpect(status().is3xxRedirection());
+
+        var after = row.matcher(page(sub, id).andReturn().getResponse().getContentAsString());
+        assertThat(after.find()).isTrue();
+        assertThat(after.group()).contains(">Typed<").doesNotContain(">Default<");
     }
 
     @Test

@@ -455,10 +455,30 @@ The rest of this section is **not built**: sorting, the breakdown panel and its 
   as out of date until **Run again**. So does a change of the chosen **facility's values** after the run (2026-11-29).
 - The breakdown panel is an htmx fragment. Layout, the circle on a row, the widening from 1440 px and the breadcrumb
   follow the [mockup](../mockups/market-analysis-page.html).
-- **Start a project:** a new use case in `project` that creates a Draft from one product. Today a project starts only
-  from a plan. It takes the analysis's settings, the item's choices of parts, ME, TE and blueprint cost, and **the prices
-  the analysis used** (agreed), so the breakdown stores them. Time value and contract fee, which an analysis leaves out,
-  come from the project defaults.
+- **Start a project** (changed 2026-12-06, the developer: from all the marked items, no plan, no link back): a new use case in
+  `project` that creates a Draft from several products. `ProjectEditing.startFrom(viewer, command, prices)` and `start(plan)` share
+  one private method that creates the Draft with the account's defaults. `source_plan_id` stays null.
+  Quantities are each item's `unitsMade` from the analysis. A part is in `boughtParts` only when every offered item that uses it bought it. Each item's **analysis cost and margin** are stored on the project's product (`project_product.analysis_unit_cost` and
+  `analysis_margin_percent`, nullable, migration `V20261206_2130`), shown beside the project's own, and **no analysis id is stored**. The public port in
+  `industry` is a record such as `ProjectItemOffer(TypeId, quantity, Set<TypeId> boughtParts, analysisCost, analysisMargin)`,
+  since `project` may not use `analysis`: it also lists the parts the analysis built, so that
+  `ProjectEditing.boughtForAll` can leave a part built when any item built it. **Built 2026-12-06 (step 1):** the migration, `ProjectItemOffer`,
+  `StartProjectFromItemsCommand`, `startFrom` and `AnalysisFigures`, with `StartFromItemsTest` and `ProjectEditingIT`. **Step 2** (`AnalysisQueries.offersFromMarked`) and **step 3** (`ProjectEntry.startFromItemsAndCost`, which fetches the prices of everything the
+  items need, current ones and not the analysis's, then costs) are built too, so a project's cost can differ a little from the figures it keeps. **Step 4** (the page, chosen from [the mockup](../mockups/analysis-start-project.html): option B opening A, with editable quantities) is built:
+  a bar at the foot of the analysis page while items are marked, `GET /analyses/{id}/start-project` for the dialog and `POST` to start, then the project opens.
+  The post takes the items marked at that moment and the quantities typed, so an item marked since the dialog opened takes the analysis's quantity. A quantity
+  outside 1 to 1,000,000 is refused by the command before anything is priced (a 0 divided by zero in the recipes). A quantity over a project's
+  limit of 1,000,000 is refused by `InvalidQuantityException`; the analysis's step must clamp or say so. Missing prices are fetched between two short transactions, as `PlanEntry.addProduct`
+  does. **Prices (changed 2026-12-06, the developer): current Jita prices fetched when the project starts, not the ones the analysis used.** The
+  breakdown holds one unit price for each bought item, and a project needs both sides of every price, so copying them would price the project
+  differently from any other. **Built 2026-12-06 (the blueprint terms):** each item the analysis built, products and parts, goes to the project as a typed item with the
+  ME, TE and blueprint cost per run the analysis costed it at, so a capital ship is not costed at ME 10 / TE 20, nor a contract copy at no blueprint
+  cost (`AnalysisBreakdownV1.Built.blueprintCostPerRun`, optional: a result stored before has none, and its items keep the project's defaults;
+  `ProjectItemOffer.terms`). An item built from invented copies is left to the project's invention settings. A part built for several items takes the
+  dearer terms (the lowest ME, then the highest cost per run, then the lowest TE), as a bought part is bought only when every item bought it.
+  **Not built yet:** the analysis's facility, research facility, builder and selling; a project started this way takes the account's project
+  defaults for those, as one started from a plan does. The analysis's parts mode is
+  carried only as the parts it bought. Time value and contract fee, which an analysis leaves out, come from the project defaults.
 
 ## Privacy and export
 

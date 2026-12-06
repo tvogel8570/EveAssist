@@ -528,6 +528,33 @@ class AnalysisIT extends IntegrationTest {
         assertThat(weapon.warnings()).extracting(AnalysisRow.Warning::kind).contains(ItemWarning.Kind.CONTRACT_BLUEPRINT);
     }
 
+    /** Documentation/requirements/market-analysis.md, Marking items: a project is costed with the terms the analysis used. */
+    @Test
+    void aMarkedItemIsOfferedWithTheBlueprintTermsTheAnalysisCostedItAt() {
+        var owner = owner();
+        var id = editing.create(owner, "Sleeper", Set.of(5));
+        price(POLARIZED, "1000", "900");
+        store();
+        contractsFor(POLARIZED_BLUEPRINT, new PublicContract(9_700_103, "item_exchange", new BigDecimal("1000"), 5,
+                Instant.now().minusSeconds(60), Instant.now().plusSeconds(86400), 60003760L, 0.01));
+        runs.run(owner, id);
+        editing.mark(owner, id, POLARIZED.value(), true);
+
+        var terms = queries.offersFromMarked(owner, id).getFirst().terms();
+
+        // a copy from contracts at 1,000 for 5 runs is costed at ME 0 and TE 0, 200 a run; a project would have said ME 10, TE 20, 0
+        assertThat(terms).containsOnlyKeys(POLARIZED);
+        assertThat(terms.get(POLARIZED).me()).isZero();
+        assertThat(terms.get(POLARIZED).te()).isZero();
+        assertThat(terms.get(POLARIZED).blueprintCostPerRun()).isEqualByComparingTo("200");
+
+        // a result stored before the blueprint cost was kept has nothing to take it from, and the project's defaults stand
+        jdbc.sql("UPDATE analysis_result SET breakdown = jsonb_set(breakdown, '{built}', "
+                + "(SELECT jsonb_agg(item - 'blueprintCostPerRun') FROM jsonb_array_elements(breakdown -> 'built') item)) "
+                + "WHERE analysis_id = (SELECT id FROM analysis WHERE public_id = :id)").param("id", id.value()).update();
+        assertThat(queries.offersFromMarked(owner, id).getFirst().terms()).isEmpty();
+    }
+
     @Test
     void aPolarizedWeaponNoContractOffersIsListedWithoutAMarginAndNotAsUnobtainable() {
         var owner = owner();
@@ -934,6 +961,42 @@ class AnalysisIT extends IntegrationTest {
         editing.delete(owner, id);
         assertThat(jdbc.sql("SELECT count(*) FROM analysis_mark m WHERE NOT EXISTS (SELECT 1 FROM analysis a WHERE a.id = m.analysis_id)")
                 .query(Long.class).single()).isZero();
+    }
+
+    /** Documentation/requirements/market-analysis.md, Marking items: what a project started from the marked items is given. */
+    @Test
+    void theMarkedItemsAreOfferedToAProjectWithWhatTheAnalysisBoughtBuiltAndWorkedOut() {
+        var owner = owner();
+        var id = editing.create(owner, "Goods", Set.of(2));
+        parts(owner, id, PartsMode.BUY);
+        runs.run(owner, id);
+        assertThat(queries.offersFromMarked(owner, id)).isEmpty();
+
+        editing.mark(owner, id, HAULER.value(), true);
+
+        var bought = queries.offersFromMarked(owner, id);
+        assertThat(bought).singleElement().satisfies(offer -> {
+            var row = row(owner, id, HAULER);
+            assertThat(offer.type()).isEqualTo(HAULER);
+            assertThat(offer.quantity()).isEqualTo(row.units());
+            // the component has a recipe, so it is a part; Tritanium is a material, and is not
+            assertThat(offer.boughtParts()).containsExactly(COMPONENT);
+            assertThat(offer.builtParts()).contains(HAULER).doesNotContain(COMPONENT);
+            assertThat(offer.analysisUnitCost()).isEqualByComparingTo(row.costPerUnit());
+            assertThat(offer.analysisMarginPercent()).isEqualByComparingTo(row.marginPercent());
+        });
+
+        // built instead: nothing is bought, and the component is among what was built
+        parts(owner, id, PartsMode.BUILD);
+        runs.run(owner, id);
+        assertThat(queries.offersFromMarked(owner, id)).singleElement().satisfies(offer -> {
+            assertThat(offer.boughtParts()).isEmpty();
+            assertThat(offer.builtParts()).contains(HAULER, COMPONENT);
+        });
+
+        // another account's analysis is as if it did not exist
+        var other = owner();
+        assertThatThrownBy(() -> queries.offersFromMarked(other, id)).isInstanceOf(AnalysisNotFoundException.class);
     }
 
     @Test

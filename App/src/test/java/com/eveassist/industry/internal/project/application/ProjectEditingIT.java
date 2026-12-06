@@ -161,6 +161,66 @@ class ProjectEditingIT extends IntegrationTest {
     }
 
     @Test
+    void aProjectStartsFromAnalysedItemsWithNoPlanAndKeepsTheAnalysisFigures() {
+        var owner = viewerFor(newSub());
+        var offers = java.util.List.of(
+                new com.eveassist.industry.ProjectItemOffer(HAULER, 4, Set.of(COMPONENT), Set.of(),
+                        new BigDecimal("1234.50"), new BigDecimal("12.3")),
+                new com.eveassist.industry.ProjectItemOffer(SECOND_SHIP, 2, Set.of(), Set.of(),
+                        new BigDecimal("99"), null));
+
+        var started = editing.startFrom(owner, new StartProjectFromItemsCommand(" From marks ", offers),
+                Map.of(TRITANIUM, quote(TRITANIUM, "5.00")));
+
+        var project = projects.find(owner, started.project()).orElseThrow();
+        assertThat(project.name()).isEqualTo("From marks");
+        assertThat(project.draft()).isTrue();
+        assertThat(project.products()).containsExactlyInAnyOrder(new PlanProduct(HAULER, 4), new PlanProduct(SECOND_SHIP, 2));
+        assertThat(project.boughtParts()).containsExactly(COMPONENT);
+        assertThat(project.prices()).containsOnlyKeys(TRITANIUM);
+        assertThat(project.analysisFigures()).containsOnlyKeys(HAULER, SECOND_SHIP);
+        assertThat(project.analysisFigures().get(HAULER).unitCost()).isEqualByComparingTo("1234.50");
+        assertThat(project.analysisFigures().get(HAULER).marginPercent()).isEqualByComparingTo("12.3");
+        assertThat(project.analysisFigures().get(SECOND_SHIP).marginPercent()).isNull();
+        assertThat(jdbc.sql("SELECT source_plan_id FROM project WHERE public_id = :id").param("id", started.project().value())
+                .query(Long.class).optional()).isEmpty();
+
+        // the figures belong to the product: taking it out takes them too, and a product added later has none
+        var removed = projects.find(owner, started.project()).orElseThrow();
+        removed.removeProduct(SECOND_SHIP);
+        projects.save(owner, removed);
+        assertThat(projects.find(owner, started.project()).orElseThrow().analysisFigures()).containsOnlyKeys(HAULER);
+    }
+
+    @Test
+    void anItemStartedFromAnalysedItemsIsMadeAsTheAnalysisCostedItNotAtTheDefaults() {
+        var owner = viewerFor(newSub());
+        var copy = new com.eveassist.industry.ProjectItemOffer.BuildTerms(0, 0, new BigDecimal("200"));
+        var offers = java.util.List.of(new com.eveassist.industry.ProjectItemOffer(HAULER, 2, Set.of(COMPONENT), Set.of(),
+                new BigDecimal("1"), null, Map.of(HAULER, copy, COMPONENT, copy, TRITANIUM, copy)));
+
+        var started = editing.startFrom(owner, new StartProjectFromItemsCommand("Terms", offers), Map.of());
+
+        var project = projects.find(owner, started.project()).orElseThrow();
+        assertThat(project.items().get(HAULER)).extracting(ProjectItem::source, ProjectItem::me, ProjectItem::te)
+                .containsExactly(BlueprintSource.TYPED, 0, 0);
+        assertThat(project.items().get(HAULER).blueprintCostPerRun()).isEqualByComparingTo("200");
+        assertThat(project.items()).as("a part the analysis bought is not built, so has no terms").doesNotContainKey(COMPONENT);
+    }
+
+    @Test
+    void startingFromItemsRefusesAnItemThatCannotBeBuilt() {
+        var owner = viewerFor(newSub());
+        var offers = java.util.List.of(new com.eveassist.industry.ProjectItemOffer(TRITANIUM, 1, Set.of(), Set.of(), null, null));
+
+        assertThatThrownBy(() -> editing.startFrom(owner, new StartProjectFromItemsCommand("Nope", offers), Map.of()))
+                .isInstanceOf(UnknownProductException.class);
+        assertThatThrownBy(() -> new StartProjectFromItemsCommand("Nope", java.util.List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new StartProjectFromItemsCommand("  ", offers)).isInstanceOf(InvalidProjectNameException.class);
+    }
+
+    @Test
     void aProductThePlanDidNotHaveIsAddedAndPricesAreTakenOnlyForItemsWithNone() {
         var owner = viewerFor(newSub());
         var id = emptyProject(owner);
@@ -312,6 +372,31 @@ class ProjectEditingIT extends IntegrationTest {
         var project = projects.find(owner, started.project()).orElseThrow();
         assertThat(project.prices()).containsKeys(TEST_DATACORE, OTHER_DATACORE, ACCELERANT, DRONE_BLUEPRINT);
         assertThat(project.prices().get(TRITANIUM).sell()).as("the plan's own price is kept").isEqualByComparingTo("5.00");
+    }
+
+    @Test
+    void startingFromAnalysedItemsFetchesTheirPricesCostsAndAsksNothingForAnItemThatCannotBeBuilt() {
+        var owner = viewerFor(newSub());
+        esi.reset();
+        inventionOrders();
+        droneCopyOffered(9_800_005, "50");
+        var offers = java.util.List.of(new com.eveassist.industry.ProjectItemOffer(FREIGHTER, 1, Set.of(), Set.of(FREIGHTER),
+                new BigDecimal("1000"), new BigDecimal("8.5")));
+
+        var started = entry.startFromItemsAndCost(owner, new StartProjectFromItemsCommand("From marks", offers));
+
+        assertThat(esi.asked()).contains(1020, 34, 4001, 4002, 4101);
+        var project = projects.find(owner, started.project()).orElseThrow();
+        assertThat(project.prices()).containsKeys(FREIGHTER, TRITANIUM, TEST_DATACORE, OTHER_DATACORE, ACCELERANT, DRONE_BLUEPRINT);
+        assertThat(project.analysisFigures().get(FREIGHTER).marginPercent()).isEqualByComparingTo("8.5");
+        assertThat(jdbc.sql("SELECT count(*) FROM project_costing c JOIN project p ON p.id = c.project_id WHERE p.public_id = :id")
+                .param("id", started.project().value()).query(Long.class).single()).as("it was costed").isPositive();
+
+        esi.reset();
+        var nothing = java.util.List.of(new com.eveassist.industry.ProjectItemOffer(TRITANIUM, 1, Set.of(), Set.of(), null, null));
+        assertThatThrownBy(() -> entry.startFromItemsAndCost(owner, new StartProjectFromItemsCommand("No", nothing)))
+                .isInstanceOf(UnknownProductException.class);
+        assertThat(esi.asked()).as("ESI is not asked for items that cannot be built").isEmpty();
     }
 
     @Test

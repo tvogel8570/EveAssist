@@ -17,6 +17,7 @@ import com.eveassist.industry.internal.project.domain.PriceSide;
 import com.eveassist.industry.internal.project.domain.Project;
 import com.eveassist.industry.internal.project.domain.ProjectBuilder;
 import com.eveassist.industry.internal.project.domain.ProjectConfig;
+import com.eveassist.industry.internal.project.domain.AnalysisFigures;
 import com.eveassist.industry.internal.project.domain.ProjectItem;
 import com.eveassist.industry.internal.project.domain.ProjectSettings;
 import com.eveassist.industry.internal.project.domain.ProjectSettings.QuoteMode;
@@ -90,7 +91,7 @@ public class JdbcProjectRepository implements ProjectRepository {
                 .optional();
         return row.map(project -> new Project(id, project.name(), project.version(), project.status(), project.lastQuoteNumber(),
                 project.archived(), withSkills(project.config(), skills(project.key())), products(project.key()), boughtParts(project.key()), items(project.key()),
-                prices(project.key()), typedPrices(project.key()), project.invention()));
+                prices(project.key()), typedPrices(project.key()), project.invention(), analysisFigures(project.key())));
     }
 
     private static ProjectInvention invention(ResultSet rs) throws SQLException {
@@ -115,6 +116,19 @@ public class JdbcProjectRepository implements ProjectRepository {
     public static ProjectConfig withSkills(ProjectConfig config, Map<TypeId, Integer> skills) {
         var builder = config.builder();
         return config.withBuilder(new ProjectBuilder(builder.industry(), builder.advancedIndustry(), builder.implantTimePercent(), skills));
+    }
+
+    private Map<TypeId, AnalysisFigures> analysisFigures(long projectKey) {
+        var figures = new HashMap<TypeId, AnalysisFigures>();
+        jdbc.sql("""
+                SELECT type_id, analysis_unit_cost, analysis_margin_percent FROM project_product
+                WHERE project_id = :p AND (analysis_unit_cost IS NOT NULL OR analysis_margin_percent IS NOT NULL)
+                """)
+                .param("p", projectKey)
+                .query((rs, n) -> figures.put(new TypeId(rs.getInt("type_id")),
+                        new AnalysisFigures(rs.getBigDecimal("analysis_unit_cost"), rs.getBigDecimal("analysis_margin_percent"))))
+                .list();
+        return figures;
     }
 
     private List<PlanProduct> products(long projectKey) {
@@ -236,7 +250,7 @@ public class JdbcProjectRepository implements ProjectRepository {
                 .query((rs, n) -> new long[] {rs.getLong("id"), rs.getLong("version")})
                 .optional();
         updated.ifPresent(row -> {
-            saveProducts(row[0], project.products());
+            saveProducts(row[0], project.products(), project.analysisFigures());
             saveBoughtParts(row[0], project.boughtParts());
             saveItems(row[0], owner, project.items());
             saveSkills(row[0], project.config().builder().skillLevels());
@@ -269,15 +283,20 @@ public class JdbcProjectRepository implements ProjectRepository {
         }
     }
 
-    private void saveProducts(long projectKey, List<PlanProduct> products) {
+    private void saveProducts(long projectKey, List<PlanProduct> products, Map<TypeId, AnalysisFigures> figures) {
         for (var product : products) {
+            var own = figures.get(product.type());
             jdbc.sql("""
-                    INSERT INTO project_product (project_id, type_id, quantity) VALUES (:p, :type, :quantity)
-                    ON CONFLICT (project_id, type_id) DO UPDATE SET quantity = excluded.quantity
+                    INSERT INTO project_product (project_id, type_id, quantity, analysis_unit_cost, analysis_margin_percent)
+                    VALUES (:p, :type, :quantity, :cost, :margin)
+                    ON CONFLICT (project_id, type_id) DO UPDATE SET quantity = excluded.quantity,
+                        analysis_unit_cost = excluded.analysis_unit_cost, analysis_margin_percent = excluded.analysis_margin_percent
                     """)
                     .param("p", projectKey)
                     .param("type", product.type().value())
                     .param("quantity", product.quantity())
+                    .param("cost", own == null ? null : own.unitCost(), Types.NUMERIC)
+                    .param("margin", own == null ? null : own.marginPercent(), Types.NUMERIC)
                     .update();
         }
         deleteOthers("project_product", "type_id", projectKey, products.stream().map(product -> product.type().value()).toList());

@@ -240,11 +240,16 @@ public class AnalysisRuns {
                 .toList();
         var built = cost.demands().stream().map(demand -> {
             // the terms its jobs were costed with, which a contract's blueprint changes
-            var efficiency = cost.jobs().stream().filter(job -> job.job().product().equals(demand.type())).findFirst()
-                    .orElseThrow().terms();
+            var jobs = cost.jobs().stream().filter(job -> job.job().product().equals(demand.type())).toList();
+            var efficiency = jobs.stream().findFirst().orElseThrow().terms();
+            // what a run was charged for the blueprint, so that a project started from the item can be costed the same way
+            var jobRuns = jobs.stream().mapToLong(job -> job.job().runs()).sum();
+            var blueprintCost = jobs.stream().map(job -> job.blueprintCost()).reduce(BigDecimal.ZERO, BigDecimal::add);
+            var perRun = jobRuns == 0 ? BigDecimal.ZERO
+                    : blueprintCost.divide(BigDecimal.valueOf(jobRuns), 6, java.math.RoundingMode.HALF_UP).stripTrailingZeros();
             return new AnalysisBreakdownV1.Built(demand.type().value(), name(demand.type()), demand.unitsNeeded(),
                     demand.unitsMade(), demand.runsNeeded(), efficiency.me(), efficiency.te(),
-                    offers.apply(demand.type()).pricedAt());
+                    offers.apply(demand.type()).pricedAt(), perRun.signum() == 0 ? BigDecimal.ZERO : perRun);
         }).toList();
         return new AnalysisResultItem(row,
                 new AnalysisBreakdownV1(lines, bought, built, result.salePrice(), settings.fees().percent(),

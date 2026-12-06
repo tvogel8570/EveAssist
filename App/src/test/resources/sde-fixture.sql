@@ -168,6 +168,21 @@ INSERT INTO sde."industryActivity" VALUES (2023, 1, 600);
 INSERT INTO sde."industryActivityMaterials" VALUES (2023, 1, 34, 20);
 INSERT INTO sde."industryActivityProbabilities" VALUES (2022, 8, 2023, 0.34);
 
+-- Two Tech II ships and a Tech II component both need, all invented from the drone's blueprint as the Interceptor is. The ships are in a
+-- top branch of their own; the component has no market group.
+INSERT INTO sde."invMarketGroups" VALUES (6, NULL, 'Zeta Capital Goods');
+INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published, "marketGroupID") VALUES
+    (1031, 1, 'Zeta Ship A', true, 6), (1032, 1, 'Zeta Ship B', true, 6);
+INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published) VALUES (1033, 1, 'Zeta Capital Part', true),
+    (2031, 4, 'Zeta Ship A Blueprint', true), (2032, 4, 'Zeta Ship B Blueprint', true), (2033, 4, 'Zeta Capital Part Blueprint', true);
+INSERT INTO sde."invMetaTypes" VALUES (1031, NULL, 2), (1032, NULL, 2), (1033, NULL, 2);
+INSERT INTO sde."industryActivityProducts" VALUES (2031, 1, 1031, 1), (2032, 1, 1032, 1), (2033, 1, 1033, 1),
+    (2022, 8, 2031, 1), (2022, 8, 2032, 1), (2022, 8, 2033, 1);
+INSERT INTO sde."industryActivity" VALUES (2031, 1, 600), (2032, 1, 600), (2033, 1, 600);
+INSERT INTO sde."industryActivityMaterials" VALUES (2031, 1, 34, 20), (2031, 1, 1033, 2), (2032, 1, 34, 20), (2032, 1, 1033, 2),
+    (2033, 1, 34, 30);
+INSERT INTO sde."industryActivityProbabilities" VALUES (2022, 8, 2031, 0.34), (2022, 8, 2032, 0.34), (2022, 8, 2033, 0.34);
+
 -- Structures, rigs and systems for facilities, with real ids and the values of the SDE of 2026-12-02. The bonuses are in the
 -- industry modifier sources: a structure's own attribute is a multiplier; a rig's bonus is read through its dogma effect,
 -- whose modifying attribute holds it in percent.

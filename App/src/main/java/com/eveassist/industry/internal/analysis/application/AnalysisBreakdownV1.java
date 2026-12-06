@@ -64,9 +64,19 @@ public record AnalysisBreakdownV1(
         }
     }
 
-    /** @param earlierPriceFrom when its blueprint is charged at an earlier contract price, when that was found */
+    /**
+     * @param earlierPriceFrom when its blueprint is charged at an earlier contract price, when that was found
+     * @param blueprintCostPerRun what a run was charged for the blueprint, as its jobs were costed (a bought copy's price per run, or
+     *        0); null for documents stored before 2026-12-06, which a project started from the item then cannot take it from
+     */
     public record Built(int typeId, String name, long unitsNeeded, long unitsMade, long runs, int me, int te,
-                        java.time.Instant earlierPriceFrom) {
+                        java.time.Instant earlierPriceFrom, BigDecimal blueprintCostPerRun) {
+
+        /** Without the blueprint cost, as before 2026-12-06. */
+        public Built(int typeId, String name, long unitsNeeded, long unitsMade, long runs, int me, int te,
+                     java.time.Instant earlierPriceFrom) {
+            this(typeId, name, unitsNeeded, unitsMade, runs, me, te, earlierPriceFrom, null);
+        }
     }
 
     /**

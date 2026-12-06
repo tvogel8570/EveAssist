@@ -34,7 +34,7 @@ class SdeIndustryDataIT extends IntegrationTest {
     void marketProductsAreWhatABlueprintMakesAndTheMarketSells() {
         // Tritanium is sold but nothing makes it, and the Second Ship is made but has no market group
         assertThat(sde.marketProducts()).containsExactlyInAnyOrder(HAULER, COMPONENT, ZETA_FREIGHTER, ZETA_SILO, ZETA_DRONE,
-                POLARIZED);
+                POLARIZED, new TypeId(1031), new TypeId(1032));
     }
 
     @Test
@@ -138,7 +138,8 @@ class SdeIndustryDataIT extends IntegrationTest {
     void theMarketTreeHasEveryBranchWithTheOneItIsIn() {
         assertThat(sde.marketGroups()).containsExactlyInAnyOrder(new MarketGroup(2, null, "Test Goods"),
                 new MarketGroup(1, 2, "Test Branch"), new MarketGroup(3, 2, "Empty Branch"),
-                new MarketGroup(4, null, "Other Goods"), new MarketGroup(5, null, "Sleeper Goods"));
+                new MarketGroup(4, null, "Other Goods"), new MarketGroup(5, null, "Sleeper Goods"),
+                new MarketGroup(6, null, "Zeta Capital Goods"));
     }
 
     @Test
