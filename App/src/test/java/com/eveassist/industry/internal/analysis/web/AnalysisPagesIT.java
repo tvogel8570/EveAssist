@@ -61,6 +61,9 @@ class AnalysisPagesIT extends IntegrationTest {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    com.eveassist.industry.internal.project.application.ProjectRepository projects;
+
     @BeforeEach
     void jitaPrices() {
         for (var table : new String[] {"market_history", "market_history_fetch"}) {
@@ -112,8 +115,57 @@ class AnalysisPagesIT extends IntegrationTest {
                 .param("implantTimePercent", "2");
     }
 
+    private long projectsOf(Viewer viewer) {
+        return jdbc.sql("SELECT count(*) FROM project WHERE owner_account_id = :owner").param("owner", viewer.accountId().value())
+                .query(Long.class).single();
+    }
+
     private static String address(AnalysisId id) {
         return "/analyses/" + id.value();
+    }
+
+    /** B opening A of documentation/mockups/analysis-start-project.html, with editable quantities (the developer, 2026-12-06). */
+    @Test
+    void theMarkedItemsStartAProjectAtTheQuantitiesTypedAndTheMarksStay() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var id = analysisOf(viewer, 2);
+        mvc.perform(posting(sub, address(id) + "/run"));
+        assertThat(page(sub, id)).contains("id=\"start-bar\"", "id=\"start-dialog-body\"").containsPattern("id=\"start-bar\"[^>]*class=\"[^\"]*hidden");
+        mvc.perform(posting(sub, address(id) + "/items/" + HAULER.value() + "/mark").param("marked", "true")).andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(
+                        org.hamcrest.Matchers.containsString("id=\"start-bar\"")));
+        assertThat(page(sub, id)).doesNotContainPattern("id=\"start-bar\"[^>]*class=\"[^\"]*hidden");
+
+        var dialog = page(sub, address(id) + "/start-project");
+        assertThat(dialog).contains("Start a project from 1 marked items", "Test Hauler", "name=\"quantity-" + HAULER.value() + "\"",
+                "value=\"Goods – ");
+
+        var location = mvc.perform(posting(sub, address(id) + "/start-project").param("name", " Haulers for Bob ")
+                        .param("quantity-" + HAULER.value(), "7"))
+                .andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
+
+        assertThat(location).startsWith("/projects/");
+        var project = projects.find(viewer, new com.eveassist.industry.ProjectId(UUID.fromString(location.substring("/projects/".length()))))
+                .orElseThrow();
+        assertThat(project.name()).isEqualTo("Haulers for Bob");
+        assertThat(project.products()).containsExactly(new com.eveassist.industry.internal.costing.domain.PlanProduct(HAULER, 7));
+        assertThat(project.analysisFigures()).containsOnlyKeys(HAULER);
+        assertThat(queries.marks(viewer, id)).containsOnlyKeys(HAULER.value());
+
+        // a quantity out of range or a blank name starts nothing, and says why on the analysis's page
+        mvc.perform(posting(sub, address(id) + "/start-project").param("name", "x").param("quantity-" + HAULER.value(), "0"))
+                .andExpect(redirectedUrl(address(id))).andExpect(flash().attribute("error", "quantity"));
+        mvc.perform(posting(sub, address(id) + "/start-project").param("name", " ").param("quantity-" + HAULER.value(), "1"))
+                .andExpect(redirectedUrl(address(id))).andExpect(flash().attribute("error", "projectName"));
+        mvc.perform(posting(sub, address(id) + "/start-project").param("name", "x").param("quantity-" + HAULER.value(), "many"))
+                .andExpect(redirectedUrl(address(id))).andExpect(flash().attribute("error", "invalid"));
+        assertThat(projectsOf(viewer)).isEqualTo(1);
+
+        // with nothing marked there is nothing to start
+        mvc.perform(posting(sub, address(id) + "/items/" + HAULER.value() + "/mark").param("marked", "false"));
+        mvc.perform(posting(sub, address(id) + "/start-project").param("name", "x")).andExpect(flash().attribute("error", "invalid"));
+        assertThat(projectsOf(viewer)).isEqualTo(1);
     }
 
     @Test

@@ -22,6 +22,9 @@ public record ProjectItemOffer(
         TypeId type, long quantity, Set<TypeId> boughtParts, Set<TypeId> builtParts, BigDecimal analysisUnitCost,
         BigDecimal analysisMarginPercent) {
 
+    /** The most a project holds of one product. */
+    public static final long MAX_QUANTITY = 1_000_000;
+
     public ProjectItemOffer {
         boughtParts = Set.copyOf(boughtParts);
         builtParts = Set.copyOf(builtParts);

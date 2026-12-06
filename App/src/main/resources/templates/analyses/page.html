@@ -316,7 +316,21 @@
         </div>
         </form>
     </section>
+
+    <!--/* B opening A (documentation/mockups/analysis-start-project.html, the developer, 2026-12-06): a bar that stays at the foot of the page
+         while items are marked, and a dialog the bar's button fills in with the review. */-->
+    <th:block th:if="${panel != null}"><div th:replace="~{analyses/page :: startBar(${analysis.id.value}, ${panel.marked}, false)}"></div></th:block>
+    <dialog id="start-dialog" class="modal"><div id="start-dialog-body" class="modal-box max-w-3xl"></div></dialog>
 </main>
+<!--/* The bar that offers a project from the marked items; hidden while none is marked, drawn again out of band when a mark changes. */-->
+<div th:fragment="startBar(analysisId, count, oob)" id="start-bar" th:attr="hx-swap-oob=${oob} ? 'true' : null"
+     class="sticky bottom-0 z-20 mt-3 flex flex-wrap items-center gap-3 rounded-box bg-base-300 px-4 py-2 shadow"
+     th:classappend="${count == 0} ? 'hidden'">
+    <span class="text-sm"><b id="start-count" th:text="${count}">3</b> <span th:text="#{analysis.start.marked}">marked</span></span>
+    <button id="start-project" class="btn btn-sm btn-primary" type="button" th:text="#{analysis.start.button}"
+            th:attr="hx-get=@{/analyses/{id}/start-project(id=${analysisId})}" hx-target="#start-dialog-body" hx-swap="innerHTML">Start a project</button>
+    <span class="text-xs opacity-60" th:text="#{analysis.start.prices}">Costed with today's Jita prices</span>
+</div>
 <!--/* The star that marks an item to come back to or to build (documentation/requirements/market-analysis.md, Marking items). It
      toggles the mark at once and draws itself again; "consume" keeps the click from opening the row it sits in. */-->
 <button th:fragment="markButton(analysisId, typeId, view)" type="button" th:id="'mark-' + ${typeId}"
@@ -336,6 +350,7 @@
     <button th:replace="~{analyses/page :: markButton(${markAnalysis}, ${markType}, ${markView})}"></button>
     <span th:replace="~{analyses/page :: markedCount('panel-marked-count', ${markedTotal}, true)}"></span>
     <span th:replace="~{analyses/page :: markedCount('chip-marked-count', ${markedTotal}, true)}"></span>
+    <div th:replace="~{analyses/page :: startBar(${markAnalysis}, ${markedTotal}, true)}"></div>
 </th:block>
 <!--/* The icon of a category of warning: ⛔ no figure, ≈ rough, ↑ market, each in its colour. */-->
 <span th:fragment="warningIcon(category)" class="inline-block w-4 text-center font-bold" aria-hidden="true"

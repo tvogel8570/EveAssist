@@ -16,6 +16,12 @@ import com.eveassist.industry.internal.analysis.domain.SellingBasis;
 import com.eveassist.industry.internal.facility.application.FacilityListing;
 import com.eveassist.industry.internal.facility.application.FacilityNotFoundException;
 import com.eveassist.industry.internal.facility.application.FacilityQueries;
+import com.eveassist.industry.internal.project.application.InvalidProjectNameException;
+import com.eveassist.industry.internal.project.application.ProjectEntry;
+import com.eveassist.industry.internal.project.application.StartProjectFromItemsCommand;
+import com.eveassist.industry.internal.shared.application.UnknownProductException;
+import com.eveassist.industry.internal.shared.domain.InvalidQuantityException;
+import com.eveassist.industry.ProjectItemOffer;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.math.BigDecimal;
@@ -56,9 +62,11 @@ class AnalysisController {
     private final AnalysisRuns runs;
     private final FacilityQueries facilities;
     private final org.springframework.context.MessageSource messages;
+    private final ProjectEntry projects;
 
     AnalysisController(AnalysisQueries queries, AnalysisEditing editing, AnalysisRuns runs, FacilityQueries facilities,
-            org.springframework.context.MessageSource messages) {
+            org.springframework.context.MessageSource messages, ProjectEntry projects) {
+        this.projects = projects;
         this.queries = queries;
         this.editing = editing;
         this.runs = runs;
@@ -241,6 +249,50 @@ class AnalysisController {
         return "redirect:/analyses";
     }
 
+    /**
+     * The dialog that starts a project from the marked items: the name, and each item with the quantity the analysis made, which can
+     * be changed here (documentation/mockups/analysis-start-project.html, B opening A, the developer, 2026-12-06).
+     */
+    @GetMapping("/{id}/start-project")
+    String startProjectDialog(Viewer viewer, @PathVariable UUID id, Model model) {
+        var analysisId = new AnalysisId(id);
+        var overview = queries.get(viewer, analysisId);
+        var offers = queries.offersFromMarked(viewer, analysisId);
+        var names = new HashMap<Integer, String>();
+        queries.rows(viewer, analysisId).forEach(row -> names.put(row.typeId(), row.name()));
+        model.addAttribute("analysisId", id);
+        model.addAttribute("offers", offers.stream().map(offer -> new StartItem(offer.type().value(), names.get(offer.type().value()),
+                offer.quantity(), offer.analysisUnitCost(), offer.analysisMarginPercent(), offer.boughtParts().size())).toList());
+        model.addAttribute("maxQuantity", ProjectItemOffer.MAX_QUANTITY);
+        model.addAttribute("leftOut", queries.marks(viewer, analysisId).size() - offers.size());
+        model.addAttribute("projectName", overview.analysis().name() + " – " + java.time.LocalDate.now(java.time.ZoneOffset.UTC));
+        return "analyses/start-project :: body";
+    }
+
+    /**
+     * Starts the project from the items marked now, at the quantities typed, and opens it. An item marked since the dialog opened
+     * has no quantity typed and takes the analysis's. The marks stay.
+     */
+    @PostMapping("/{id}/start-project")
+    String startProject(Viewer viewer, @PathVariable UUID id, @RequestParam String name, @RequestParam Map<String, String> form) {
+        var analysisId = new AnalysisId(id);
+        var offers = queries.offersFromMarked(viewer, analysisId).stream().map(offer -> {
+            var typed = form.get("quantity-" + offer.type().value());
+            return typed == null ? offer : new ProjectItemOffer(offer.type(), quantity(typed), offer.boughtParts(), offer.builtParts(),
+                    offer.analysisUnitCost(), offer.analysisMarginPercent());
+        }).toList();
+        var started = projects.startFromItemsAndCost(viewer, new StartProjectFromItemsCommand(name, offers));
+        return "redirect:/projects/" + started.project().value();
+    }
+
+    private static long quantity(String typed) {
+        try {
+            return Long.parseLong(typed.strip());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Not a quantity: " + typed, e);
+        }
+    }
+
     @ExceptionHandler(AnalysisNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     String notFound() {
@@ -250,7 +302,8 @@ class AnalysisController {
     /** What was asked cannot be done: nothing is written, and the analysis's page says why. */
     @ExceptionHandler({IllegalArgumentException.class, MethodArgumentTypeMismatchException.class, BindException.class,
             FacilityNotFoundException.class, AnalysisChangedException.class, InvalidAnalysisNameException.class,
-            MarketDataNotReadyException.class, AnalysisAlreadyRunningException.class,
+            MarketDataNotReadyException.class, AnalysisAlreadyRunningException.class, InvalidProjectNameException.class,
+            InvalidQuantityException.class, UnknownProductException.class,
             org.springframework.web.bind.MissingServletRequestParameterException.class})
     String refused(Exception problem, HttpServletRequest request, HttpServletResponse response) {
         var error = switch (problem) {
@@ -259,6 +312,9 @@ class AnalysisController {
             case InvalidAnalysisNameException e -> "name";
             case MarketDataNotReadyException e -> "notReady";
             case AnalysisAlreadyRunningException e -> "running";
+            case InvalidProjectNameException e -> "projectName";
+            case InvalidQuantityException e -> "quantity";
+            case UnknownProductException e -> "unknownItem";
             default -> "invalid";
         };
         RequestContextUtils.getOutputFlashMap(request).put("error", error);

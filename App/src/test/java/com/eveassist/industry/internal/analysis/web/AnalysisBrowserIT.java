@@ -193,6 +193,37 @@ class AnalysisBrowserIT extends IntegrationTest {
         assertThat(page.textContent("#panel-marked-count")).isEqualTo("0");
     }
 
+    /** B opening A of documentation/mockups/analysis-start-project.html (the developer, 2026-12-06). */
+    @Test
+    void theBarOffersAProjectFromTheMarkedItemsAndTheDialogStartsItAtTheQuantityTyped() {
+        page.check("#branch-2");
+        page.click("#save-settings");
+        page.locator("#analysis-done").waitFor();
+        page.click("#run-analysis");
+        page.locator("#result-table").waitFor();
+        assertThat(page.locator("#start-bar").isVisible()).as("nothing is marked").isFalse();
+
+        page.click("#mark-1001");
+        page.locator("#start-bar").waitFor();
+        assertThat(page.textContent("#start-count")).isEqualTo("1");
+        assertThat(page.locator("#start-dialog[open]").count()).isZero();
+
+        page.click("#start-project");
+        page.locator("#start-dialog[open]").waitFor();
+        assertThat(page.textContent("#start-items")).contains("Test Hauler");
+        // cancelling closes it and starts nothing
+        page.click("#start-cancel");
+        assertThat(page.locator("#start-dialog[open]").count()).as("the dialog fades out, so its open attribute says it is closed").isZero();
+
+        page.click("#start-project");
+        page.locator("#start-dialog[open]").waitFor();
+        page.fill("input[name=quantity-1001]", "3");
+        page.fill("#start-name", "Haulers for Bob");
+        page.click("#start-confirm");
+        page.waitForURL(java.util.regex.Pattern.compile(".*/projects/[0-9a-f-]{36}"));
+        assertThat(page.textContent("body")).contains("Haulers for Bob");
+    }
+
     @Test
     void choosingASellingBasisFillsInItsFeesAndTheyCanBeOverwritten() {
         page.click("#costing-section > summary");

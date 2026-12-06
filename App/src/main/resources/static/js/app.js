@@ -416,6 +416,18 @@
             && window.scrollY > 0 && filter.getBoundingClientRect().top < 1);
     });
 
+    // The dialog that starts a project from the marked items is filled in by htmx, and opened when it has arrived.
+    document.addEventListener('htmx:after:swap', event => {
+        const {target} = event.detail.ctx;
+        if (target?.id === 'start-dialog-body') {
+            target.closest('dialog')?.showModal();
+        }
+    });
+
+    document.addEventListener('click', event => {
+        event.target.closest?.('[data-close-dialog]')?.closest('dialog')?.close();
+    });
+
     // A form that says data-autosave is saved when a field of it is left changed, with no button.
     document.addEventListener('change', event => {
         const form = event.target.form;

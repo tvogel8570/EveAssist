@@ -29,7 +29,7 @@ import org.jmolecules.ddd.annotation.Identity;
 @AggregateRoot
 public class Project {
 
-    private static final long MAX_QUANTITY = 1_000_000;
+    private static final long MAX_QUANTITY = com.eveassist.industry.ProjectItemOffer.MAX_QUANTITY;
 
     @Identity
     private final ProjectId id;

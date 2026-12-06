@@ -151,7 +151,7 @@ public class AnalysisQueries {
             var bought = breakdown.bought().stream().map(item -> new TypeId(item.typeId()))
                     .filter(type -> sde.recipeFor(type).isPresent()).collect(Collectors.toSet());
             var built = breakdown.built().stream().map(item -> new TypeId(item.typeId())).collect(Collectors.toSet());
-            offers.add(new ProjectItemOffer(new TypeId(row.typeId()), row.units(), bought, built, row.costPerUnit(),
+            offers.add(new ProjectItemOffer(new TypeId(row.typeId()), Math.min(row.units(), ProjectItemOffer.MAX_QUANTITY), bought, built, row.costPerUnit(),
                     row.marginPercent()));
         }
         return offers;

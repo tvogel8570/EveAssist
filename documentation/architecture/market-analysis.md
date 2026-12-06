@@ -464,7 +464,10 @@ The rest of this section is **not built**: sorting, the breakdown panel and its 
   since `project` may not use `analysis`: it also lists the parts the analysis built, so that
   `ProjectEditing.boughtForAll` can leave a part built when any item built it. **Built 2026-12-06 (step 1):** the migration, `ProjectItemOffer`,
   `StartProjectFromItemsCommand`, `startFrom` and `AnalysisFigures`, with `StartFromItemsTest` and `ProjectEditingIT`. **Step 2** (`AnalysisQueries.offersFromMarked`) and **step 3** (`ProjectEntry.startFromItemsAndCost`, which fetches the prices of everything the
-  items need, current ones and not the analysis's, then costs) are built too, so a project's cost can differ a little from the figures it keeps. A quantity over a project's
+  items need, current ones and not the analysis's, then costs) are built too, so a project's cost can differ a little from the figures it keeps. **Step 4** (the page, chosen from [the mockup](../mockups/analysis-start-project.html): option B opening A, with editable quantities) is built:
+  a bar at the foot of the analysis page while items are marked, `GET /analyses/{id}/start-project` for the dialog and `POST` to start, then the project opens.
+  The post takes the items marked at that moment and the quantities typed, so an item marked since the dialog opened takes the analysis's quantity. A quantity
+  outside 1 to 1,000,000 is refused by the command before anything is priced (a 0 divided by zero in the recipes). A quantity over a project's
   limit of 1,000,000 is refused by `InvalidQuantityException`; the analysis's step must clamp or say so. Missing prices are fetched between two short transactions, as `PlanEntry.addProduct`
   does. **Prices (changed 2026-12-06, the developer): current Jita prices fetched when the project starts, not the ones the analysis used.** The
   breakdown holds one unit price for each bought item, and a project needs both sides of every price, so copying them would price the project

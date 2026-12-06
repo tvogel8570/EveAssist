@@ -47,4 +47,14 @@ class StartFromItemsTest {
 
         assertThat(bought).isEmpty();
     }
+
+    @Test
+    void aQuantityOutsideWhatAProjectHoldsIsRefusedBeforeAnythingIsPriced() {
+        for (long quantity : new long[] {0, -1, ProjectItemOffer.MAX_QUANTITY + 1}) {
+            var offers = List.of(new ProjectItemOffer(SHIP, quantity, Set.of(), Set.of(), null, null));
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new StartProjectFromItemsCommand("Name", offers))
+                    .isInstanceOf(com.eveassist.industry.internal.shared.domain.InvalidQuantityException.class);
+        }
+        new StartProjectFromItemsCommand("Name", List.of(new ProjectItemOffer(SHIP, ProjectItemOffer.MAX_QUANTITY, Set.of(), Set.of(), null, null)));
+    }
 }
