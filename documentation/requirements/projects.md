@@ -116,6 +116,11 @@ Decided with the developer on 2026-11-17, and made exact on 2026-11-18 (the lock
 
 - **Start project** on a plan copies it. The plan is not changed, and one plan can have many projects. The plan provides the project's
   **initial** products and prices. After that the project is its own: a change to the plan, or deleting it, does not reach the project.
+- **Start from marked items** (the developer, 2026-12-06): a project can also be started **without a plan**, from the items marked in a
+  market analysis ([Marking items](market-analysis.md#marking-items)). It is one multi-item project, with the quantity the analysis made of each item (`unitsMade`), the
+  analysis's settings and prices, and the parts the analysis bought marked buy. It keeps each item's **cost and profit as the
+  analysis found them**, to compare, and **no link back** to the analysis. It has no source plan, as a project whose plan was
+  deleted has none.
 - **Draft.** The project can be changed freely: **its products (including ones the plan does not have)**, blueprints, facilities, builder, rates,
   price side, margin. It has **its own prices**, copied from the plan at start. It costs again on demand, and prices change only when the user asks
   (see [Market and logistics](market-logistics.md#price-source)).

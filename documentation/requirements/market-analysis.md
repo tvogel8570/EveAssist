@@ -256,19 +256,22 @@ in for the time before collection starts.
 
 - **Open the breakdown**: materials, job costs, fees, the prices used and the warnings, so the user can check why the
   item ranks where it does.
-- **Start a project** for the item, with the analysis's settings and **the prices it used** copied, and **the parts it bought**
-  marked buy (see [Build or buy carried over](#build-or-buy-carried-over)). Today a project starts from a plan, so this is a
-  second way to start one.
+- **Start a project** from the marked items (see [Marking items](#marking-items)), with the analysis's settings and **the prices
+  it used** copied, and **the parts it bought** marked buy (see [Build or buy carried over](#build-or-buy-carried-over)). A
+  project no longer needs a plan first; a plan is a second, optional way to keep the items.
 - **Export CSV** of the whole ranking.
 
-Adding an item to a plan from the result was not asked for at first. The developer asked for a way to choose items to build on
+Starting a project from the result was not asked for at first. The developer asked for a way to choose items to build on
 2026-12-04 (see [Marking items](#marking-items)).
 
 ## Marking items
 
-Decided with the developer on 2026-12-04, from four options: a project per item (the "Start a project" above), adding items to a
-plan, marking items in the analysis, and one project from several items. **Marking comes first, then adding the marked items to a
-plan.** A plan then starts projects as it does today. Before items go to a plan or a project, **plans and projects cost invention**
+Decided with the developer on 2026-12-04, from four options: a project per item, adding items to a plan, marking items in the
+analysis, and one project from several items. **Marking comes first.** The order after it was changed on 2026-12-06: **marking, then a
+project, then (optional) a plan.** The first decision put a plan between the marks and the project, which is one more step for a
+user who knows what to build, and a plan costs at ME 10 / TE 20 and cannot carry what the analysis chose per item, so a project
+made through it would not match the analysis that found the items. A plan stays as the way to keep a recipe, and a project still
+starts from one as today. Before items go to a project or a plan, **plans and projects cost invention**
 (the developer chose this over a warning or Tech I only): until then an invented item would be costed there as if its blueprint
 were owned, and its cost would not match the analysis.
 
@@ -281,9 +284,19 @@ were owned, and its cost would not match the analysis.
 - A mark is **the user's note on the result**, not an edit of what is run: it does not make the result out of date.
 - Marks are what the user chose, so they are **in the account export** and deleted with the analysis and the account. Support may
   not read them, as the other analysis tables.
-- **Next:** add the marked items to a plan (new or existing), once plans and projects cost invention. The parts the analysis
-  bought for them are marked buy in the plan, and so in the projects it starts
-  ([Build or buy carried over](#build-or-buy-carried-over)).
+- **Next, decided 2026-12-06:** **one project from all the items marked at the moment the user chooses "Start a project"**, a
+  multi-item project, with no plan first. The invention costing it needs is built.
+  - **Quantity:** the item's `unitsMade` in the analysis (decided 2026-12-06), changeable on the project afterwards.
+  - **What it carries from the analysis:** the analysis's settings, the prices it used, and the parts it bought marked buy
+    ([Build or buy carried over](#build-or-buy-carried-over)).
+  - **What it keeps for comparison:** each item's **cost and profit (margin) as the analysis worked them out**, stored on the
+    project's item as figures, so the project page can show them beside its own. **There is no link back** to the analysis: the
+    project does not name it, so deleting or running the analysis again changes nothing in the project, and the export and
+    account deletion gain no new relation.
+  - **Marks stay** after the project starts (decided 2026-12-06), since a mark is the user's note on the result. Clearing them is
+    the user's choice.
+  - **Later and optional:** the same marked items added to a plan (new or existing), or a plan saved from a project, for the user
+    who wants a recipe to reuse. Its rule for a part bought for one item and built for another is under [Build or buy carried over](#build-or-buy-carried-over).
 
 ### Build or buy carried over
 
@@ -297,8 +310,9 @@ market than built, and the project built them, as it builds every part not marke
 - What the analysis built stays built, and the user can still change either in the plan or the project afterwards.
 - The plan or project then costs with its own prices, so a part that has become cheaper to build since is not switched back on
   its own.
-- **Open:** in a plan of several items, one part can have been bought for one item and built for another, while a plan buys or
-  builds a part for all its items. Which wins is to be decided when this is built.
+- **Several items (decided with the developer, 2026-12-06):** one part can have been bought for one item and built for another,
+  while a project or a plan buys or builds a part for all its items. **A part is marked buy only when every item that uses it
+  bought it**; otherwise it stays built. So the result is never cheaper than the analysis said.
 
 ## The page
 

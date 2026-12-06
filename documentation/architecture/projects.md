@@ -39,7 +39,8 @@ They are easy to confuse, so each has its own name in the tables and the code:
 ## Shape
 
 A **project** is an aggregate owned by one account, in one of two states: **Draft** (editable) or **Quoted** (locked). *Start project* copies a
-plan into a new Draft, and the plan is not changed afterwards. *Issue quote* freezes the Draft as a numbered **quote** and locks the project.
+plan into a new Draft, and the plan is not changed afterwards. A Draft can also start **without a plan**, from the items marked in an analysis
+(decided 2026-12-06, [Market analysis](market-analysis.md#from-a-row-of-the-result); not built). *Issue quote* freezes the Draft as a numbered **quote** and locks the project.
 *New version from this quote* copies that quote back into the project's tables and makes it a Draft again, and the earlier quote stays as sent.
 **Archived** is a separate flag and does not change the state.
 
