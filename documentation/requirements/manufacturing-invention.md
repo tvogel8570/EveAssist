@@ -151,6 +151,14 @@ place to see and work with them, like the blueprint window in the game.
   own and uses more materials, and an item with a small base quantity gets no ME saving at all (a job never uses less
   than one of a material for each run). The page says so. In a project, each built item has its own job size and the
   materials are worked out per job.
+- **Invented items in a plan** (the developer, 2026-12-05 and 2026-12-06; decision P1 of
+  [Invention in plans and projects](../architecture/invention-in-plans-and-projects.md#plans)). An item whose blueprint is
+  invented is built from invented copies instead: at the copy's ME and TE (2 and 4 plus the decryptor's), **one job per
+  copy**, each rounded up on its own, from the whole attempts expected to give the copies. The attempts' datacores,
+  decryptors and Tech I copies bought from contracts are in the materials to buy. The decryptor is the one that makes the
+  plan cheapest, and the plan has no copying or invention fees, so it costs these items a little less than an analysis does.
+  The page says so. Runs needed shows the decryptor, the attempts and the copies of each such item, and its time is at the
+  copy's TE.
 - **Runs needed.** The plan has a section that lists, for each product and each part marked build, the total runs needed:
   the units the plan needs of it (for a product, the units asked for; for a part, the sum over everything that uses it)
   divided by the units one run makes, rounded up. Next to the runs it shows the units needed, the units made, the

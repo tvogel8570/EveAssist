@@ -100,13 +100,17 @@
         <h2 class="font-semibold grow" th:text="#{plan.runs}">Runs needed</h2>
         <span class="badge badge-ghost badge-sm" th:text="${#lists.size(runs)}">0</span></summary>
     <p class="text-xs opacity-70 mb-1" th:text="#{plan.runsHint}">Runs</p>
+    <p id="runs-invention-note" class="text-xs opacity-70 mb-1" th:if="${!#lists.isEmpty(runs.?[invented])}" th:text="#{plan.runsInvented}">Invented</p>
     <p id="no-runs" class="opacity-70 my-2" th:if="${#lists.isEmpty(runs)}" th:text="#{plan.runsNone}">Nothing is built yet.</p>
-    <div class="overflow-x-auto" th:unless="${#lists.isEmpty(runs)}">
+    <div class="overflow-x-auto" th:unless="${#lists.isEmpty(runs)}" th:with="anyInvented=${!#lists.isEmpty(runs.?[invented])}">
         <table class="table table-sm">
             <thead>
             <tr>
                 <th th:text="#{plan.item}">Item</th>
                 <th class="num" th:text="#{plan.runsBlueprint}">Runs</th>
+                <th th:if="${anyInvented}" th:text="#{plan.runsDecryptor}">Decryptor</th>
+                <th class="num" th:if="${anyInvented}" th:text="#{plan.runsAttempts}">Attempts</th>
+                <th class="num" th:if="${anyInvented}" th:text="#{plan.runsCopies}">Copies</th>
                 <th class="num" th:text="#{plan.runsNeeded}">Needed</th>
                 <th class="num" th:text="#{plan.runsMade}">Made</th>
                 <th class="num" th:text="#{plan.runsSurplus}">Surplus</th>
@@ -117,6 +121,11 @@
             <tr th:each="line : ${runs}" th:id="'run-' + ${line.typeId}">
                 <td th:classappend="${line.product} ? 'font-medium'" th:text="${line.name}">Item</td>
                 <td class="num" th:text="${#numbers.formatInteger(line.runs, 1, 'COMMA')}">1</td>
+                <th:block th:if="${anyInvented}">
+                <td th:classappend="${!line.invented} ? 'opacity-60'" th:text="${!line.invented} ? '–' : (${line.decryptor} ?: #{plan.runsNoDecryptor})">–</td>
+                <td class="num" th:classappend="${!line.invented} ? 'opacity-60'" th:text="${line.invented} ? ${#numbers.formatInteger(line.attempts, 1, 'COMMA')} : '–'">–</td>
+                <td class="num" th:classappend="${!line.invented} ? 'opacity-60'" th:text="${line.invented} ? ${#numbers.formatInteger(line.copies, 1, 'COMMA')} : '–'">–</td>
+                </th:block>
                 <td class="num" th:text="${#numbers.formatInteger(line.quantity, 1, 'COMMA')}">1</td>
                 <td class="num" th:text="${#numbers.formatInteger(line.unitsMade, 1, 'COMMA')}">1</td>
                 <td class="num" th:text="${#numbers.formatInteger(line.surplus, 1, 'COMMA')}">0</td>

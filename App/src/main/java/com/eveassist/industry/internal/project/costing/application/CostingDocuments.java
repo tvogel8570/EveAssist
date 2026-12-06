@@ -65,8 +65,13 @@ final class CostingDocuments {
         return lines;
     }
 
+    /**
+     * @param inventionInputs the datacores, decryptors and bought Tech I copies of the invented copies used, whose prices are kept
+     *        with those of what the project buys, since they are not among its bought items
+     */
     static TraceDocumentV1 trace(
-            ProjectCostResult result, Project project, Map<TypeId, BigDecimal> adjusted, String appCommit, Instant costedAt) {
+            ProjectCostResult result, Project project, Map<TypeId, BigDecimal> adjusted, String appCommit, Instant costedAt,
+            java.util.Collection<TypeId> inventionInputs) {
         var config = project.config();
         var settings = config.settings();
         var inputs = new TraceDocumentV1.Inputs(name(config.priceSide()), settings.iskPerHour(), settings.iskPerCubicMeter(),
@@ -78,6 +83,7 @@ final class CostingDocuments {
         var priced = new TreeSet<Integer>(Comparator.naturalOrder());
         cost.bought().forEach(item -> priced.add(item.type().value()));
         project.products().forEach(product -> priced.add(product.type().value()));
+        inventionInputs.forEach(type -> priced.add(type.value()));
         var unitPrices = new ArrayList<TraceDocumentV1.UnitPrice>();
         for (var type : priced) {
             var price = project.prices().get(new TypeId(type));

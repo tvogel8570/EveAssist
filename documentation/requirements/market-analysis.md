@@ -256,7 +256,8 @@ in for the time before collection starts.
 
 - **Open the breakdown**: materials, job costs, fees, the prices used and the warnings, so the user can check why the
   item ranks where it does.
-- **Start a project** for the item, with the analysis's settings and **the prices it used** copied. Today a project starts from a plan, so this is a
+- **Start a project** for the item, with the analysis's settings and **the prices it used** copied, and **the parts it bought**
+  marked buy (see [Build or buy carried over](#build-or-buy-carried-over)). Today a project starts from a plan, so this is a
   second way to start one.
 - **Export CSV** of the whole ranking.
 
@@ -280,7 +281,24 @@ were owned, and its cost would not match the analysis.
 - A mark is **the user's note on the result**, not an edit of what is run: it does not make the result out of date.
 - Marks are what the user chose, so they are **in the account export** and deleted with the analysis and the account. Support may
   not read them, as the other analysis tables.
-- **Next:** add the marked items to a plan (new or existing), once plans and projects cost invention.
+- **Next:** add the marked items to a plan (new or existing), once plans and projects cost invention. The parts the analysis
+  bought for them are marked buy in the plan, and so in the projects it starts
+  ([Build or buy carried over](#build-or-buy-carried-over)).
+
+### Build or buy carried over
+
+Asked for by the developer on 2026-12-06, after comparing a project of 10 Arazu with the analysis that found it. The two cost
+the invented copies the same to the cent. The project still cost 991,136 ISK a unit more, only because the analysis (parts:
+*cheapest*) bought the Celestis hull, the Magnetometric Sensor Clusters and the R.A.M.- Starship Tech, which were cheaper on the
+market than built, and the project built them, as it builds every part not marked buy.
+
+- When items leave an analysis for a plan or a project, **each part the analysis bought for them is marked buy** there: every
+  part under *buy*, and under *cheapest* each part whose market price was lower. Under *build*, nothing is marked.
+- What the analysis built stays built, and the user can still change either in the plan or the project afterwards.
+- The plan or project then costs with its own prices, so a part that has become cheaper to build since is not switched back on
+  its own.
+- **Open:** in a plan of several items, one part can have been bought for one item and built for another, while a plan buys or
+  builds a part for all its items. Which wins is to be decided when this is built.
 
 ## The page
 

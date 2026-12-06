@@ -619,6 +619,16 @@ class ProjectQuotingIT extends IntegrationTest {
             assertThat(attempt.invention().jobFee()).isEqualByComparingTo("0.04");
             assertThat(attempt.invention().sccSurcharge()).isEqualByComparingTo("0.016");
         });
+        // and keeps the prices the attempt was bought with, which a refresh replaces in the project: the drone's two datacores
+        // and its contract copy, but not the Accelerant, which was priced and not used, nor the hauler's blueprint, a source not used
+        var prices = new java.util.HashMap<Integer, com.eveassist.industry.internal.project.costing.application.TraceDocumentV1.UnitPrice>();
+        queries.trace(owner, id, 1).unitPrices().forEach(price -> prices.put(price.type(), price));
+        assertThat(prices.get(4001).sell()).isEqualByComparingTo("100000");
+        assertThat(prices.get(4001).buy()).isEqualByComparingTo("90000");
+        assertThat(prices.get(4002).sell()).isEqualByComparingTo("50000");
+        assertThat(prices.get(2022).sell()).isEqualByComparingTo("10");
+        assertThat(prices.get(4001).asOf()).isNotNull();
+        assertThat(prices).doesNotContainKeys(4101, 2001);
     }
 
     @Test

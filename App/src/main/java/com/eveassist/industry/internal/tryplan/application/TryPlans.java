@@ -10,6 +10,7 @@ import com.eveassist.industry.internal.plan.domain.Plan;
 import com.eveassist.industry.internal.shared.application.UnknownProductException;
 import com.eveassist.market.JitaQuote;
 import com.eveassist.market.MarketService;
+import com.eveassist.industry.internal.costing.application.InventionInputs;
 import com.eveassist.sde.ItemType;
 import com.eveassist.sde.SdeService;
 import com.eveassist.sde.TypeId;
@@ -45,11 +46,14 @@ public class TryPlans {
 
     private final PlanCostings costings;
     private final MarketService market;
+    private final InventionInputs inventions;
     private final PriceFetchLimits limits;
     private final SdeService sde;
     private final Clock clock;
 
-    TryPlans(PlanCostings costings, MarketService market, PriceFetchLimits limits, SdeService sde, Clock clock) {
+    TryPlans(PlanCostings costings, MarketService market, InventionInputs inventions, PriceFetchLimits limits, SdeService sde,
+            Clock clock) {
+        this.inventions = inventions;
         this.costings = costings;
         this.market = market;
         this.limits = limits;
@@ -128,9 +132,13 @@ public class TryPlans {
 
     private TryResult result(Plan plan, Visitor visitor, PlanProduct removed, String notice) {
         var needed = costings.requiredTypes(plan.products());
-        var quotes = new HashMap<TypeId, JitaQuote>(market.storedPrices(needed).quotes());
+        // Tech I copies are priced from the stored contracts, which asks ESI nothing, so they do not count against the limits
+        var contracts = needed.stream().filter(inventions::pricedFromContracts).toList();
+        var quotes = new HashMap<TypeId, JitaQuote>(market.storedPrices(needed.stream()
+                .filter(type -> !inventions.pricedFromContracts(type)).toList()).quotes());
+        quotes.putAll(inventions.contractPrices(contracts));
         var unpriced = new LinkedHashSet<TypeId>();
-        var missing = needed.stream().filter(type -> !quotes.containsKey(type))
+        var missing = needed.stream().filter(type -> !quotes.containsKey(type) && !contracts.contains(type))
                 .sorted(Comparator.comparingInt(TypeId::value)).toList();
         if (!missing.isEmpty()) {
             int allowed = limits.take(visitor.address(), missing.size());

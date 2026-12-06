@@ -1,6 +1,7 @@
 package com.eveassist.industry.internal.project.application;
 
 import com.eveassist.identity.Viewer;
+import com.eveassist.industry.internal.costing.application.InventionInputs;
 import com.eveassist.industry.ProjectId;
 import com.eveassist.industry.internal.costing.domain.PlanProduct;
 import com.eveassist.industry.internal.project.costing.application.NothingToCostException;
@@ -10,13 +11,10 @@ import com.eveassist.industry.internal.project.domain.Project;
 import com.eveassist.industry.internal.project.domain.ProjectLockedException;
 import com.eveassist.industry.internal.shared.application.UnknownProductException;
 import com.eveassist.market.AdjustedPriceService;
-import com.eveassist.market.JitaQuote;
 import com.eveassist.market.JitaQuotes;
 import com.eveassist.sde.TypeId;
-import com.eveassist.market.MarketService;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Map;
 import org.jmolecules.architecture.hexagonal.PrimaryPort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -34,17 +32,17 @@ public class ProjectEntry {
     private final ProjectRepository projects;
     private final ProjectRecipes recipes;
     private final ProjectEditing editing;
-    private final MarketService market;
+    private final InventionInputs inventions;
     private final AdjustedPriceService adjustedPrices;
     private final ProjectCostings costings;
     private final TransactionTemplate reading;
 
-    ProjectEntry(ProjectRepository projects, ProjectRecipes recipes, ProjectEditing editing, MarketService market,
+    ProjectEntry(ProjectRepository projects, ProjectRecipes recipes, ProjectEditing editing, InventionInputs inventions,
             AdjustedPriceService adjustedPrices, ProjectCostings costings, PlatformTransactionManager transactions) {
         this.projects = projects;
         this.recipes = recipes;
         this.editing = editing;
-        this.market = market;
+        this.inventions = inventions;
         this.adjustedPrices = adjustedPrices;
         this.costings = costings;
         this.reading = new TransactionTemplate(transactions);
@@ -135,16 +133,7 @@ public class ProjectEntry {
      * contract offers has no price, and is not counted as failed: there is nothing to ask again.
      */
     private JitaQuotes currentPrices(java.util.Collection<TypeId> types) {
-        var contracts = types.stream().filter(recipes::pricedFromContracts).toList();
-        var orders = types.stream().filter(type -> !recipes.pricedFromContracts(type)).toList();
-        var fetched = orders.isEmpty() ? new JitaQuotes(Map.of(), Map.of()) : market.currentPrices(orders);
-        if (contracts.isEmpty()) {
-            return fetched;
-        }
-        var quotes = new java.util.HashMap<>(fetched.quotes());
-        market.bpcPrices(contracts, 0, 0).forEach((blueprint, quote) ->
-                quotes.put(blueprint, new JitaQuote(blueprint, quote.perRun(), quote.perRun(), quote.asOf())));
-        return new JitaQuotes(quotes, fetched.failed());
+        return inventions.currentPrices(types);
     }
 
     private Project loadDraft(Viewer viewer, ProjectId id) {

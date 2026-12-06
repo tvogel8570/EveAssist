@@ -6,7 +6,7 @@ import com.eveassist.industry.internal.costing.domain.PlanProduct;
 import com.eveassist.industry.internal.plan.domain.Plan;
 import com.eveassist.industry.internal.shared.application.UnknownProductException;
 import com.eveassist.market.JitaQuotes;
-import com.eveassist.market.MarketService;
+import com.eveassist.industry.internal.costing.application.InventionInputs;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Map;
@@ -28,15 +28,15 @@ public class PlanEntry {
     private final PlanRepository plans;
     private final PlanCostings costings;
     private final PlanEditing editing;
-    private final MarketService market;
+    private final InventionInputs inventions;
     private final TransactionTemplate reading;
 
-    PlanEntry(PlanRepository plans, PlanCostings costings, PlanEditing editing, MarketService market,
+    PlanEntry(PlanRepository plans, PlanCostings costings, PlanEditing editing, InventionInputs inventions,
             PlatformTransactionManager transactions) {
         this.plans = plans;
         this.costings = costings;
         this.editing = editing;
-        this.market = market;
+        this.inventions = inventions;
         this.reading = new TransactionTemplate(transactions);
         this.reading.setReadOnly(true);
     }
@@ -66,14 +66,14 @@ public class PlanEntry {
         products.add(new PlanProduct(command.type(), command.quantity()));
         var missing = new HashSet<>(costings.requiredTypes(products));
         missing.removeAll(plan.prices().keySet());
-        var fetched = missing.isEmpty() ? new JitaQuotes(Map.of(), Map.of()) : market.currentPrices(missing);
+        var fetched = missing.isEmpty() ? new JitaQuotes(Map.of(), Map.of()) : inventions.currentPrices(missing);
         return editing.addProduct(viewer, command, fetched.quotes());
     }
 
     /** Fetches current prices for everything the plan could need. Items ESI cannot answer for keep their old price. */
     public PriceRefresh refreshPrices(Viewer viewer, PlanId id) {
         var plan = load(viewer, id);
-        var fetched = market.currentPrices(costings.requiredTypes(plan.products()));
+        var fetched = inventions.currentPrices(costings.requiredTypes(plan.products()));
         var details = editing.replacePrices(viewer, id, plan.version(), fetched.quotes());
         return new PriceRefresh(details, fetched.failed().keySet().stream().map(costings::name).sorted().toList());
     }

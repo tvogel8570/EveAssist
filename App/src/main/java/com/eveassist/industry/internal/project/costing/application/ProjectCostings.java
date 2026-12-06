@@ -67,6 +67,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ProjectCostings {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ProjectCostings.class);
+
     private final ProjectRepository projects;
     private final ProjectRecipes recipes;
     private final FacilityJobTerms facilities;
@@ -87,6 +89,27 @@ public class ProjectCostings {
         this.appCommit = appCommit;
     }
 
+    /**
+     * What the invented copies a costing used were bought with, whose prices the trace keeps: the datacores of each copy's source,
+     * its decryptor, and its Tech I copy when that is bought from contracts. A project folds them into the blueprint cost, so they
+     * are not among the items it buys.
+     */
+    private java.util.Set<TypeId> inventionInputs(ProjectCostResult result) {
+        var types = new java.util.HashSet<TypeId>();
+        result.invented().forEach((type, copy) -> {
+            recipes.inventionOf(type).ifPresent(recipe -> recipe.sources().stream()
+                    .filter(source -> source.blueprint().equals(copy.source()))
+                    .forEach(source -> source.datacores().forEach(datacore -> types.add(datacore.material()))));
+            if (copy.decryptor() != null) {
+                types.add(copy.decryptor().type());
+            }
+            if (copy.techOneCopyBought()) {
+                types.add(copy.source());
+            }
+        });
+        return types;
+    }
+
     /** Costs the Draft and gives the result back, writing nothing. */
     public ProjectCostResult cost(Viewer viewer, ProjectId id) {
         return compute(viewer, id).result();
@@ -98,13 +121,17 @@ public class ProjectCostings {
      */
     @Transactional
     public ProjectCostResult costAndStore(Viewer viewer, ProjectId id) {
+        var started = System.nanoTime();
         var computed = compute(viewer, id);
         var result = computed.result();
+        // how long a costing takes, which choosing each invented item's decryptor multiplies (one costing per decryptor option)
+        log.info("Costed project {} in {} ms: {} jobs, {} items built from invented copies", id.value(),
+                (System.nanoTime() - started) / 1_000_000, result.cost().jobs().size(), result.invented().size());
         var costedAt = clock.instant();
         var mode = computed.project().config().settings().mode();
         var stored = new StoredCosting(result.costedProjectVersion(), result.sdeVersion(), result.pricesAsOf(), costedAt,
                 result.cost().deliveredCost(), result.quotable(), CostingDocuments.costing(result, mode, costedAt));
-        var trace = CostingDocuments.trace(result, computed.project(), computed.adjusted(), appCommit, costedAt);
+        var trace = CostingDocuments.trace(result, computed.project(), computed.adjusted(), appCommit, costedAt, inventionInputs(result));
         switch (costings.saveDraft(viewer, id, stored, trace)) {
             case SAVED -> { }
             case STALE -> throw new ProjectChangedException();

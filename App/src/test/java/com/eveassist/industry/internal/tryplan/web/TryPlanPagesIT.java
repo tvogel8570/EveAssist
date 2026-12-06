@@ -36,6 +36,55 @@ class TryPlanPagesIT extends IntegrationTest {
         jdbc.sql("DELETE FROM jita_fetch").update();
     }
 
+    @Autowired
+    com.eveassist.market.MarketService marketService;
+
+    /** Jita orders for the Zeta Freighter's materials and invention, and a contract offering a copy of the drone's blueprint. */
+    private void inventionOffered() {
+        esi.sell(34, "5.00");
+        esi.sell(4001, "100000.00");
+        esi.sell(4002, "50000.00");
+        esi.sell(4101, "2000000.00");
+        esi.contract(new com.eveassist.esi.PublicContract(System.nanoTime() % 1_000_000_000L, "item_exchange",
+                        new java.math.BigDecimal("50"), 5, java.time.Instant.now().minusSeconds(60),
+                        java.time.Instant.now().plusSeconds(86400), 60003760L, 0.01),
+                java.util.List.of(new com.eveassist.esi.PublicContractItem(1, 2022, 1, true, true, 0, 0, 5)));
+        marketService.refreshContracts(100);
+    }
+
+    /** The visitor's plan costs invention the same way, and prices the drone's copy from contracts, never asking Jita for it. */
+    @Test
+    void anInventedProductIsInventedInAVisitorsPlanToo() throws Exception {
+        inventionOffered();
+        var before = esi.asked().size();
+
+        add("", 1020).andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"runs-invention-note\"")))
+                .andExpect(content().string(containsString("Zeta Drone Blueprint")));
+
+        assertThat(esi.asked().subList(before, esi.asked().size())).contains(4001).doesNotContain(2022);
+    }
+
+    /**
+     * A Tech I copy no contract offers has no price, and Jita is not asked for it either, so it takes none of the visitor's
+     * price fetches: the Freighter is then invented from the hauler's copy, whose original NPCs sell.
+     */
+    @Test
+    void aTechOneCopyNoContractOffersIsNotFetchedFromJita() throws Exception {
+        esi.sell(34, "5.00");
+        esi.sell(4001, "100000.00");
+        esi.sell(4002, "50000.00");
+        esi.sell(4101, "2000000.00");
+        jdbc.sql("DELETE FROM contract_public_item WHERE type_id = 2022").update();
+        var before = esi.asked().size();
+
+        add("", 1020).andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"runs-invention-note\"")))
+                .andExpect(content().string(not(containsString("Zeta Drone Blueprint"))));
+
+        assertThat(esi.asked().subList(before, esi.asked().size())).contains(4001).doesNotContain(2022);
+    }
+
     private ResultActions add(String state, int type) throws Exception {
         return mvc.perform(post("/try/products").param("state", state).param("typeId", String.valueOf(type)));
     }
