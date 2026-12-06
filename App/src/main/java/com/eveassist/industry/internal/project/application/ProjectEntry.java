@@ -113,6 +113,26 @@ public class ProjectEntry {
     }
 
     /**
+     * Starts a project from the items of a market analysis and costs it at once, as {@link #startAndCost} does for a plan. The items
+     * are checked before ESI is asked, and the prices of everything the project needs are fetched, between the two transactions,
+     * since a project started this way has none. They are current prices, not the analysis's, so the project's cost can differ a
+     * little from the analysis's, which the project keeps as figures to compare with.
+     */
+    public ProjectChanged startFromItemsAndCost(Viewer viewer, StartProjectFromItemsCommand command) {
+        if (!command.items().stream().allMatch(offer -> recipes.isBuildable(offer.type()))) {
+            throw new UnknownProductException();
+        }
+        var products = command.items().stream().map(offer -> new PlanProduct(offer.type(), offer.quantity())).toList();
+        var started = editing.startFrom(viewer, command, currentPrices(recipes.requiredTypes(products)).quotes());
+        try {
+            cost(viewer, started.project());
+        } catch (NothingToCostException nothing) {
+            // nothing to build in the items offered: the page says "not costed yet"
+        }
+        return started;
+    }
+
+    /**
      * Fetches the prices a project needs that it has none for: after a start, what invention takes, which a plan does not price
      * (datacores, decryptors and Tech I copies from contracts). Nothing is asked when nothing is missing.
      */

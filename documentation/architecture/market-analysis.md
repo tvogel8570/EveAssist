@@ -463,11 +463,14 @@ The rest of this section is **not built**: sorting, the breakdown panel and its 
   `industry` is a record such as `ProjectItemOffer(TypeId, quantity, Set<TypeId> boughtParts, analysisCost, analysisMargin)`,
   since `project` may not use `analysis`: it also lists the parts the analysis built, so that
   `ProjectEditing.boughtForAll` can leave a part built when any item built it. **Built 2026-12-06 (step 1):** the migration, `ProjectItemOffer`,
-  `StartProjectFromItemsCommand`, `startFrom` and `AnalysisFigures`, with `StartFromItemsTest` and `ProjectEditingIT`. A quantity over a project's
+  `StartProjectFromItemsCommand`, `startFrom` and `AnalysisFigures`, with `StartFromItemsTest` and `ProjectEditingIT`. **Step 2** (`AnalysisQueries.offersFromMarked`) and **step 3** (`ProjectEntry.startFromItemsAndCost`, which fetches the prices of everything the
+  items need, current ones and not the analysis's, then costs) are built too, so a project's cost can differ a little from the figures it keeps. A quantity over a project's
   limit of 1,000,000 is refused by `InvalidQuantityException`; the analysis's step must clamp or say so. Missing prices are fetched between two short transactions, as `PlanEntry.addProduct`
-  does. Today a project starts only from a plan. It takes the analysis's settings, the item's choices of parts, ME, TE and blueprint cost, and **the prices
-  the analysis used** (agreed), so the breakdown stores them. Time value and contract fee, which an analysis leaves out,
-  come from the project defaults.
+  does. **Prices (changed 2026-12-06, the developer): current Jita prices fetched when the project starts, not the ones the analysis used.** The
+  breakdown holds one unit price for each bought item, and a project needs both sides of every price, so copying them would price the project
+  differently from any other. **Not built yet:** the analysis's settings (facility, builder, selling) and each item's ME, TE and blueprint
+  cost; a project started this way takes the account's project defaults, as one started from a plan does. The analysis's parts mode is
+  carried only as the parts it bought. Time value and contract fee, which an analysis leaves out, come from the project defaults.
 
 ## Privacy and export
 

@@ -359,6 +359,31 @@ class ProjectEditingIT extends IntegrationTest {
     }
 
     @Test
+    void startingFromAnalysedItemsFetchesTheirPricesCostsAndAsksNothingForAnItemThatCannotBeBuilt() {
+        var owner = viewerFor(newSub());
+        esi.reset();
+        inventionOrders();
+        droneCopyOffered(9_800_005, "50");
+        var offers = java.util.List.of(new com.eveassist.industry.ProjectItemOffer(FREIGHTER, 1, Set.of(), Set.of(FREIGHTER),
+                new BigDecimal("1000"), new BigDecimal("8.5")));
+
+        var started = entry.startFromItemsAndCost(owner, new StartProjectFromItemsCommand("From marks", offers));
+
+        assertThat(esi.asked()).contains(1020, 34, 4001, 4002, 4101);
+        var project = projects.find(owner, started.project()).orElseThrow();
+        assertThat(project.prices()).containsKeys(FREIGHTER, TRITANIUM, TEST_DATACORE, OTHER_DATACORE, ACCELERANT, DRONE_BLUEPRINT);
+        assertThat(project.analysisFigures().get(FREIGHTER).marginPercent()).isEqualByComparingTo("8.5");
+        assertThat(jdbc.sql("SELECT count(*) FROM project_costing c JOIN project p ON p.id = c.project_id WHERE p.public_id = :id")
+                .param("id", started.project().value()).query(Long.class).single()).as("it was costed").isPositive();
+
+        esi.reset();
+        var nothing = java.util.List.of(new com.eveassist.industry.ProjectItemOffer(TRITANIUM, 1, Set.of(), Set.of(), null, null));
+        assertThatThrownBy(() -> entry.startFromItemsAndCost(owner, new StartProjectFromItemsCommand("No", nothing)))
+                .isInstanceOf(UnknownProductException.class);
+        assertThat(esi.asked()).as("ESI is not asked for items that cannot be built").isEmpty();
+    }
+
+    @Test
     void refreshingTakesTheTechOneCopyFromContractsAgain() {
         var owner = viewerFor(newSub());
         var id = emptyProject(owner);

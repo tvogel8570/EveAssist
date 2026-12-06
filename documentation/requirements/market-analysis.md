@@ -256,8 +256,8 @@ in for the time before collection starts.
 
 - **Open the breakdown**: materials, job costs, fees, the prices used and the warnings, so the user can check why the
   item ranks where it does.
-- **Start a project** from the marked items (see [Marking items](#marking-items)), with the analysis's settings and **the prices
-  it used** copied, and **the parts it bought** marked buy (see [Build or buy carried over](#build-or-buy-carried-over)). A
+- **Start a project** from the marked items (see [Marking items](#marking-items)), with **current prices** (fetched when it starts, the developer, 2026-12-06: the analysis keeps one unit price for each bought item, and
+  a project needs both sides), and **the parts it bought** marked buy (see [Build or buy carried over](#build-or-buy-carried-over)). A
   project no longer needs a plan first; a plan is a second, optional way to keep the items.
 - **Export CSV** of the whole ranking.
 
@@ -287,7 +287,8 @@ were owned, and its cost would not match the analysis.
 - **Next, decided 2026-12-06:** **one project from all the items marked at the moment the user chooses "Start a project"**, a
   multi-item project, with no plan first. The invention costing it needs is built.
   - **Quantity:** the item's `unitsMade` in the analysis (decided 2026-12-06), changeable on the project afterwards.
-  - **What it carries from the analysis:** the analysis's settings, the prices it used, and the parts it bought marked buy
+  - **What it carries from the analysis:** the parts it bought marked buy, and current prices. **Its settings** (facility, builder, selling) **are the account's project defaults
+    until a later step carries the analysis's**
     ([Build or buy carried over](#build-or-buy-carried-over)).
   - **What it keeps for comparison:** each item's **cost and profit (margin) as the analysis worked them out**, stored on the
     project's item as figures, so the project page can show them beside its own. **There is no link back** to the analysis: the
