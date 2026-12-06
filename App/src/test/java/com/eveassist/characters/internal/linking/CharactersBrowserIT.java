@@ -85,6 +85,26 @@ class CharactersBrowserIT extends IntegrationTest {
                 cipher.encrypt(eveId, "refresh"));
     }
 
+    /** Issue #14: a message closes; one the address carries leaves it, and a notice about a state comes back while it holds. */
+    @Test
+    void aMessageClosesAndOneTheAddressCarriesDoesNotComeBackOnAReload() {
+        page.navigate(url("/characters?linking=RENEWED"));
+        assertThat(page.locator("#linking-message")).isVisible();
+
+        page.locator("#linking-message .alert-close").click();
+
+        assertThat(page.locator("#linking-message")).hasCount(0);
+        assertThat(page).hasURL(java.util.regex.Pattern.compile(".*/characters$"));
+        page.reload();
+        assertThat(page.locator("#linking-message")).hasCount(0);
+
+        // no feature is on, so the hint comes back on the next load
+        page.locator("#no-feature-hint .alert-close").click();
+        assertThat(page.locator("#no-feature-hint")).hasCount(0);
+        page.reload();
+        assertThat(page.locator("#no-feature-hint")).isVisible();
+    }
+
     @Test
     void turningInventoryOnReloadsThePageWithLinkingEnabled() {
         page.navigate(url("/characters"));

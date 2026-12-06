@@ -735,11 +735,25 @@
         }
     });
 
-    // The x on a message (the undo bar) takes the message away. Nothing is sent to the server.
+    // The x on a message takes it away. Nothing is sent to the server. The error toast is only hidden, since the page shows it
+    // again for the next error. A message the page address carries names its parameters in data-dismiss-params, and they are
+    // taken out of the address, so that a reload does not bring it back (issue #14).
     document.addEventListener('click', event => {
         const button = event.target.closest('[data-dismiss="alert"]');
-        if (button) {
-            button.closest('.alert')?.remove();
+        const message = button?.closest('.alert');
+        if (!message) {
+            return;
+        }
+        if (message.hasAttribute('data-dismiss-keep')) {
+            message.hidden = true;
+        } else {
+            message.remove();
+        }
+        const params = message.dataset.dismissParams;
+        if (params) {
+            const address = new URL(window.location.href);
+            params.split(' ').forEach(name => address.searchParams.delete(name));
+            history.replaceState(history.state, '', address);
         }
     });
 

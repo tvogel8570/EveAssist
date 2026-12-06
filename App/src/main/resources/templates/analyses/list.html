@@ -14,7 +14,7 @@
             <button id="create-analysis" class="btn btn-primary btn-sm" type="submit" th:text="#{analysis.create}">New analysis</button>
         </form>
     </div>
-    <div id="analysis-error" class="alert alert-error mb-3" th:if="${error != null}" th:text="#{'analysis.error.' + ${error}}">Refused</div>
+    <div id="analysis-error" class="alert alert-error mb-3" th:if="${error != null}"><span th:text="#{'analysis.error.' + ${error}}">Refused</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
 
     <div id="no-analyses" th:if="${#lists.isEmpty(analyses)}" class="card bg-base-200 p-6 text-center">
         <h2 class="font-semibold" th:text="#{analysis.noneTitle}">No analyses yet</h2>

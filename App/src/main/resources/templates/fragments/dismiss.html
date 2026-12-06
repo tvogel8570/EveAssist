@@ -1,0 +1,20 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  The close button of a message (a daisyUI alert), in its top right corner (issue #14). Put it as the alert's last direct child:
+
+    <div class="alert alert-success" ...>
+        <span th:text="...">Saved</span>
+        <button th:replace="~{fragments/dismiss :: close}"></button>
+    </div>
+
+  app.js takes the alert away when it is pressed. A message that the page address carries (such as ?deleted=done) names those
+  parameters in data-dismiss-params, and closing it takes them out of the address, so a reload does not bring it back. A message
+  about a state (a result out of date) comes back on the next load, as long as the state is true. TemplateMessagesTest checks
+  that every alert has one.
+-->
+<button th:fragment="close" type="button" class="alert-close btn btn-ghost btn-xs btn-square" data-dismiss="alert"
+        th:attr="aria-label=#{message.close}" th:title="#{message.close}">&#10005;</button>
+</body>
+</html>

@@ -7,9 +7,9 @@
     <div class="area-title"><span class="area-kind" th:text="#{kind.project}">Project</span><br><h1 class="text-xl font-semibold" th:text="#{defaults.title}">Project defaults</h1></div>
     <p class="text-sm opacity-70 mb-3" th:text="#{defaults.intro}">A new project starts from these.</p>
 
-    <div id="defaults-saved" class="alert alert-success mb-3" th:if="${saved != null}" th:text="#{'defaults.done.' + ${saved}}">Saved</div>
-    <div id="defaults-error" class="alert alert-error mb-3" th:if="${error != null}" th:text="#{'defaults.error.' + ${error}}">Refused</div>
-    <div id="never-saved" class="alert mb-3" th:unless="${view.saved}" th:text="#{defaults.neverSaved}">These are the built-in values.</div>
+    <div id="defaults-saved" class="alert alert-success mb-3" th:if="${saved != null}"><span th:text="#{'defaults.done.' + ${saved}}">Saved</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div id="defaults-error" class="alert alert-error mb-3" th:if="${error != null}"><span th:text="#{'defaults.error.' + ${error}}">Refused</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div id="never-saved" class="alert mb-3" th:unless="${view.saved}"><span th:text="#{defaults.neverSaved}">These are the built-in values.</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
 
     <form id="defaults-form" class="group flex flex-col gap-3" data-track-unsaved method="post" th:action="@{/project-defaults}">
         <div class="rounded-box bg-base-200 p-4 flex flex-col gap-4">

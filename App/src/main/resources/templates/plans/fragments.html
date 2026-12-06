@@ -156,6 +156,7 @@
      th:attr="hx-swap-oob=${oob ? 'true' : null}">
     <div class="alert alert-warning text-sm mb-3" th:if="${items != null and !#lists.isEmpty(items)}">
         <span th:text="#{plan.refreshFailed(${#strings.listJoin(items, ', ')})}">Could not refresh</span>
+        <button th:replace="~{fragments/dismiss :: close}"></button>
     </div>
 </div>
 
@@ -300,11 +301,9 @@
 
 <div th:fragment="tryNotes(unpriced, stale, notice, oob)" id="try-notes" role="status"
      th:attr="hx-swap-oob=${oob ? 'true' : null}">
-    <div id="try-notice" class="alert alert-info text-sm mb-3" th:if="${notice != null}"
-         th:text="#{|try.notice.${notice}|}">Notice</div>
-    <div id="try-stale" class="alert alert-warning text-sm mb-3" th:if="${stale}" th:text="#{try.stale}">Old prices</div>
-    <div id="try-unpriced" class="alert alert-warning text-sm mb-3" th:if="${!#lists.isEmpty(unpriced)}"
-         th:text="#{try.unpriced(${#strings.listJoin(unpriced, ', ')})}">No price for these</div>
+    <div id="try-notice" class="alert alert-info text-sm mb-3" th:if="${notice != null}"><span th:text="#{|try.notice.${notice}|}">Notice</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div id="try-stale" class="alert alert-warning text-sm mb-3" th:if="${stale}"><span th:text="#{try.stale}">Old prices</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div id="try-unpriced" class="alert alert-warning text-sm mb-3" th:if="${!#lists.isEmpty(unpriced)}"><span th:text="#{try.unpriced(${#strings.listJoin(unpriced, ', ')})}">No price for these</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
 </div>
 
 <!--/* The search box is drawn again after a product is added, which empties it. */-->
