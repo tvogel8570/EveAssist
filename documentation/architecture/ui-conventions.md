@@ -108,3 +108,19 @@ Issues #23 and #21, built 2026-11-26.
   (red). Cancel closes the question and gives the focus back to what opened it. `ConfirmationTemplatesTest` fails on a red submit button written by hand.
 - **Deleting the account** asks on a page of its own: *Keep my account* is green and focused, and the delete button is **disabled until the box is ticked**. The server still refuses without the box.
 
+
+## Messages
+
+Decided with the developer on 2026-12-04 (issue #14).
+
+- **Every message can be closed.** A message is a daisyUI `alert`: a banner on a page, or the error toast. Each has the shared close
+  button of `templates/fragments/dismiss.html` as its last direct child, a `✕` in its top right corner labelled "Close". If a message sets
+  its words with `th:text`, they go in a `<span>`, or `th:text` would replace the button. `TemplateMessagesTest` checks that every alert in a
+  template has a close button.
+- **Closing takes the message away for this page view.** A message about a state (a result out of date, no facility, no feature on) comes back
+  on the next load, as long as the state is true.
+- **A message that the page address carries leaves the address too.** Such a message names its parameters in `data-dismiss-params` (the home
+  page's `?deleted=`, and `?linking=`, `?removed` and `?dropped` on Characters), and closing it takes them out with `history.replaceState`, so a
+  reload does not bring it back. Messages sent as flash attributes need nothing: a reload does not repeat them.
+- **The error toast is hidden, not removed** (`data-dismiss-keep`), since the page shows it again for the next error. It still hides by itself
+  after 8 seconds.

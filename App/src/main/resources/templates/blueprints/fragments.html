@@ -19,6 +19,7 @@
             <span th:text="${status.name}">Holder</span>:
             <span th:text="#{${'blueprints.phase.' + #strings.toLowerCase(status.phase.name())}}">Needs authorization</span>.
             <a class="link" th:href="@{/characters}" th:text="#{blueprints.charactersLink}">Characters →</a>
+            <button th:replace="~{fragments/dismiss :: close}"></button>
         </div>
         <div class="overflow-x-auto" th:if="${not #lists.isEmpty(statuses)}">
             <table class="table table-xs bg-base-200 rounded-box">

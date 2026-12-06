@@ -9,7 +9,7 @@
     <p id="back-to-project" th:if="${project != null}" class="mb-3"><a class="link" th:href="@{/projects/{id}(id=${project})}" th:text="#{facilities.backToProject}">Back to the project</a></p>
     <p id="back-to-defaults" th:if="${fromDefaults}" class="mb-3"><a class="link" th:href="@{/project-defaults}" th:text="#{facilities.backToDefaults}">Back to the project defaults</a></p>
 
-    <div id="deleted" th:if="${deletedDrafts != null}" class="alert alert-info my-3"><span th:text="#{facilities.deleted(${deletedDrafts})}">Deleted</span></div>
+    <div id="deleted" th:if="${deletedDrafts != null}" class="alert alert-info my-3"><span th:text="#{facilities.deleted(${deletedDrafts})}">Deleted</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
 
     <p class="mb-4"><a id="add-facility" class="btn btn-sm btn-primary" th:href="@{'/facilities/new' + ${cameFrom}}" th:text="#{facilities.add}">Add facility</a></p>
 

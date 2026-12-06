@@ -28,6 +28,7 @@
             <p th:text="#{bpc.refreshed(${refresh.added}, ${refresh.linesRead}, ${refresh.gone}, ${refresh.pending})}">Refreshed</p>
             <p class="text-warning" th:each="problem : ${refresh.problems}" th:text="${problem}">problem</p>
         </div>
+        <button th:replace="~{fragments/dismiss :: close}"></button>
     </div>
 
     <form class="flex gap-2 mb-4 max-w-xl" method="get" th:action="@{/market/blueprint-copies}">

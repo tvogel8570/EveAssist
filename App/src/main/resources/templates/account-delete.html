@@ -7,6 +7,7 @@
 
     <div th:if="${notConfirmed}" id="not-confirmed" class="alert alert-error mb-4" role="alert">
         <span th:text="#{account.delete.notConfirmed}">Tick the box to confirm.</span>
+        <button th:replace="~{fragments/dismiss :: close}"></button>
     </div>
 
     <p class="mb-3" th:text="#{account.delete.intro(${account.displayName})}">Intro</p>

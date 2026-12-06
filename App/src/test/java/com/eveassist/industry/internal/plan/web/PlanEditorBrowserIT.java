@@ -226,6 +226,23 @@ class PlanEditorBrowserIT extends IntegrationTest {
         assertThat(page.locator("#quantity-1004")).hasValue("200");
     }
 
+    /** Issue #14: the error toast closes, and the next error shows it again. */
+    @Test
+    void theErrorToastClosesAndTheNextErrorShowsItAgain() {
+        createPlanWithHauler();
+        page.fill("#quantity-1001", "0");
+        page.press("#quantity-1001", "Tab");
+        assertThat(page.locator("#error-toast")).containsText("at least 1");
+
+        page.locator("#error-toast .alert-close").click();
+
+        assertThat(page.locator("#error-toast")).isHidden();
+        page.fill("#quantity-1001", "0");
+        page.press("#quantity-1001", "Tab");
+        assertThat(page.locator("#error-toast")).isVisible();
+        assertThat(page.locator("#error-toast")).containsText("at least 1");
+    }
+
     @Test
     void aBadQuantityShowsAMessageAndKeepsThePage() {
         createPlanWithHauler();

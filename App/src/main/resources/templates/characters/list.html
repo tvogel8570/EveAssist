@@ -12,19 +12,23 @@
                 th:text="#{characters.link}">+ Link a character</button>
     </div>
 
-    <div id="linking-message" th:if="${linking != null}" role="status"
+    <div id="linking-message" th:if="${linking != null}" role="status" data-dismiss-params="linking"
          th:classappend="${linking == 'LINKED' or linking == 'RENEWED'} ? 'alert-success' : 'alert-error'"
          class="alert mb-3">
         <span th:text="#{'characters.linking.' + ${linking}}">Message</span>
+        <button th:replace="~{fragments/dismiss :: close}"></button>
     </div>
-    <div id="removed-message" th:if="${removed}" class="alert alert-success mb-3" role="status">
+    <div id="removed-message" th:if="${removed}" class="alert alert-success mb-3" role="status" data-dismiss-params="removed">
         <span th:text="#{characters.removed}">Removed</span>
+        <button th:replace="~{fragments/dismiss :: close}"></button>
     </div>
-    <div id="revoke-failed-message" th:if="${revokeFailed}" class="alert alert-warning mb-3" role="alert">
+    <div id="revoke-failed-message" th:if="${revokeFailed}" class="alert alert-warning mb-3" role="alert" data-dismiss-params="removed dropped">
         <span th:text="#{characters.revokeFailed}">EVE did not confirm.</span>
+        <button th:replace="~{fragments/dismiss :: close}"></button>
     </div>
     <div id="no-feature-hint" th:unless="${anyFeatureOn}" class="alert alert-info mb-3">
         <span th:text="#{characters.noFeature}">Turn on a feature first.</span>
+        <button th:replace="~{fragments/dismiss :: close}"></button>
     </div>
 
     <section id="features" class="card bg-base-200">

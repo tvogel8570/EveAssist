@@ -15,6 +15,7 @@
     <div id="not-costed" th:if="${view.costedAt == null}" class="alert alert-warning my-3">
         <span th:text="#{compare.notCosted}">Not costed yet.</span>
         <a class="btn btn-sm btn-outline" th:href="@{/projects/{id}(id=${view.project.value})}" th:text="#{compare.backToProject}">Back to the project</a>
+        <button th:replace="~{fragments/dismiss :: close}"></button>
     </div>
 
     <th:block th:if="${view.costedAt != null}">
@@ -23,7 +24,7 @@
             <span th:if="${view.source.name() == 'QUOTE'}" th:text="#{compare.source.quote(${view.quoteNumber}, ${@utcTime.format(view.costedAt)})}">Quote 1</span>
             · <a class="link" th:href="@{/projects/{id}(id=${view.project.value})}" th:text="#{compare.backToProject}">Back to the project</a>
         </p>
-        <div id="out-of-date" th:if="${view.outOfDate}" class="alert alert-warning my-3"><span th:text="#{compare.outOfDate}">May be out of date.</span></div>
+        <div id="out-of-date" th:if="${view.outOfDate}" class="alert alert-warning my-3"><span th:text="#{compare.outOfDate}">May be out of date.</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
 
         <div class="flex flex-wrap items-center gap-2 my-3" role="group" th:aria-label="#{compare.layout}">
             <button type="button" id="view-a" class="btn btn-sm btn-outline group-data-[view=a]/compare:btn-active" data-view-switch="a" th:text="#{compare.viewA}">A</button>
