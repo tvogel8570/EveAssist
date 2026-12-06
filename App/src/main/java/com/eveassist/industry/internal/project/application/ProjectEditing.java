@@ -48,6 +48,7 @@ public class ProjectEditing {
         var id = projects.create(viewer, command.name() == null ? plan.name() : command.name(), plan.id());
         var project = load(viewer, id);
         defaults.find(viewer).ifPresent(project::startWith);
+        defaults.researchFacility(viewer).ifPresent(project::researchFacility);
         plan.products().forEach(product -> project.addProduct(product.type(), product.quantity()));
         plan.boughtParts().forEach(project::buyPart);
         plan.prices().forEach(project::setPrice);
@@ -179,6 +180,14 @@ public class ProjectEditing {
         if (!recipes.isBuildable(type) || !recipes.requiredTypes(project.products()).contains(type)) {
             throw new ProjectNotFoundException();
         }
+        if (command.item().source() == com.eveassist.industry.internal.project.domain.BlueprintSource.INVENTED && !recipes.invented(type)) {
+            throw new IllegalArgumentException("The blueprint of " + type + " is not invented");
+        }
+        var decryptor = command.item().decryptor();
+        if (decryptor != null && decryptor.decryptor() != null
+                && recipes.decryptors().stream().noneMatch(known -> known.type().equals(decryptor.decryptor()))) {
+            throw new IllegalArgumentException(decryptor.decryptor() + " is not a decryptor");
+        }
         project.setItem(command.item());
         return new ProjectChanged(project.id(), save(viewer, project));
     }
@@ -193,6 +202,9 @@ public class ProjectEditing {
         project.defaultFacility(config.defaultFacility());
         project.builder(config.builder());
         project.buyer(config.buyerName(), config.note());
+        if (command.setsResearchFacility()) {
+            project.researchFacility(command.researchFacility());
+        }
         return new ProjectChanged(project.id(), save(viewer, project));
     }
 

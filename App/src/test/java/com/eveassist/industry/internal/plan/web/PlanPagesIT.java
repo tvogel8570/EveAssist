@@ -60,6 +60,56 @@ class PlanPagesIT extends IntegrationTest {
         return id;
     }
 
+    @Autowired
+    com.eveassist.market.MarketService marketService;
+
+    /** Jita orders for the Zeta Freighter's materials and invention, and a contract offering a copy of the drone's blueprint. */
+    private void inventionOffered() {
+        esi.sell(34, "5.00");
+        esi.sell(4001, "100000.00");
+        esi.sell(4002, "50000.00");
+        esi.sell(4101, "2000000.00");
+        esi.contract(new com.eveassist.esi.PublicContract(System.nanoTime() % 1_000_000_000L, "item_exchange",
+                        new java.math.BigDecimal("50"), 5, java.time.Instant.now().minusSeconds(60),
+                        java.time.Instant.now().plusSeconds(86400), 60003760L, 0.01),
+                java.util.List.of(new com.eveassist.esi.PublicContractItem(1, 2022, 1, true, true, 0, 0, 5)));
+        marketService.refreshContracts(100);
+    }
+
+    /**
+     * A plan of a Zeta Freighter builds it from invented copies: Runs needed shows the decryptor, the attempts and the copies, and
+     * the copy of the drone's blueprint is bought, priced from contracts without asking Jita for it.
+     */
+    @Test
+    void anInventedProductShowsHowItIsInventedAndItsCopyIsPricedFromContracts() throws Exception {
+        inventionOffered();
+        var sub = newSub();
+        var before = esi.asked().size();
+        var id = planWith(sub, new TypeId(1020));
+
+        assertThat(esi.asked().subList(before, esi.asked().size())).contains(4001, 4002, 4101).doesNotContain(2022);
+        rendered(mvc.perform(get("/plans/" + id.value()).with(signedIn(sub))))
+                .andExpect(content().string(containsString("id=\"runs-invention-note\"")))
+                .andExpect(content().string(containsString("id=\"run-1020\"")))
+                .andExpect(content().string(containsString("Attempts")))
+                .andExpect(content().string(containsString("Datacore - Test Science")))
+                .andExpect(content().string(containsString("Zeta Drone Blueprint")))
+                // 3 attempts of 300,010 for one run, of which 2.29 are expected: 214,292.86 credited from 900,055 bought
+                .andExpect(content().string(containsString("To buy 900,055 ISK, less 214,293 ISK for invented runs the plan does not use")))
+                .andExpect(content().string(containsString("685,762 ISK")));
+    }
+
+    @Test
+    void aPlanWithNothingInventedHasNoInventionColumns() throws Exception {
+        var sub = newSub();
+        var id = planWith(sub, HAULER);
+
+        rendered(mvc.perform(get("/plans/" + id.value()).with(signedIn(sub))))
+                .andExpect(content().string(not(containsString("runs-invention-note"))))
+                .andExpect(content().string(not(containsString(">Attempts<"))))
+                .andExpect(content().string(not(containsString("plan-invention-credit"))));
+    }
+
     private static ResultActions rendered(ResultActions result) throws Exception {
         return result.andExpect(content().string(not(containsString("??"))));
     }

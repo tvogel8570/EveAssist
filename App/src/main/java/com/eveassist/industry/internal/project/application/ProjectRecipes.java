@@ -1,10 +1,14 @@
 package com.eveassist.industry.internal.project.application;
 
 import com.eveassist.identity.ReadsNoAccountData;
+import com.eveassist.industry.internal.costing.application.InventionInputs;
 import com.eveassist.industry.internal.costing.domain.Costing;
 import com.eveassist.industry.internal.costing.domain.LineCost;
 import com.eveassist.industry.internal.costing.domain.PlanProduct;
 import com.eveassist.industry.internal.project.domain.Project;
+import com.eveassist.industry.internal.project.domain.ProjectItem;
+import com.eveassist.sde.Decryptor;
+import com.eveassist.sde.InventionRecipe;
 import com.eveassist.sde.Recipe;
 import com.eveassist.sde.SdeService;
 import com.eveassist.sde.TimeSkill;
@@ -22,9 +26,11 @@ import org.springframework.stereotype.Component;
 public class ProjectRecipes {
 
     private final SdeService sde;
+    private final InventionInputs inventions;
 
-    ProjectRecipes(SdeService sde) {
+    ProjectRecipes(SdeService sde, InventionInputs inventions) {
         this.sde = sde;
+        this.inventions = inventions;
     }
 
     /**
@@ -32,8 +38,67 @@ public class ProjectRecipes {
      * so that buying or building a part never needs a new one.
      */
     public Set<TypeId> requiredTypes(List<PlanProduct> products) {
-        return new Costing(sde::recipeFor, type -> Optional.empty()).cost(products).lines().stream()
-                .map(LineCost::type).collect(Collectors.toUnmodifiableSet());
+        var types = new java.util.HashSet<TypeId>();
+        new Costing(sde::recipeFor, type -> Optional.empty()).cost(products).lines().forEach(line -> types.add(line.type()));
+        types.addAll(inventionTypes(types));
+        return Set.copyOf(types);
+    }
+
+    /**
+     * What inventing the invented Tech II items among these takes that a project prices (step 3 of
+     * documentation/architecture/invention-in-plans-and-projects.md), shared with plans: see {@link InventionInputs#typesFor}.
+     * Whether the item is built from invented copies yet does not matter, so that switching it needs no new price.
+     */
+    Set<TypeId> inventionTypes(Set<TypeId> types) {
+        return inventions.typesFor(types);
+    }
+
+    /** True for a blueprint whose copies a project prices from contracts, per run: one no NPC sells. */
+    public boolean pricedFromContracts(TypeId type) {
+        return inventions.pricedFromContracts(type);
+    }
+
+    /** True for an item whose blueprint is invented, which a project can build from invented copies. */
+    public boolean invented(TypeId type) {
+        return inventions.invented(type);
+    }
+
+    /**
+     * How the project makes an item: its own choice, or with none, invented copies when the project invents by default and the
+     * item's blueprint is invented, and otherwise a typed blueprint at ME 10 / TE 20. The one place that says so, for costing
+     * and for the page.
+     */
+    public ProjectItem itemOf(Project project, TypeId type) {
+        var chosen = project.items().get(type);
+        if (chosen != null) {
+            return chosen;
+        }
+        return project.invention().byDefault() && invented(type) ? ProjectItem.invented(type) : ProjectItem.typed(type);
+    }
+
+    public Optional<InventionRecipe> inventionOf(TypeId type) {
+        return sde.inventionOf(type);
+    }
+
+    public List<Decryptor> decryptors() {
+        return sde.decryptors();
+    }
+
+    public Optional<Recipe> recipeOfBlueprint(TypeId blueprint) {
+        return sde.recipeOfBlueprint(blueprint);
+    }
+
+    /**
+     * The materials of the Tech I products these invented types are copied from, whose adjusted prices give the copying fee.
+     * A project does not otherwise need them.
+     */
+    public Set<TypeId> techOneMaterials(java.util.Collection<TypeId> inventedTypes) {
+        var materials = new java.util.HashSet<TypeId>();
+        for (var type : inventedTypes) {
+            sde.inventionOf(type).ifPresent(recipe -> recipe.sources().forEach(source -> sde.recipeOfBlueprint(source.blueprint())
+                    .ifPresent(techOne -> techOne.materials().forEach(material -> materials.add(material.material())))));
+        }
+        return materials;
     }
 
     /** True for a part the project shows: it has a blueprint, is not a product, and is not hidden below a part that is bought. */

@@ -69,8 +69,8 @@ class ResultFilteringTest {
                 java.util.Arrays.stream(warnings).map(kind -> new AnalysisRow.Warning(kind, id, name)).toList(), null);
     }
 
-    private final List<AnalysisRow> items = List.of(named(1, "Thorax"), named(2, "Phobos", ItemWarning.Kind.INVENTION_ESTIMATED),
-            named(3, "Damage Control II", ItemWarning.Kind.INVENTION_ESTIMATED, ItemWarning.Kind.UNPRICED_MATERIAL), named(4, "Damage Control I"));
+    private final List<AnalysisRow> items = List.of(named(1, "Thorax"), named(2, "Phobos", ItemWarning.Kind.NO_RESEARCH_FACILITY),
+            named(3, "Damage Control II", ItemWarning.Kind.UNPRICED_MATERIAL), named(4, "Damage Control I"));
 
     private ResultList panel(String name, java.util.Set<Integer> groups, java.util.Set<com.eveassist.sde.TechLevel> levels, boolean invented,
             boolean noFigure) {

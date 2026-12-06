@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.eveassist.IntegrationTest;
+import com.eveassist.esi.PublicContract;
+import com.eveassist.esi.PublicContractItem;
 import com.eveassist.identity.Viewer;
 import com.eveassist.industry.FacilityId;
 import com.eveassist.industry.PlanId;
@@ -25,6 +27,7 @@ import com.eveassist.industry.internal.plan.application.PlanRepository;
 import com.eveassist.industry.internal.plan.application.PlanTotal;
 import com.eveassist.industry.internal.shared.application.UnknownProductException;
 import com.eveassist.market.JitaQuote;
+import com.eveassist.market.MarketService;
 import com.eveassist.sde.TypeId;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -61,6 +64,34 @@ class ProjectEditingIT extends IntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    MarketService market;
+
+    /** The test SDE's invented Tech II freighter: from the drone's blueprint, which no NPC sells, or the hauler's, which NPCs sell. */
+    private static final TypeId FREIGHTER = new TypeId(1020);
+    private static final TypeId DRONE_BLUEPRINT = new TypeId(2022);
+    private static final TypeId HAULER_BLUEPRINT = new TypeId(2001);
+    private static final TypeId TEST_DATACORE = new TypeId(4001);
+    private static final TypeId OTHER_DATACORE = new TypeId(4002);
+    private static final TypeId ACCELERANT = new TypeId(4101);
+
+    /** The freighter's own price and its materials', and the datacores' and the decryptor's. */
+    private void inventionOrders() {
+        esi.sell(1020, "900000000.00");
+        esi.sell(34, "5.00");
+        esi.sell(4001, "100000.00");
+        esi.sell(4002, "120000.00");
+        esi.sell(4101, "2000000.00");
+    }
+
+    /** One contract offering a copy of the drone's blueprint: 5 runs at ME 0 and TE 0 for this price. */
+    private void droneCopyOffered(long contractId, String price) {
+        esi.contract(new PublicContract(contractId, "item_exchange", new BigDecimal(price), 5, Instant.now().minusSeconds(60),
+                Instant.now().plusSeconds(86400), 60003760L, 0.01),
+                java.util.List.of(new PublicContractItem(1, DRONE_BLUEPRINT.value(), 1, true, true, 0, 0, 5)));
+        market.refreshContracts(100);
+    }
 
     private static JitaQuote quote(TypeId type, String sell) {
         return new JitaQuote(type, new BigDecimal(sell), null, AS_OF);
@@ -237,6 +268,81 @@ class ProjectEditingIT extends IntegrationTest {
         assertThat(project.prices().get(TRITANIUM).sell()).isEqualByComparingTo("6.00");
         assertThat(refreshed.failedItems()).containsExactly("Pilot's Mineral");
         assertThat(project.version()).isEqualTo(refreshed.project().version());
+    }
+
+    @Test
+    void anInventedProductBringsItsDatacoresDecryptorsAndTheTechOneCopyNoNpcSells() {
+        var owner = viewerFor(newSub());
+        var id = emptyProject(owner);
+        esi.reset();
+        inventionOrders();
+        droneCopyOffered(9_800_001, "50");
+
+        entry.addProduct(owner, new AddProjectProductCommand(id, FREIGHTER, 1, 0));
+
+        var prices = projects.find(owner, id).orElseThrow().prices();
+        assertThat(prices).containsKeys(FREIGHTER, TRITANIUM, TEST_DATACORE, OTHER_DATACORE, ACCELERANT, DRONE_BLUEPRINT);
+        // a copy of the drone's blueprint at its price per run, 50 for 5 runs, on both sides
+        assertThat(prices.get(DRONE_BLUEPRINT).sell()).isEqualByComparingTo("10");
+        assertThat(prices.get(DRONE_BLUEPRINT).buy()).isEqualByComparingTo("10");
+        // the hauler's blueprint is copied from an original NPCs sell, so it has no price; Jita is never asked for a blueprint
+        assertThat(prices).doesNotContainKey(HAULER_BLUEPRINT);
+        assertThat(esi.asked()).doesNotContain(DRONE_BLUEPRINT.value(), HAULER_BLUEPRINT.value());
+
+        editing.removeProduct(owner, new RemoveProjectProductCommand(id, FREIGHTER, versionOf(owner, id)));
+        assertThat(projects.find(owner, id).orElseThrow().prices()).as("nothing needs them any more").isEmpty();
+    }
+
+    @Test
+    void startingFromAPlanFetchesOnlyWhatInventionNeedsThatThePlanHasNoPriceFor() {
+        var owner = viewerFor(newSub());
+        var planId = plans.create(owner, "Freighters");
+        var plan = plans.find(owner, planId).orElseThrow();
+        plan.addProduct(FREIGHTER, 1);
+        plan.setPrice(FREIGHTER, price("900000000.00"));
+        plan.setPrice(TRITANIUM, price("5.00"));
+        plans.save(owner, plan, new PlanTotal(new BigDecimal("1.00"), "test-sde", Instant.now()));
+        esi.reset();
+        inventionOrders();
+        droneCopyOffered(9_800_002, "50");
+
+        var started = entry.startAndCost(owner, new StartProjectCommand(planId, null));
+
+        assertThat(esi.asked()).containsExactlyInAnyOrder(4001, 4002, 4101);
+        var project = projects.find(owner, started.project()).orElseThrow();
+        assertThat(project.prices()).containsKeys(TEST_DATACORE, OTHER_DATACORE, ACCELERANT, DRONE_BLUEPRINT);
+        assertThat(project.prices().get(TRITANIUM).sell()).as("the plan's own price is kept").isEqualByComparingTo("5.00");
+    }
+
+    @Test
+    void refreshingTakesTheTechOneCopyFromContractsAgain() {
+        var owner = viewerFor(newSub());
+        var id = emptyProject(owner);
+        esi.reset();
+        inventionOrders();
+        droneCopyOffered(9_800_003, "50");
+        entry.addProduct(owner, new AddProjectProductCommand(id, FREIGHTER, 1, 0));
+        esi.reset();
+        inventionOrders();
+        droneCopyOffered(9_800_004, "25");
+
+        var refreshed = entry.refreshPrices(owner, id);
+
+        assertThat(projects.find(owner, id).orElseThrow().prices().get(DRONE_BLUEPRINT).sell()).isEqualByComparingTo("5");
+        assertThat(refreshed.failedItems()).isEmpty();
+    }
+
+    @Test
+    void aDatacoresPriceCanBeTyped() {
+        var owner = viewerFor(newSub());
+        var id = emptyProject(owner);
+        esi.reset();
+        inventionOrders();
+        entry.addProduct(owner, new AddProjectProductCommand(id, FREIGHTER, 1, 0));
+
+        editing.typePrice(owner, new TypePriceCommand(id, TEST_DATACORE, new BigDecimal("90000"), versionOf(owner, id)));
+
+        assertThat(projects.find(owner, id).orElseThrow().prices().get(TEST_DATACORE).sell()).isEqualByComparingTo("90000");
     }
 
     @Test

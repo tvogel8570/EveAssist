@@ -106,6 +106,29 @@ class ProjectDefaultsIT extends IntegrationTest {
     }
 
     @Test
+    void aNewProjectCopiesTheDefaultResearchFacilityAndKeepsItWhenTheDefaultChanges() {
+        var owner = viewerFor(newSub());
+        var research = facilityOf(owner);
+        defaults.save(owner, ProjectConfig.defaults(), research);
+
+        var started = editing.start(owner, new StartProjectCommand(planOf(owner), null));
+        defaults.save(owner, ProjectConfig.defaults(), null);
+
+        var invention = projects.find(owner, started.project()).orElseThrow().invention();
+        assertThat(invention.researchFacility()).isEqualTo(research);
+        assertThat(invention.byDefault()).as("a new project builds invented items from invented copies").isTrue();
+    }
+
+    @Test
+    void aProjectStartedWithNoDefaultResearchFacilityHasNone() {
+        var owner = viewerFor(newSub());
+
+        var started = editing.start(owner, new StartProjectCommand(planOf(owner), null));
+
+        assertThat(projects.find(owner, started.project()).orElseThrow().invention().researchFacility()).isNull();
+    }
+
+    @Test
     void aBuyerAndANoteAreNeverDefaults() {
         var owner = viewerFor(newSub());
 

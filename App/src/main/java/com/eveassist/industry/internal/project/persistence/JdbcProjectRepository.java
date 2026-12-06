@@ -9,6 +9,8 @@ import com.eveassist.industry.internal.project.application.ProjectMeta;
 import com.eveassist.industry.internal.project.application.ProjectOverview;
 import com.eveassist.industry.internal.project.application.ProjectRepository;
 import com.eveassist.industry.internal.project.domain.BlueprintSource;
+import com.eveassist.industry.internal.project.domain.DecryptorChoice;
+import com.eveassist.industry.internal.project.domain.ProjectInvention;
 import com.eveassist.industry.internal.costing.domain.PlanPrice;
 import com.eveassist.industry.internal.costing.domain.PlanProduct;
 import com.eveassist.industry.internal.project.domain.PriceSide;
@@ -54,8 +56,8 @@ public class JdbcProjectRepository implements ProjectRepository {
     public ProjectId create(Viewer viewer, String name, PlanId sourcePlan) {
         var id = UUID.randomUUID();
         jdbc.sql("""
-                INSERT INTO project (public_id, owner_account_id, name, source_plan_id)
-                VALUES (:id, :owner, :name, (SELECT id FROM plan WHERE public_id = :plan AND owner_account_id = :owner))
+                INSERT INTO project (public_id, owner_account_id, name, source_plan_id, invents_by_default)
+                VALUES (:id, :owner, :name, (SELECT id FROM plan WHERE public_id = :plan AND owner_account_id = :owner), true)
                 """)
                 .param("id", id)
                 .param("owner", viewer.accountId().value())
@@ -68,25 +70,32 @@ public class JdbcProjectRepository implements ProjectRepository {
     @Override
     public Optional<Project> find(Viewer viewer, ProjectId id) {
         record Row(long key, String name, long version, ProjectStatus status, int lastQuoteNumber, boolean archived,
-                   ProjectConfig config) {
+                   ProjectConfig config, ProjectInvention invention) {
         }
         var row = jdbc.sql("""
                 SELECT p.id, p.name, p.version, p.status, p.last_quote_number, p.archived_at IS NOT NULL AS archived,
                     p.isk_per_hour, p.isk_per_cubic_meter, p.contract_fee, p.quote_mode, p.margin_percent, p.premium_percent,
                     p.quote_step, p.price_side, p.split_strategy, p.max_job_seconds, f.public_id AS default_facility,
-                    p.buyer_name, p.note, p.industry_level, p.advanced_industry_level, p.implant_time_percent
+                    p.buyer_name, p.note, p.industry_level, p.advanced_industry_level, p.implant_time_percent,
+                    r.public_id AS research_facility, p.invents_by_default
                 FROM project p LEFT JOIN facility f ON f.id = p.default_facility_id
+                    LEFT JOIN facility r ON r.id = p.research_facility_id
                 WHERE p.public_id = :id AND p.owner_account_id = :owner
                 """)
                 .param("id", id.value())
                 .param("owner", viewer.accountId().value())
                 .query((rs, n) -> new Row(rs.getLong("id"), rs.getString("name"), rs.getLong("version"),
                         enumOf(ProjectStatus.class, rs.getString("status")), rs.getInt("last_quote_number"),
-                        rs.getBoolean("archived"), config(rs)))
+                        rs.getBoolean("archived"), config(rs), invention(rs)))
                 .optional();
         return row.map(project -> new Project(id, project.name(), project.version(), project.status(), project.lastQuoteNumber(),
                 project.archived(), withSkills(project.config(), skills(project.key())), products(project.key()), boughtParts(project.key()), items(project.key()),
-                prices(project.key()), typedPrices(project.key())));
+                prices(project.key()), typedPrices(project.key()), project.invention()));
+    }
+
+    private static ProjectInvention invention(ResultSet rs) throws SQLException {
+        var facility = rs.getObject("research_facility", UUID.class);
+        return new ProjectInvention(facility == null ? null : new FacilityId(facility), rs.getBoolean("invents_by_default"));
     }
 
     /** A configuration from a row with the settings' column names, without the skills. */
@@ -153,7 +162,7 @@ public class JdbcProjectRepository implements ProjectRepository {
         var items = new HashMap<TypeId, ProjectItem>();
         jdbc.sql("""
                 SELECT i.type_id, i.blueprint_kind, i.me, i.te, i.blueprint_cost_per_run, f.public_id AS facility,
-                    i.split_strategy, i.max_job_seconds
+                    i.split_strategy, i.max_job_seconds, i.decryptor_choice, i.decryptor_type_id
                 FROM project_item i LEFT JOIN facility f ON f.id = i.facility_id
                 WHERE i.project_id = :p
                 """)
@@ -166,10 +175,20 @@ public class JdbcProjectRepository implements ProjectRepository {
                             : new SplitPolicy(enumOf(SplitStrategy.class, strategy), (Long) rs.getObject("max_job_seconds"));
                     return items.put(type, new ProjectItem(type, enumOf(BlueprintSource.class, rs.getString("blueprint_kind")),
                             rs.getInt("me"), rs.getInt("te"), rs.getBigDecimal("blueprint_cost_per_run"),
-                            facility == null ? null : new FacilityId(facility), policy));
+                            facility == null ? null : new FacilityId(facility), policy, decryptor(rs)));
                 })
                 .list();
         return items;
+    }
+
+    /** An invented item's decryptor, or null for an item that is not invented. */
+    private static DecryptorChoice decryptor(ResultSet rs) throws SQLException {
+        var choice = rs.getString("decryptor_choice");
+        if (choice == null) {
+            return null;
+        }
+        var type = (Integer) rs.getObject("decryptor_type_id");
+        return new DecryptorChoice(enumOf(DecryptorChoice.Kind.class, choice), type == null ? null : new TypeId(type));
     }
 
     @Override
@@ -185,7 +204,9 @@ public class JdbcProjectRepository implements ProjectRepository {
                     split_strategy = :strategy, max_job_seconds = :maxJob,
                     default_facility_id = (SELECT id FROM facility WHERE public_id = :facility AND owner_account_id = :owner),
                     buyer_name = :buyer, note = :note, industry_level = :industry, advanced_industry_level = :advanced,
-                    implant_time_percent = :implant
+                    implant_time_percent = :implant,
+                    research_facility_id = (SELECT id FROM facility WHERE public_id = :research AND owner_account_id = :owner),
+                    invents_by_default = :inventsByDefault
                 WHERE public_id = :id AND owner_account_id = :owner AND version = :version
                 RETURNING id, version
                 """)
@@ -206,6 +227,9 @@ public class JdbcProjectRepository implements ProjectRepository {
                 .param("industry", config.builder().industry())
                 .param("advanced", config.builder().advancedIndustry())
                 .param("implant", config.builder().implantTimePercent())
+                .param("research", project.invention().researchFacility() == null ? null
+                        : project.invention().researchFacility().value(), Types.OTHER)
+                .param("inventsByDefault", project.invention().byDefault())
                 .param("id", project.id().value())
                 .param("owner", owner)
                 .param("version", project.version())
@@ -226,6 +250,9 @@ public class JdbcProjectRepository implements ProjectRepository {
         Set<UUID> referenced = new HashSet<>();
         if (project.config().defaultFacility() != null) {
             referenced.add(project.config().defaultFacility().value());
+        }
+        if (project.invention().researchFacility() != null) {
+            referenced.add(project.invention().researchFacility().value());
         }
         project.items().values().stream().filter(item -> item.facility() != null)
                 .forEach(item -> referenced.add(item.facility().value()));
@@ -271,13 +298,15 @@ public class JdbcProjectRepository implements ProjectRepository {
             var policy = item.policy();
             jdbc.sql("""
                     INSERT INTO project_item (project_id, type_id, blueprint_kind, me, te, blueprint_cost_per_run, facility_id,
-                                              split_strategy, max_job_seconds)
+                                              split_strategy, max_job_seconds, decryptor_choice, decryptor_type_id)
                     VALUES (:p, :type, :kind, :me, :te, :cost,
-                            (SELECT id FROM facility WHERE public_id = :facility AND owner_account_id = :owner), :strategy, :maxJob)
+                            (SELECT id FROM facility WHERE public_id = :facility AND owner_account_id = :owner), :strategy, :maxJob,
+                            :decryptor, :decryptorType)
                     ON CONFLICT (project_id, type_id) DO UPDATE SET blueprint_kind = excluded.blueprint_kind, me = excluded.me,
                         te = excluded.te, blueprint_cost_per_run = excluded.blueprint_cost_per_run,
                         facility_id = excluded.facility_id, split_strategy = excluded.split_strategy,
-                        max_job_seconds = excluded.max_job_seconds
+                        max_job_seconds = excluded.max_job_seconds, decryptor_choice = excluded.decryptor_choice,
+                        decryptor_type_id = excluded.decryptor_type_id
                     """)
                     .param("p", projectKey)
                     .param("type", item.type().value())
@@ -289,6 +318,9 @@ public class JdbcProjectRepository implements ProjectRepository {
                     .param("owner", owner)
                     .param("strategy", policy == null ? null : lower(policy.strategy()), Types.VARCHAR)
                     .param("maxJob", policy == null ? null : policy.maxJobSeconds(), Types.BIGINT)
+                    .param("decryptor", item.decryptor() == null ? null : lower(item.decryptor().kind()), Types.VARCHAR)
+                    .param("decryptorType", item.decryptor() == null || item.decryptor().decryptor() == null ? null
+                            : item.decryptor().decryptor().value(), Types.INTEGER)
                     .update();
         }
         deleteOthers("project_item", "type_id", projectKey, items.keySet().stream().map(TypeId::value).toList());
@@ -350,7 +382,8 @@ public class JdbcProjectRepository implements ProjectRepository {
                     CASE WHEN p.status = 'quoted' THEN qc.costed_at ELSE dc.costed_at END AS costed_at,
                     (p.status = 'draft' AND dc.id IS NOT NULL AND (
                         dc.costed_project_version <> p.version OR dc.costed_sde_version <> :sde OR EXISTS (
-                            SELECT 1 FROM facility f WHERE f.updated_at > dc.costed_at AND (f.id = p.default_facility_id OR f.id IN (
+                            SELECT 1 FROM facility f WHERE f.updated_at > dc.costed_at AND (f.id = p.default_facility_id
+                                OR f.id = p.research_facility_id OR f.id IN (
                                 SELECT i.facility_id FROM project_item i WHERE i.project_id = p.id AND i.facility_id IS NOT NULL))))
                     ) AS out_of_date
                 FROM project p

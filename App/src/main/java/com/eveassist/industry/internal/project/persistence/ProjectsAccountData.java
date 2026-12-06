@@ -31,8 +31,10 @@ class ProjectsAccountData implements AccountDataSource {
                 SELECT p.id, p.public_id, p.name, p.status, p.created_at, p.archived_at, s.name AS plan, p.isk_per_hour,
                     p.isk_per_cubic_meter, p.contract_fee, p.quote_mode, p.margin_percent, p.premium_percent, p.quote_step,
                     p.price_side, p.split_strategy, p.max_job_seconds, f.name AS facility, f.public_id AS facility_id,
-                    p.buyer_name, p.note, p.industry_level, p.advanced_industry_level, p.implant_time_percent
+                    p.buyer_name, p.note, p.industry_level, p.advanced_industry_level, p.implant_time_percent,
+                    r.name AS research_facility, r.public_id AS research_facility_id, p.invents_by_default
                 FROM project p LEFT JOIN facility f ON f.id = p.default_facility_id LEFT JOIN plan s ON s.id = p.source_plan_id
+                    LEFT JOIN facility r ON r.id = p.research_facility_id
                 WHERE p.owner_account_id = :owner ORDER BY p.name, p.id
                 """)
                 .param("owner", account.value())
@@ -57,6 +59,9 @@ class ProjectsAccountData implements AccountDataSource {
                     line.put("maxJobSeconds", rs.getObject("max_job_seconds"));
                     line.put("defaultFacility", rs.getString("facility"));
                     line.put("defaultFacilityId", rs.getString("facility_id"));
+                    line.put("researchFacility", rs.getString("research_facility"));
+                    line.put("researchFacilityId", rs.getString("research_facility_id"));
+                    line.put("inventsByDefault", rs.getBoolean("invents_by_default"));
                     line.put("buyerName", rs.getString("buyer_name"));
                     line.put("note", rs.getString("note"));
                     line.put("industry", rs.getInt("industry_level"));
@@ -107,8 +112,9 @@ class ProjectsAccountData implements AccountDataSource {
     private List<Map<String, Object>> items(long project) {
         return rows(project, """
                 SELECT i.type_id, t."typeName" AS name, i.blueprint_kind, i.me, i.te, i.blueprint_cost_per_run,
-                    f.name AS facility, f.public_id AS facility_id, i.split_strategy, i.max_job_seconds
-                FROM project_item i LEFT JOIN sde."invTypes" t ON t."typeID" = i.type_id
+                    f.name AS facility, f.public_id AS facility_id, i.split_strategy, i.max_job_seconds, i.decryptor_choice,
+                    i.decryptor_type_id, d."typeName" AS decryptor_name
+                FROM project_item i LEFT JOIN sde."invTypes" d ON d."typeID" = i.decryptor_type_id LEFT JOIN sde."invTypes" t ON t."typeID" = i.type_id
                     LEFT JOIN facility f ON f.id = i.facility_id
                 WHERE i.project_id = :project ORDER BY i.type_id
                 """, (rs, n) -> {
@@ -121,6 +127,9 @@ class ProjectsAccountData implements AccountDataSource {
             line.put("facilityId", rs.getString("facility_id"));
             line.put("splitStrategy", rs.getString("split_strategy"));
             line.put("maxJobSeconds", rs.getObject("max_job_seconds"));
+            line.put("decryptor", rs.getString("decryptor_choice"));
+            line.put("decryptorTypeId", rs.getObject("decryptor_type_id"));
+            line.put("decryptorName", rs.getString("decryptor_name"));
             return line;
         });
     }

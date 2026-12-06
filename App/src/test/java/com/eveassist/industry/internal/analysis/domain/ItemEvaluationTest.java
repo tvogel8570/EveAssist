@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.eveassist.industry.internal.analysis.domain.ItemWarning.Kind;
+import com.eveassist.industry.internal.costing.domain.FacilityAnswer;
 import com.eveassist.industry.internal.costing.domain.FacilityTerms;
 import com.eveassist.industry.internal.costing.domain.PartsMode;
+import com.eveassist.industry.internal.costing.domain.ResearchAnswers;
 import com.eveassist.industry.internal.project.domain.PriceSide;
 import com.eveassist.industry.internal.project.domain.ProjectBuilder;
 import com.eveassist.sde.ProductClass;
@@ -416,7 +418,7 @@ class ItemEvaluationTest {
         assertThat(noDecryptor.costPerUnit()).isCloseTo(new BigDecimal("1587.142857"), org.assertj.core.data.Offset.offset(new BigDecimal("0.001")));
         // one copy a job: ten 1-run jobs
         assertThat(noDecryptor.cost().jobs()).hasSize(10).allSatisfy(job -> assertThat(job.job().runs()).isEqualTo(1L));
-        assertThat(noDecryptor.warnings()).extracting(ItemWarning::kind).containsExactly(ItemWarning.Kind.INVENTION_ESTIMATED);
+        assertThat(noDecryptor.warnings()).isEmpty();
 
         materialPrices.put(DECRYPTOR, new BigDecimal("100"));
         var withAccelerant = evaluateInvented(research(NO_FEES, NO_FEES));
@@ -450,7 +452,7 @@ class ItemEvaluationTest {
 
         assertThat(result.costPerUnit()).isCloseTo(new BigDecimal("1587.142857"), org.assertj.core.data.Offset.offset(new BigDecimal("0.001")));
         assertThat(result.warnings()).extracting(ItemWarning::kind)
-                .containsExactly(ItemWarning.Kind.INVENTION_ESTIMATED, ItemWarning.Kind.NO_RESEARCH_FACILITY);
+                .containsExactly(ItemWarning.Kind.NO_RESEARCH_FACILITY);
     }
 
     @Test
@@ -528,7 +530,6 @@ class ItemEvaluationTest {
         });
         // 5 jobs of 192 ore at 5 and 10 runs of copies at 571.43: 10,514.29 for 10 products
         assertThat(result.costPerUnit()).isCloseTo(new BigDecimal("1051.428571"), org.assertj.core.data.Offset.offset(new BigDecimal("0.001")));
-        assertThat(result.warnings()).contains(new ItemWarning(ItemWarning.Kind.INVENTION_ESTIMATED, PART));
         // the part's copies take time to invent; the product itself is not invented
         assertThat(result.invented()).isNull();
         assertThat(result.inventionSeconds()).isPositive();

@@ -45,6 +45,7 @@ public class Project {
     private final Map<TypeId, PlanPrice> prices;
     /** The items whose price the user typed. Their price is the same on both sides, and a refresh of the market prices leaves it as it is. */
     private final Set<TypeId> typedPrices;
+    private ProjectInvention invention;
 
     public Project(
             ProjectId id, String name, long version, ProjectStatus status, int lastQuoteNumber, boolean archived,
@@ -57,6 +58,18 @@ public class Project {
             ProjectId id, String name, long version, ProjectStatus status, int lastQuoteNumber, boolean archived,
             ProjectConfig config, List<PlanProduct> products, Set<TypeId> boughtParts, Map<TypeId, ProjectItem> items,
             Map<TypeId, PlanPrice> prices, Set<TypeId> typedPrices) {
+        this(id, name, version, status, lastQuoteNumber, archived, config, products, boughtParts, items, prices, typedPrices,
+                ProjectInvention.NONE);
+    }
+
+    public Project(
+            ProjectId id, String name, long version, ProjectStatus status, int lastQuoteNumber, boolean archived,
+            ProjectConfig config, List<PlanProduct> products, Set<TypeId> boughtParts, Map<TypeId, ProjectItem> items,
+            Map<TypeId, PlanPrice> prices, Set<TypeId> typedPrices, ProjectInvention invention) {
+        if (invention == null) {
+            throw new IllegalArgumentException("A project needs its invention settings, ProjectInvention.NONE for none");
+        }
+        this.invention = invention;
         this.id = id;
         this.name = name;
         this.version = version;
@@ -154,6 +167,17 @@ public class Project {
             List<PlanProduct> newProducts, Set<TypeId> newBoughtParts, Map<TypeId, ProjectItem> newItems,
             Map<TypeId, PlanPrice> newPrices, ProjectConfig newConfig) {
         replaceInputs(newProducts, newBoughtParts, newItems, newPrices, Set.of(), newConfig);
+    }
+
+    /** The same, with the items whose price the user typed, and how the project invents, which a quote holds as well. */
+    public void replaceInputs(
+            List<PlanProduct> newProducts, Set<TypeId> newBoughtParts, Map<TypeId, ProjectItem> newItems,
+            Map<TypeId, PlanPrice> newPrices, Set<TypeId> newTypedPrices, ProjectConfig newConfig, ProjectInvention newInvention) {
+        if (newInvention == null) {
+            throw new IllegalArgumentException("A project needs its invention settings, ProjectInvention.NONE for none");
+        }
+        replaceInputs(newProducts, newBoughtParts, newItems, newPrices, newTypedPrices, newConfig);
+        invention = newInvention;
     }
 
     /** The same, with the items whose price the user typed, which stay typed. */
@@ -269,6 +293,17 @@ public class Project {
         requireDraft();
         prices.keySet().retainAll(needed);
         typedPrices.retainAll(needed);
+    }
+
+    /** How the project invents: its research facility, and whether items are invented unless chosen otherwise. */
+    public ProjectInvention invention() {
+        return invention;
+    }
+
+    /** The facility copying and invention jobs are done in, or null for none. */
+    public void researchFacility(FacilityId facility) {
+        requireDraft();
+        invention = invention.withResearchFacility(facility);
     }
 
     /** Takes the whole configuration, as a new project does from its account's defaults. */

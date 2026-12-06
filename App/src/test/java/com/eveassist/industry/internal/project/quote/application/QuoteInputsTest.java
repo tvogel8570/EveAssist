@@ -227,4 +227,106 @@ class QuoteInputsTest {
 
         assertThatThrownBy(() -> QuoteInputs.restore(tampered, both())).isInstanceOf(UnreadableDocumentException.class);
     }
+
+    // Invention (2026-12-05): the decryptor choices, the research facility and its copying and invention values
+
+    private static final TypeId FREIGHTER = new TypeId(1020);
+    private static final TypeId INTERCEPTOR = new TypeId(1023);
+    private static final TypeId ACCELERANT = new TypeId(4101);
+
+    /** The project above, also building two invented items, one with the Accelerant chosen, researching at OTHER and inventing by default. */
+    private static Project inventing() {
+        var base = project();
+        var items = new java.util.HashMap<>(base.items());
+        items.put(FREIGHTER, new ProjectItem(FREIGHTER, BlueprintSource.INVENTED, 10, 20, BigDecimal.ZERO, null, null,
+                com.eveassist.industry.internal.project.domain.DecryptorChoice.chosen(ACCELERANT)));
+        items.put(INTERCEPTOR, ProjectItem.invented(INTERCEPTOR));
+        return new Project(base.id(), "P", 7, ProjectStatus.DRAFT, 2, false, base.config(), base.products(), base.boughtParts(), items,
+                base.prices(), Set.of(), new com.eveassist.industry.internal.project.domain.ProjectInvention(OTHER, true));
+    }
+
+    private static QuoteInputs.ActivityState activity(String index) {
+        return new QuoteInputs.ActivityState(true, false, new FacilityTerms(BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("15"),
+                BigDecimal.ZERO, new BigDecimal("3"), new BigDecimal(index), new BigDecimal("1"), new BigDecimal("4"), new BigDecimal("2.4")));
+    }
+
+    /** Both facilities, OTHER with its research values. */
+    private static Map<FacilityId, QuoteInputs.FacilityState> researching(String inventionIndex) {
+        return Map.of(AZBEL, state("2.002122"),
+                OTHER, state("0").withResearch(new QuoteInputs.ResearchState(activity("1.5"), activity(inventionIndex))));
+    }
+
+    @Test
+    void theDecryptorChoicesTheResearchFacilityAndInventingByDefaultComeBack() {
+        var project = inventing();
+
+        var snapshot = QuoteInputs.snapshot(project, researching("3.1"));
+        var restored = QuoteInputs.restore(snapshot, researching("3.1"));
+
+        assertThat(snapshot.items()).extracting(QuoteInputsV1.Item::type, QuoteInputsV1.Item::decryptor).containsExactly(
+                org.assertj.core.groups.Tuple.tuple(1001, null), org.assertj.core.groups.Tuple.tuple(1002, null),
+                org.assertj.core.groups.Tuple.tuple(1020, "4101"), org.assertj.core.groups.Tuple.tuple(1023, "cheapest"));
+        assertThat(restored.items()).usingRecursiveComparison().withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .isEqualTo(project.items());
+        assertThat(restored.invention()).isEqualTo(project.invention());
+        assertThat(restored.changedFacilities()).isEmpty();
+        // only the research facility says what it does to research
+        assertThat(snapshot.facilities()).filteredOn(values -> values.research() != null).extracting(QuoteInputsV1.FacilityValues::id)
+                .containsExactly(OTHER.value().toString());
+    }
+
+    @Test
+    void noDecryptorComesBackAsNone() {
+        var base = inventing();
+        var items = new java.util.HashMap<>(base.items());
+        items.put(FREIGHTER, new ProjectItem(FREIGHTER, BlueprintSource.INVENTED, 10, 20, BigDecimal.ZERO, null, null,
+                com.eveassist.industry.internal.project.domain.DecryptorChoice.NONE));
+        var project = new Project(base.id(), "P", 7, ProjectStatus.DRAFT, 2, false, base.config(), base.products(), base.boughtParts(),
+                items, base.prices(), Set.of(), base.invention());
+
+        var restored = QuoteInputs.restore(QuoteInputs.snapshot(project, researching("3.1")), researching("3.1"));
+
+        assertThat(restored.items().get(FREIGHTER).decryptor()).isEqualTo(com.eveassist.industry.internal.project.domain.DecryptorChoice.NONE);
+    }
+
+    @Test
+    void aResearchFacilityWhoseInventionValuesChangedIsReported() {
+        var snapshot = QuoteInputs.snapshot(inventing(), researching("3.1"));
+
+        assertThat(QuoteInputs.restore(snapshot, researching("3.2")).changedFacilities()).containsExactly(OTHER);
+        var stopped = Map.of(AZBEL, state("2.002122"), OTHER, state("0").withResearch(new QuoteInputs.ResearchState(activity("1.5"),
+                new QuoteInputs.ActivityState(false, false, activity("3.1").terms()))));
+        assertThat(QuoteInputs.restore(snapshot, stopped).changedFacilities()).as("it no longer invents").containsExactly(OTHER);
+    }
+
+    @Test
+    void aGoneResearchFacilityIsLeftOutAndReported() {
+        var snapshot = QuoteInputs.snapshot(inventing(), researching("3.1"));
+
+        var restored = QuoteInputs.restore(snapshot, Map.of(AZBEL, state("2.002122")));
+
+        assertThat(restored.goneFacilities()).containsExactly(OTHER);
+        assertThat(restored.invention().researchFacility()).isNull();
+        assertThat(restored.invention().byDefault()).isTrue();
+    }
+
+    @Test
+    void aQuoteStoredBeforeInventionHasNoResearchFacilityInventsNothingByDefaultAndCannotSeeResearchChange() {
+        var snapshot = QuoteInputs.snapshot(project(), both());
+        var config = snapshot.config();
+        // as a quote was stored before 2026-12-05: items without a decryptor, a config without the two fields, facilities without research
+        var old = new QuoteInputsV1(snapshot.products(), snapshot.boughtParts(), snapshot.items().stream()
+                .map(item -> new QuoteInputsV1.Item(item.type(), item.blueprintSource(), item.me(), item.te(), item.blueprintCostPerRun(),
+                        item.facility(), item.policy(), item.skills())).toList(),
+                new QuoteInputsV1.Config(config.priceSide(), config.iskPerHour(), config.iskPerCubicMeter(), config.contractFee(),
+                        config.quoteMode(), config.marginPercent(), config.premiumPercent(), config.quoteStep(), config.defaultPolicy(),
+                        config.defaultFacility(), config.builder(), config.buyerName(), config.note()),
+                snapshot.prices(), snapshot.facilities());
+
+        var restored = QuoteInputs.restore(old, researching("9"));
+
+        assertThat(restored.invention()).isEqualTo(com.eveassist.industry.internal.project.domain.ProjectInvention.NONE);
+        assertThat(restored.items().values()).allSatisfy(item -> assertThat(item.decryptor()).isNull());
+        assertThat(restored.changedFacilities()).isEmpty();
+    }
 }

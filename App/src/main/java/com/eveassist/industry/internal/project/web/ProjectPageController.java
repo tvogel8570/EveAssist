@@ -36,7 +36,9 @@ import com.eveassist.industry.internal.project.application.SetProjectConfigComma
 import com.eveassist.industry.internal.project.application.SetProjectItemCommand;
 import com.eveassist.industry.internal.project.application.TypePriceCommand;
 import com.eveassist.industry.internal.project.application.UseMarketPriceCommand;
+import com.eveassist.industry.internal.project.costing.application.CostingDocumentV1;
 import com.eveassist.industry.internal.project.domain.BlueprintSource;
+import com.eveassist.industry.internal.project.domain.DecryptorChoice;
 import com.eveassist.industry.internal.project.domain.ProjectConfig;
 import com.eveassist.industry.internal.project.domain.ProjectItem;
 import com.eveassist.industry.internal.project.domain.ProjectLockedException;
@@ -142,6 +144,20 @@ public class ProjectPageController {
         model.addAttribute("canIssue", !locked && current && stored != null && stored.quotable() && document.quote() != null);
         model.addAttribute("latestQuote", latestQuote);
         model.addAttribute("names", names);
+        // what the last costing found for each invented item, by its type, and the attempts' expected time, apart from the build's
+        Map<Integer, CostingDocumentV1.Invented> invented = new HashMap<>();
+        long copyingSeconds = 0;
+        long inventionSeconds = 0;
+        if (document != null) {
+            for (var copy : document.invented()) {
+                invented.put(copy.type(), copy);
+                copyingSeconds += expected(copy.attempts(), copy.copyingSeconds());
+                inventionSeconds += expected(copy.attempts(), copy.inventionSeconds());
+            }
+        }
+        model.addAttribute("invented", invented);
+        model.addAttribute("copyingSeconds", copyingSeconds);
+        model.addAttribute("inventionSeconds", inventionSeconds);
         model.addAttribute("units", project.products().stream().mapToLong(ProjectDetails.ProductLine::quantity).sum());
         model.addAttribute("defaultExpiry", clock.instant().plus(Duration.ofDays(7)).atZone(ZoneOffset.UTC).toLocalDate());
         return "projects/page";
@@ -195,27 +211,45 @@ public class ProjectPageController {
         if (form.expectedVersion() == null) {
             throw new InvalidFormException(new IllegalArgumentException("The version of the project is missing"));
         }
-        editing.setConfig(viewer, new SetProjectConfigCommand(project, changed, form.expectedVersion()));
+        FacilityId research;
+        try {
+            research = form.researchFacilityId();
+        } catch (IllegalArgumentException invalid) {
+            throw new InvalidFormException(invalid);
+        }
+        editing.setConfig(viewer, new SetProjectConfigCommand(project, changed, form.expectedVersion(), form.sendsResearchFacility(), research));
         return back(id, anchor);
     }
 
     @PostMapping("/items/{type}")
     String item(Viewer viewer, @PathVariable UUID id, @PathVariable int type, @RequestParam long expectedVersion,
-            @RequestParam int me, @RequestParam int te, @RequestParam(required = false) String facility,
-            @RequestParam(required = false) BigDecimal blueprintCostPerRun, @RequestParam(required = false) String anchor) {
+            @RequestParam(required = false) Integer me, @RequestParam(required = false) Integer te,
+            @RequestParam(required = false) String facility, @RequestParam(required = false) BigDecimal blueprintCostPerRun,
+            @RequestParam(required = false) String blueprintSource, @RequestParam(required = false) String decryptor,
+            @RequestParam(required = false) String anchor) {
         var project = new ProjectId(id);
         var line = queries.details(viewer, project).items().stream().filter(item -> item.type() == type).findFirst()
                 .orElseThrow(ProjectNotFoundException::new);
         ProjectItem item;
         try {
-            item = new ProjectItem(new TypeId(type), BlueprintSource.valueOf(line.blueprintSource().toUpperCase(java.util.Locale.ROOT)),
-                    me, te, blueprintCostPerRun == null ? line.blueprintCostPerRun() : blueprintCostPerRun, facilityOf(facility),
-                    line.policy());
+            var source = BlueprintSource.valueOf((blueprintSource == null ? line.blueprintSource() : blueprintSource)
+                    .toUpperCase(java.util.Locale.ROOT));
+            // an invented item keeps the choice it had, or starts at the cheapest; any other has none
+            var choice = source != BlueprintSource.INVENTED ? null
+                    : decryptor != null ? decryptorOf(decryptor)
+                    : line.decryptor() != null ? line.decryptor() : DecryptorChoice.CHEAPEST;
+            item = new ProjectItem(new TypeId(type), source, me == null ? line.me() : me, te == null ? line.te() : te,
+                    blueprintCostPerRun == null ? line.blueprintCostPerRun() : blueprintCostPerRun,
+                    facilityOf(facility), line.policy(), choice);
             item.requireEnterable();
         } catch (IllegalArgumentException invalid) {
             throw new InvalidFormException(invalid);
         }
-        editing.setItem(viewer, new SetProjectItemCommand(project, item, expectedVersion));
+        try {
+            editing.setItem(viewer, new SetProjectItemCommand(project, item, expectedVersion));
+        } catch (IllegalArgumentException invalid) {
+            throw new InvalidFormException(invalid);
+        }
         return back(id, anchor);
     }
 
@@ -334,6 +368,20 @@ public class ProjectPageController {
     /** Back to the page, at the part of it the change was made in, so a long page does not jump to the top after a save. */
     private static String back(UUID id, String anchor) {
         return anchor != null && ANCHOR.matcher(anchor).matches() ? back(id) + "#" + anchor : back(id);
+    }
+
+    /** The seconds that an expected number of attempts takes, to the nearest second. */
+    static long expected(BigDecimal attempts, long seconds) {
+        return attempts.multiply(BigDecimal.valueOf(seconds)).setScale(0, java.math.RoundingMode.HALF_UP).longValueExact();
+    }
+
+    /** "cheapest", "none" or a decryptor's type id; that the type is a decryptor is checked when the item is saved. */
+    private static DecryptorChoice decryptorOf(String text) {
+        return switch (text.strip()) {
+            case "cheapest" -> DecryptorChoice.CHEAPEST;
+            case "none" -> DecryptorChoice.NONE;
+            default -> DecryptorChoice.chosen(new TypeId(Integer.parseInt(text.strip())));
+        };
     }
 
     private static FacilityId facilityOf(String text) {
