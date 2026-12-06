@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project invention</title>
+<style>
+:root{--bg:#1d232a;--panel:#232a33;--panel2:#2a323d;--line:#38424f;--text:#e6ebf2;--dim:#9aa7b8;--pri:#6d78f0;--ok:#35c28d;--warn:#e8b64a;--err:#ee6b7e;--r:8px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+.bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:#3a2f12;border-bottom:1px solid #6b5518;color:#f3d98a}
+.bar button{background:#2a2410;color:#f3d98a;border:1px solid #6b5518;border-radius:6px;padding:4px 10px;cursor:pointer}
+.bar button.on{background:#f3d98a;color:#2a2410}
+main{max-width:1200px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 2px}h2{font-size:15px;margin:0}h3{font-size:12px;margin:0 0 6px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+.dim{color:var(--dim)}.small{font-size:12px}
+.sec{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-bottom:12px}
+.sec>summary{display:flex;gap:8px;align-items:center;padding:10px 14px;cursor:pointer;list-style:none}
+.sec>summary::before{content:'▸';color:var(--dim)}.sec[open]>summary::before{content:'▾'}
+.sec>.body{padding:0 14px 14px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dim);font-size:12px;white-space:nowrap}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input,select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font:inherit;font-size:13px}
+input[type=number]{width:64px;text-align:right}
+input:disabled,select:disabled{opacity:.45}
+.btn{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer;font-size:13px}
+.btn.dirty{border-color:var(--warn);color:var(--warn)}
+.btn.link{border:none;color:#aab2ff;padding:0;text-decoration:underline;cursor:pointer;background:none}
+.badge{display:inline-block;padding:0 8px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.badge.inv{border-color:#8a7bf0;color:#b9b0ff}.badge.warn{border-color:var(--warn);color:var(--warn)}
+.warn{color:var(--warn)}.err{color:var(--err)}.ok{color:var(--ok)}
+.grid3{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+label.f{display:flex;flex-direction:column;gap:2px}label.f>span{font-size:12px;color:var(--dim)}label.f>select,label.f>input{width:100%}
+.detail>td{background:var(--panel2);padding:12px 16px}
+.kv{display:grid;grid-template-columns:auto auto;gap:2px 16px;width:max-content}
+.cols{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.tog{cursor:pointer;color:#aab2ff;display:inline-block;width:14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{background:none;border:none;color:var(--dim);padding:2px 10px;cursor:pointer;font-size:13px}
+.seg button.on{background:var(--pri);color:#fff}
+.alert{border:1px solid var(--warn);border-radius:6px;padding:6px 10px;color:var(--warn);margin-bottom:6px}
+.about{max-width:1200px;margin:0 auto;padding:0 16px 24px;color:var(--dim)}
+.about li{margin-bottom:4px}
+.unsaved{display:block;font-size:11px;color:var(--warn)}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Mockup, fake data</b>
+  <span style="width:14px"></span><span>Layout:</span>
+  <button data-v="a">A Blueprint column</button>
+  <button data-v="b">B Invention section</button>
+  <button data-v="c">C Item editor row</button>
+  <span style="width:14px"></span><span>Research facility:</span>
+  <button data-r="lab">Lab that invents</button>
+  <button data-r="azbel">Azbel, no research</button>
+  <button data-r="none">None</button>
+</div>
+<main id="app"></main>
+<div class="about">
+  <h3>About this mockup</h3>
+  <ul>
+    <li>Step 6 of documentation/architecture/invention-in-plans-and-projects.md: how a project shows and edits items built from invented copies. Steps 1 to 5 are built: costing, quotes and the stored figures exist, and no page shows them yet.</li>
+    <li>Every layout puts the <b>research facility</b> in Settings beside the default facility, marked when it cannot copy or invent (switch it in the bar), and shows the expected <b>invention time</b> apart from the build time.</li>
+    <li><b>Chosen: A</b> (the developer, 2026-12-05). Built in step 6 with two differences: the breakdown opens from a line of its own under the row rather than a triangle in the name cell, so that it works without a script, and pressing Typed or Invented shows the other fields once the row is saved, not at once.</li>
+    <li><b>A Blueprint column</b>: the Items table gains a Blueprint column. An item whose blueprint is invented chooses Typed or Invented there; when invented, the typed ME, TE and cost give way to the decryptor choice and the copy's figures, and the triangle opens the attempt's breakdown under the row, as the analysis's breakdown does. One table for everything.</li>
+    <li><b>B Invention section</b>: the Items table stays as it is for typed items, and says "Invented" for the others; a section of its own lists the invented items with their decryptor, figures and the research facility. Two places to look, but the Items table does not get wider.</li>
+    <li><b>C Item editor row</b>: each row shows a one-line summary of how the item is made, and Edit opens a row under it with Typed or Invented, the inputs that go with it, and the breakdown. The table is narrow; every change takes a click to open.</li>
+    <li>"Cheapest" shows which decryptor the last costing chose. Figures come from the last costing, so they are greyed out when it is out of date. Changing a choice marks the row unsaved, as the page does now.</li>
+    <li>Figures are fake but shaped like the development data: chance with skills at V, runs, ME and TE per decryptor, attempts as an expectation.</li>
+  </ul>
+</div>
+<script>
+const isk=x=>Math.round(x).toLocaleString('en-US');
+const pct=x=>(x*100).toFixed(1)+'%';
+const DECRYPTORS=['Accelerant','Attainment','Augmentation','Optimized Attainment','Optimized Augmentation','Parity','Process','Symmetry'];
+const ITEMS=[
+ {id:2456,name:'Hobgoblin II',group:'Combat Drone',product:true,inventable:true,how:'invented',dec:'cheapest',me:10,te:20,cost:0,
+  copy:{source:'Hobgoblin I Blueprint',dec:'Attainment',chance:.51,runs:14,me:1,te:8,runsBuilt:200,attempts:28.0,datacores:180000,decryptor:1200000,copyFee:3120,bought:false,invFee:21400,perAttempt:1404520,perRun:100323,copyTime:'34m',invTime:'9h 6m'}},
+ {id:2488,name:'Warrior II',group:'Combat Drone',product:true,inventable:true,how:'invented',dec:'Accelerant',me:10,te:20,cost:0,
+  copy:{source:'Warrior I Blueprint',dec:'Accelerant',chance:.408,runs:11,me:4,te:14,runsBuilt:100,attempts:22.3,datacores:180000,decryptor:410000,copyFee:3050,bought:false,invFee:20900,perAttempt:613950,perRun:136801,copyTime:'34m',invTime:'9h 6m'}},
+ {id:2185,name:'Hammerhead II',group:'Combat Drone',product:true,inventable:true,how:'typed',dec:'cheapest',me:8,te:16,cost:150000,copy:null},
+ {id:2203,name:'Hobgoblin I',group:'Combat Drone',product:true,inventable:false,how:'typed',me:10,te:20,cost:0,copy:null},
+ {id:11541,name:'Drone Interfacing Kit',group:'Component',product:false,inventable:false,how:'typed',me:10,te:20,cost:0,copy:null}];
+const FAC={lab:{name:'Sotiyo, Lab',note:''},azbel:{name:'Azbel',note:'does not copy or invent'},none:{name:'None',note:''}};
+let S={v:'a',r:'lab',open:2456,edit:null,dirty:{}};
+
+function researchSelect(){
+ return `<label class="f"><span>Research facility (copying and invention)</span>
+  <select id="research">${['lab','azbel','none'].map(k=>`<option ${S.r===k?'selected':''}>${FAC[k].name}${FAC[k].note?' — '+FAC[k].note:''}</option>`).join('')}</select>
+  ${S.r==='azbel'?'<span class="small warn">This facility has no research lab or invention lab: invented items are costed without the fees, and no quote can be issued.</span>':''}
+  ${S.r==='none'?'<span class="small warn">No research facility: invented items are costed without the copying and invention fees.</span>':''}</label>`;
+}
+function settings(){
+ return `<details class="sec" open><summary><h2>Settings</h2></summary><div class="body"><div class="grid3">
+  <label class="f"><span>Industry</span><input type="number" value="5"></label>
+  <label class="f"><span>Advanced Industry</span><input type="number" value="5"></label>
+  <label class="f"><span>Price basis</span><select><option>Jita sell</option></select></label>
+  <label class="f"><span>Default facility</span><select><option>Azbel</option></select></label>
+  ${S.v!=='b'?researchSelect():''}
+  <label class="f"><span>How runs are split</span><select><option>Least cost</option></select></label>
+ </div><p class="small dim" style="margin:10px 0 0">Invention skills are taken at V (Science, Encryption, the two datacore sciences).</p></div></details>`;
+}
+function decSelect(i,cls=''){
+ const chosen=i.copy&&i.dec==='cheapest'?` (${i.copy.dec||'none'})`:'';
+ return `<select data-dec="${i.id}" class="${cls}"><option value="cheapest" ${i.dec==='cheapest'?'selected':''}>Cheapest${chosen}</option><option value="none" ${i.dec==='none'?'selected':''}>No decryptor</option>${DECRYPTORS.map(d=>`<option ${i.dec===d?'selected':''}>${d}</option>`).join('')}</select>`;
+}
+function howSelect(i){
+ if(!i.inventable)return '<span class="dim small">Typed</span>';
+ return `<span class="seg" data-how="${i.id}"><button class="${i.how==='typed'?'on':''}" data-to="typed">Typed</button><button class="${i.how==='invented'?'on':''}" data-to="invented">Invented</button></span>`;
+}
+function save(i){
+ const d=S.dirty[i.id];
+ return `<button class="btn ${d?'dirty':''}">Save</button>${d?'<span class="unsaved">Unsaved changes</span>':''}`;
+}
+function nameCell(i,toggle){
+ return `<td style="min-width:170px">${toggle&&i.how==='invented'?`<span class="tog" data-open="${i.id}">${S.open===i.id?'▾':'▸'}</span>`:''}${i.name}
+  <span class="small dim" style="display:block">${i.group} · ${i.product?'product':'part'}</span></td>`;
+}
+function breakdown(i){
+ const c=i.copy;if(!c)return '<span class="dim">Not costed as invented yet: save and cost the project.</span>';
+ return `<div class="cols">
+ <div><h3>Copy</h3><div class="kv">
+  <span>From</span><span>${c.source}${c.bought?' (contract copy)':''}</span>
+  <span>Decryptor</span><span>${c.dec||'none'}${i.dec==='cheapest'?' <span class="dim small">cheapest</span>':''}</span>
+  <span>Chance</span><span class="n">${pct(c.chance)}</span>
+  <span>Runs a copy</span><span class="n">${c.runs}</span>
+  <span>ME / TE</span><span class="n">${c.me} / ${c.te}</span></div></div>
+ <div><h3>One attempt</h3><div class="kv">
+  <span>Datacores</span><span class="n">${isk(c.datacores)}</span>
+  <span>Decryptor</span><span class="n">${isk(c.decryptor)}</span>
+  <span>Tech I copy (copying fee)</span><span class="n">${isk(c.copyFee)}</span>
+  <span>Invention fee</span><span class="n">${isk(c.invFee)}</span>
+  <span><b>Attempt</b></span><span class="n"><b>${isk(c.perAttempt)}</b></span>
+  <span class="dim">Copying, invention time</span><span class="n dim">${c.copyTime}, ${c.invTime}</span></div></div>
+ <div><h3>For the project</h3><div class="kv">
+  <span>Runs built</span><span class="n">${c.runsBuilt}</span>
+  <span>Expected attempts</span><span class="n">${c.attempts.toFixed(1)}</span>
+  <span><b>Per run</b></span><span class="n"><b>${isk(c.perRun)}</b></span>
+  <span>Blueprint cost</span><span class="n">${isk(c.perRun*c.runsBuilt)}</span></div>
+  <p class="small warn" style="margin:6px 0 0">An estimate: the formulas are not yet confirmed in the game, so no quote can be issued.</p></div></div>`;
+}
+function itemsA(){
+ return `<details class="sec" open><summary><h2>Items</h2></summary><div class="body">
+ <p class="small dim">ME and TE are typed for a typed blueprint. An invented item uses its copy's, from the last costing.</p>
+ <div class="scroll"><table><thead><tr><th>Item</th><th>Blueprint</th><th class="n">ME</th><th class="n">TE</th><th>Decryptor</th><th>Facility</th><th class="n">Blueprint cost per run</th><th></th></tr></thead><tbody>
+ ${ITEMS.map(i=>{const inv=i.how==='invented';const c=i.copy;
+  return `<tr>${nameCell(i,true)}<td>${howSelect(i)}</td>
+   ${inv?`<td class="n dim">${c?c.me:'–'}</td><td class="n dim">${c?c.te:'–'}</td><td>${decSelect(i)}</td>`
+        :`<td class="n"><input type="number" value="${i.me}"></td><td class="n"><input type="number" value="${i.te}"></td><td class="dim">–</td>`}
+   <td><select><option>Default</option></select></td>
+   ${inv?`<td class="n dim">${c?isk(c.perRun):'–'}</td>`:`<td class="n"><input type="number" style="width:100px" value="${i.cost}"></td>`}
+   <td style="text-align:right">${save(i)}</td></tr>
+   ${inv&&S.open===i.id?`<tr class="detail"><td colspan="8">${breakdown(i)}</td></tr>`:''}`}).join('')}
+ </tbody></table></div></div></details>`;
+}
+function itemsB(){
+ const inv=ITEMS.filter(i=>i.how==='invented');
+ return `<details class="sec" open><summary><h2>Items</h2></summary><div class="body">
+ <div class="scroll"><table><thead><tr><th>Item</th><th>Blueprint</th><th class="n">ME</th><th class="n">TE</th><th>Facility</th><th class="n">Blueprint cost per run</th><th></th></tr></thead><tbody>
+ ${ITEMS.map(i=>i.how==='invented'
+   ?`<tr>${nameCell(i,false)}<td>${howSelect(i)}</td><td colspan="2" class="small dim">see Invention</td><td><select><option>Default</option></select></td><td class="n dim">${i.copy?isk(i.copy.perRun):'–'}</td><td style="text-align:right">${save(i)}</td></tr>`
+   :`<tr>${nameCell(i,false)}<td>${howSelect(i)}</td><td class="n"><input type="number" value="${i.me}"></td><td class="n"><input type="number" value="${i.te}"></td><td><select><option>Default</option></select></td><td class="n"><input type="number" style="width:100px" value="${i.cost}"></td><td style="text-align:right">${save(i)}</td></tr>`).join('')}
+ </tbody></table></div></div></details>
+ <details class="sec" open><summary><h2>Invention</h2><span class="badge inv">${inv.length} invented</span></summary><div class="body">
+ <div style="max-width:420px;margin-bottom:10px">${researchSelect()}</div>
+ <div class="scroll"><table><thead><tr><th>Item</th><th>Decryptor</th><th>From</th><th class="n">Chance</th><th class="n">Runs a copy</th><th class="n">ME / TE</th><th class="n">Attempts</th><th class="n">Attempt</th><th class="n">Per run</th><th></th></tr></thead><tbody>
+ ${inv.map(i=>{const c=i.copy;return `<tr><td><span class="tog" data-open="${i.id}">${S.open===i.id?'▾':'▸'}</span>${i.name}</td><td>${decSelect(i)}</td>
+   <td class="small">${c?c.source:'–'}</td><td class="n">${c?pct(c.chance):'–'}</td><td class="n">${c?c.runs:'–'}</td><td class="n">${c?c.me+' / '+c.te:'–'}</td>
+   <td class="n">${c?c.attempts.toFixed(1):'–'}</td><td class="n">${c?isk(c.perAttempt):'–'}</td><td class="n"><b>${c?isk(c.perRun):'–'}</b></td><td style="text-align:right">${save(i)}</td></tr>
+   ${S.open===i.id?`<tr class="detail"><td colspan="10">${breakdown(i)}</td></tr>`:''}`}).join('')}
+ </tbody></table></div></div></details>`;
+}
+function summary(i){
+ if(i.how==='invented'){const c=i.copy;
+  return `<span class="badge inv">Invented</span> ${i.dec==='cheapest'?`cheapest decryptor${c?' ('+(c.dec||'none')+')':''}`:i.dec==='none'?'no decryptor':i.dec}${c?` · ME ${c.me} TE ${c.te} · <b>${isk(c.perRun)}</b> a run`:''}`;}
+ return `<span class="badge">Typed</span> ME ${i.me} TE ${i.te}${i.cost?` · ${isk(i.cost)} a run`:''}`;
+}
+function itemsC(){
+ return `<details class="sec" open><summary><h2>Items</h2></summary><div class="body">
+ <div class="scroll"><table><thead><tr><th>Item</th><th>How it is made</th><th>Facility</th><th></th></tr></thead><tbody>
+ ${ITEMS.map(i=>`<tr>${nameCell(i,false)}<td>${summary(i)}</td><td class="dim">Default</td><td style="text-align:right"><button class="btn" data-edit="${i.id}">${S.edit===i.id?'Close':'Edit'}</button></td></tr>
+   ${S.edit===i.id?`<tr class="detail"><td colspan="4">
+    <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin-bottom:12px">
+     <label class="f"><span>Blueprint</span>${howSelect(i)}</label>
+     ${i.how==='invented'?`<label class="f"><span>Decryptor</span>${decSelect(i)}</label>`
+      :`<label class="f"><span>ME</span><input type="number" value="${i.me}"></label><label class="f"><span>TE</span><input type="number" value="${i.te}"></label><label class="f"><span>Blueprint cost per run</span><input type="number" style="width:110px" value="${i.cost}"></label>`}
+     <label class="f"><span>Facility</span><select><option>Default</option></select></label>
+     <div>${save(i)}</div></div>
+    ${i.how==='invented'?breakdown(i):''}</td></tr>`:''}`).join('')}
+ </tbody></table></div></div></details>`;
+}
+function totals(){
+ return `<details class="sec" open><summary><h2>Delivered cost</h2></summary><div class="body"><div class="kv">
+  <span>Materials</span><span class="n">31,406,200</span>
+  <span>Blueprint (invented copies 33,744,700, typed 1,500,000)</span><span class="n">35,244,700</span>
+  <span>Install cost</span><span class="n">2,880,410</span>
+  <span><b>Delivered cost</b></span><span class="n"><b>69,541,310 ISK</b></span>
+  <span class="dim">Build time, all jobs</span><span class="n dim">6d 14h</span>
+  <span class="dim">Copying and invention, expected</span><span class="n dim">8d 17h</span></div>
+  <p class="small dim" style="margin:8px 0 0">Invention time is an expectation over 50.3 attempts, shown apart from the jobs: it is not part of the longest job.</p></div></details>`;
+}
+function warnings(){
+ const w=[`Hobgoblin II is built from invented copies, whose cost is an expectation from formulas not yet confirmed in the game, so no quote can be issued.`,
+          `Warrior II is built from invented copies, whose cost is an expectation from formulas not yet confirmed in the game, so no quote can be issued.`];
+ if(S.r==='none')w.push('No research facility for Hobgoblin II: its copying and invention fees are left out and the cost is too low.');
+ if(S.r==='azbel')w.push('The research facility does not invent Hobgoblin II: none of its services runs invention. Choose another research facility.');
+ return `<details class="sec" open><summary><h2>Warnings</h2></summary><div class="body">${w.map(t=>`<div class="alert">${t}</div>`).join('')}</div></details>`;
+}
+function render(){
+ document.querySelectorAll('.bar [data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===S.v));
+ document.querySelectorAll('.bar [data-r]').forEach(b=>b.classList.toggle('on',b.dataset.r===S.r));
+ document.getElementById('app').innerHTML=`<h1>Drones for the corp</h1><p class="dim" style="margin:0 0 12px">Draft · costed 5 Dec 14:10 · 200 Hobgoblin II, 100 Warrior II, 50 Hammerhead II, 100 Hobgoblin I</p>
+  ${settings()}${S.v==='a'?itemsA():S.v==='b'?itemsB():itemsC()}${warnings()}${totals()}`;
+}
+document.addEventListener('click',e=>{
+ const t=e.target;
+ if(t.dataset.v){S.v=t.dataset.v;S.edit=null;render();return;}
+ if(t.dataset.r){S.r=t.dataset.r;render();return;}
+ if(t.dataset.open){const id=+t.dataset.open;S.open=S.open===id?null:id;render();return;}
+ if(t.dataset.edit){const id=+t.dataset.edit;S.edit=S.edit===id?null:id;render();return;}
+ const seg=t.closest('[data-how]');
+ if(seg&&t.dataset.to){const i=ITEMS.find(x=>x.id===+seg.dataset.how);if(i.how!==t.dataset.to){i.how=t.dataset.to;S.dirty[i.id]=true;}render();}
+});
+document.addEventListener('change',e=>{
+ const t=e.target;
+ if(t.dataset.dec){const i=ITEMS.find(x=>x.id===+t.dataset.dec);i.dec=t.value;S.dirty[i.id]=true;render();}
+ else if(t.id==='research'){S.r=['lab','azbel','none'][t.selectedIndex];render();}
+});
+render();
+</script>
+</body>
+</html>

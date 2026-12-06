@@ -91,7 +91,10 @@ public class ProjectQueries {
                 parts(project, costing),
                 items(project), viewersFacilities, projectQuotes, costing,
                 warningTypeNames(costing), typedPrices(project), skills(project),
-                buyerFigures(project, costing, projectQuotes));
+                buyerFigures(project, costing, projectQuotes), project.invention().researchFacility(),
+                recipes.decryptors().stream().map(decryptor -> new ProjectDetails.Choice(decryptor.type().value(),
+                        recipes.name(decryptor.type()))).sorted(java.util.Comparator.comparing(ProjectDetails.Choice::name)).toList(),
+                viewersFacilities.stream().filter(facility -> !facility.researches()).map(FacilityOverview::id).collect(java.util.stream.Collectors.toSet()));
     }
 
     private List<ProjectDetails.PartLine> parts(Project project, CostingView costing) {
@@ -122,12 +125,21 @@ public class ProjectQueries {
         }).sorted(java.util.Comparator.comparing(ProjectDetails.TypedPrice::name)).toList();
     }
 
-    /** The names of the types the costing's warnings are about, which can be a material the project does not build. */
+    /**
+     * The names of the types the costing's warnings are about, which can be a material the project does not build, and of the Tech I
+     * blueprints and decryptors its invented copies came from.
+     */
     private Map<Integer, String> warningTypeNames(CostingView costing) {
         Map<Integer, String> names = new HashMap<>();
         if (costing != null) {
             for (var warning : costing.costing().document().warnings()) {
                 names.computeIfAbsent(warning.type(), type -> recipes.name(new TypeId(type)));
+            }
+            for (var invented : costing.costing().document().invented()) {
+                names.computeIfAbsent(invented.source(), type -> recipes.name(new TypeId(type)));
+                if (invented.decryptor() != null) {
+                    names.computeIfAbsent(invented.decryptor(), type -> recipes.name(new TypeId(type)));
+                }
             }
         }
         return names;
@@ -141,7 +153,7 @@ public class ProjectQueries {
             var item = recipes.itemOf(project, type);
             lines.add(new ProjectDetails.ItemLine(type.value(), recipes.name(type), recipes.groupName(type), project.hasProduct(type),
                     chosen != null, item.source().name().toLowerCase(java.util.Locale.ROOT), item.me(), item.te(),
-                    item.blueprintCostPerRun(), item.facility(), item.policy(), item.decryptor()));
+                    item.blueprintCostPerRun(), item.facility(), item.policy(), item.decryptor(), recipes.invented(type)));
         }
         return lines;
     }

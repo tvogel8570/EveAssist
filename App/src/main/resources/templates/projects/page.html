@@ -109,6 +109,15 @@
                                     th:selected="${cfg.defaultFacility != null and cfg.defaultFacility.value == facility.id.value}">Facility</option>
                             <option value="__new" th:attr="data-goto=@{/facilities(project=${project.id.value})}" th:text="#{project.addFacilityOption}">Add a new facility…</option>
                         </select></label>
+                    <label class="form-control" th:with="research=${project.researchFacility}"><span class="text-xs opacity-70" th:text="#{project.researchFacility}">Research facility</span>
+                        <select id="research-facility" class="select select-sm w-full" name="researchFacility" th:disabled="${locked}">
+                            <option value="" th:text="#{project.noFacility}">None</option>
+                            <option th:each="facility : ${project.facilities}" th:value="${facility.id.value}"
+                                    th:text="${project.noResearch.contains(facility.id)} ? #{project.researchFacility.cannot(${facility.name})} : ${facility.name}"
+                                    th:selected="${research != null and research.value == facility.id.value}">Facility</option>
+                        </select>
+                        <span id="research-facility-note" class="text-xs text-warning" th:if="${research == null}" th:text="#{project.researchFacility.noneNote}">None</span>
+                        <span id="research-facility-note" class="text-xs text-warning" th:if="${research != null and project.noResearch.contains(research)}" th:text="#{project.researchFacility.cannotNote}">Cannot</span></label>
                     <label class="form-control"><span class="text-xs opacity-70" th:text="#{project.splitStrategy}">How runs are split</span>
                         <select class="select select-sm w-full" name="splitStrategy" th:disabled="${locked}">
                             <option value="LEAST_COST" th:selected="${cfg.defaultPolicy.strategy.name() == 'LEAST_COST'}" th:text="#{project.split.leastCost}">Least cost</option>
@@ -158,27 +167,54 @@
                     <table class="table table-sm">
                         <thead><tr>
                             <th th:text="#{project.item}">Item</th>
+                            <th th:text="#{project.blueprint}">Blueprint</th>
                             <th class="num" th:text="#{project.me}">ME</th>
                             <th class="num" th:text="#{project.te}">TE</th>
+                            <th th:text="#{project.decryptor}">Decryptor</th>
                             <th th:text="#{project.facility}">Facility</th>
                             <th class="num" th:text="#{project.blueprintCost}">Blueprint cost per run</th>
                             <th></th>
                         </tr></thead>
                         <tbody>
-                        <th:block th:each="item : ${project.items}">
+                        <th:block th:each="item : ${project.items}"
+                                th:with="isInvented=${item.blueprintSource == 'invented'}, copy=${invented.get(item.type)}, formId=${'item-form-' + item.type}">
                             <tr th:id="'item-' + ${item.type}">
                                 <td class="min-w-44"><span th:text="${item.name}">Item</span>
                                     <span class="block text-xs opacity-70" th:text="${item.group} + ' · ' + (${item.product} ? #{project.product} : #{project.part})">group</span>
-                                    <span class="block text-xs text-warning" th:unless="${item.configured}" th:text="#{project.notConfigured}">Default</span></td>
-                                <td class="num"><input class="input input-xs w-16 text-right" type="number" min="0" max="10" name="me" th:value="${item.me}" th:form="'item-form-' + ${item.type}" th:disabled="${locked}"></td>
-                                <td class="num"><input class="input input-xs w-16 text-right" type="number" min="0" max="20" name="te" th:value="${item.te}" th:form="'item-form-' + ${item.type}" th:disabled="${locked}"></td>
+                                    <span class="block text-xs text-warning" th:unless="${item.configured}" th:text="${isInvented} ? #{project.notConfiguredInvented} : #{project.notConfigured}">Default</span></td>
+                                <td>
+                                    <span class="text-xs opacity-70" th:unless="${item.inventable}" th:text="#{project.blueprint.typed}">Typed</span>
+                                    <div class="join" th:if="${item.inventable}" th:id="'blueprint-' + ${item.type}">
+                                        <input class="join-item btn btn-xs" type="radio" name="blueprintSource" value="typed" th:form="${formId}" th:checked="${!isInvented}"
+                                               th:aria-label="#{project.blueprint.typed}" th:disabled="${locked}">
+                                        <input class="join-item btn btn-xs" type="radio" name="blueprintSource" value="invented" th:form="${formId}" th:checked="${isInvented}"
+                                               th:aria-label="#{project.blueprint.invented}" th:disabled="${locked}">
+                                    </div></td>
+                                <!--/* an invented item builds at its copy's ME and TE, from the last costing; its typed ones are kept for when it goes back to typed */-->
+                                <th:block th:if="${isInvented}">
+                                <td class="num opacity-60" th:text="${copy != null} ? ${copy.me} : '–'">2</td>
+                                <td class="num opacity-60" th:text="${copy != null} ? ${copy.te} : '–'">4</td>
+                                <td><select class="select select-xs w-full min-w-40" name="decryptor" th:id="'decryptor-' + ${item.type}" th:form="${formId}" th:disabled="${locked}">
+                                    <option value="cheapest" th:selected="${item.decryptor.kind.name() == 'CHEAPEST'}"
+                                            th:text="${copy != null} ? #{project.decryptor.cheapestChose(${copy.decryptor != null} ? ${project.warningTypeNames.getOrDefault(copy.decryptor, '#' + copy.decryptor)} : #{project.decryptor.none})} : #{project.decryptor.cheapest}">Cheapest</option>
+                                    <option value="none" th:selected="${item.decryptor.kind.name() == 'NONE'}" th:text="#{project.decryptor.none}">No decryptor</option>
+                                    <option th:each="decryptor : ${project.decryptors}" th:value="${decryptor.type}" th:text="${decryptor.name}"
+                                            th:selected="${item.decryptor.decryptor != null and item.decryptor.decryptor.value == decryptor.type}">Decryptor</option>
+                                </select></td>
+                                </th:block>
+                                <th:block th:unless="${isInvented}">
+                                <td class="num"><input class="input input-xs w-16 text-right" type="number" min="0" max="10" name="me" th:value="${item.me}" th:form="${formId}" th:disabled="${locked}"></td>
+                                <td class="num"><input class="input input-xs w-16 text-right" type="number" min="0" max="20" name="te" th:value="${item.te}" th:form="${formId}" th:disabled="${locked}"></td>
+                                <td class="opacity-60">–</td>
+                                </th:block>
                                 <td><select class="select select-xs w-full min-w-40" name="facility" th:form="'item-form-' + ${item.type}" th:disabled="${locked}">
                                     <option value="" th:text="#{project.useDefault}">Default</option>
                                     <option th:each="facility : ${project.facilities}" th:value="${facility.id.value}" th:text="${facility.name}"
                                             th:selected="${item.facility != null and item.facility.value == facility.id.value}">Facility</option>
                                 </select></td>
-                                <td class="num"><input class="input input-xs w-28 text-right" type="number" step="any" min="0" name="blueprintCostPerRun"
-                                        th:value="${item.blueprintCostPerRun.stripTrailingZeros().toPlainString()}" th:form="'item-form-' + ${item.type}" th:disabled="${locked}"></td>
+                                <td class="num opacity-60" th:if="${isInvented}" th:text="${copy != null} ? ${#numbers.formatDecimal(copy.perRun, 1, 'COMMA', 0, 'POINT')} : '–'">1</td>
+                                <td class="num" th:unless="${isInvented}"><input class="input input-xs w-28 text-right" type="number" step="any" min="0" name="blueprintCostPerRun"
+                                        th:value="${item.blueprintCostPerRun.stripTrailingZeros().toPlainString()}" th:form="${formId}" th:disabled="${locked}"></td>
                                 <td class="text-right">
                                     <form class="group" data-track-unsaved th:id="'item-form-' + ${item.type}" method="post" th:action="@{/projects/{id}/items/{type}(id=${project.id.value}, type=${item.type})}">
                                         <input type="hidden" name="expectedVersion" th:value="${v}">
@@ -186,6 +222,59 @@
                                         <button class="btn btn-xs btn-outline group-data-[dirty]:btn-warning" type="submit" th:id="'save-item-' + ${item.type}" th:disabled="${locked}" th:text="#{project.save}">Save</button>
                                         <span class="hidden group-data-[dirty]:block text-xs text-warning" data-unsaved-note th:text="#{project.unsaved}">Unsaved changes</span>
                                     </form>
+                                </td>
+                            </tr>
+                            <!--/* how the copies were costed, from the last costing, as the analysis's breakdown shows it */-->
+                            <tr th:if="${isInvented}" th:id="'invention-' + ${item.type}">
+                                <td colspan="8" class="pt-0">
+                                    <details>
+                                        <summary class="cursor-pointer text-xs opacity-70" th:text="#{project.invention.breakdown}">Invention breakdown</summary>
+                                        <p class="text-xs opacity-70" th:if="${copy == null}" th:text="#{project.invention.notYet}">Not costed yet</p>
+                                        <div class="grid gap-4 sm:grid-cols-3 text-xs pt-2" th:if="${copy != null}">
+                                            <dl class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5">
+                                                <dt class="col-span-2 font-semibold" th:text="#{project.invention.copy}">Copy</dt>
+                                                <dt th:text="#{project.invention.from}">From</dt>
+                                                <dd th:text="${project.warningTypeNames.getOrDefault(copy.source, '#' + copy.source)} + (${copy.techOneCopyBought} ? ' (' + #{project.invention.contractCopy} + ')' : '')">Source</dd>
+                                                <dt th:text="#{project.decryptor}">Decryptor</dt>
+                                                <dd th:text="${copy.decryptor != null} ? ${project.warningTypeNames.getOrDefault(copy.decryptor, '#' + copy.decryptor)} : #{project.decryptor.none}">None</dd>
+                                                <dt th:text="#{project.invention.chance}">Chance</dt>
+                                                <dd class="num" th:text="${#numbers.formatDecimal(copy.chance * 100, 1, 'COMMA', 1, 'POINT')} + '%'">40%</dd>
+                                                <dt th:text="#{project.invention.runsPerCopy}">Runs a copy</dt>
+                                                <dd class="num" th:text="${copy.runsPerCopy}">10</dd>
+                                                <dt th:text="#{project.invention.meTe}">ME / TE</dt>
+                                                <dd class="num" th:text="${copy.me} + ' / ' + ${copy.te}">2 / 4</dd>
+                                            </dl>
+                                            <dl class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5">
+                                                <dt class="col-span-2 font-semibold" th:text="#{project.invention.attempt}">One attempt</dt>
+                                                <dt th:text="#{project.invention.datacores}">Datacores</dt>
+                                                <dd class="num" th:text="${#numbers.formatDecimal(copy.datacores, 1, 'COMMA', 0, 'POINT')}">1</dd>
+                                                <dt th:text="#{project.decryptor}">Decryptor</dt>
+                                                <dd class="num" th:text="${#numbers.formatDecimal(copy.decryptorCost, 1, 'COMMA', 0, 'POINT')}">1</dd>
+                                                <dt th:text="#{project.invention.techOneCopy}">Tech I copy</dt>
+                                                <dd class="num" th:text="${#numbers.formatDecimal(copy.techOneCopy, 1, 'COMMA', 0, 'POINT')}">1</dd>
+                                                <dt th:text="#{project.invention.copyingFee}">Copying fee</dt>
+                                                <dd class="num" th:text="${#numbers.formatDecimal(copy.copyingFee, 1, 'COMMA', 0, 'POINT')}">1</dd>
+                                                <dt th:text="#{project.invention.inventionFee}">Invention fee</dt>
+                                                <dd class="num" th:text="${#numbers.formatDecimal(copy.inventionFee, 1, 'COMMA', 0, 'POINT')}">1</dd>
+                                                <dt class="font-semibold" th:text="#{project.invention.perAttempt}">Attempt</dt>
+                                                <dd class="num font-semibold" th:text="${#numbers.formatDecimal(copy.perAttempt, 1, 'COMMA', 0, 'POINT')}">1</dd>
+                                                <dt class="opacity-70" th:text="#{project.invention.times}">Times</dt>
+                                                <dd class="num opacity-70" th:text="${@durations.format(copy.copyingSeconds)} + ', ' + ${@durations.format(copy.inventionSeconds)}">1h, 2h</dd>
+                                            </dl>
+                                            <dl class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5">
+                                                <dt class="col-span-2 font-semibold" th:text="#{project.invention.forProject}">For the project</dt>
+                                                <dt th:text="#{project.invention.runsBuilt}">Runs built</dt>
+                                                <dd class="num" th:text="${copy.runsBuilt}">10</dd>
+                                                <dt th:text="#{project.invention.attempts}">Expected attempts</dt>
+                                                <dd class="num" th:text="${#numbers.formatDecimal(copy.attempts, 1, 'COMMA', 1, 'POINT')}">2.5</dd>
+                                                <dt class="font-semibold" th:text="#{project.invention.perRun}">Per run</dt>
+                                                <dd class="num font-semibold" th:text="${#numbers.formatDecimal(copy.perRun, 1, 'COMMA', 0, 'POINT')}">1</dd>
+                                                <dt th:text="#{project.invention.blueprintCost}">Blueprint cost</dt>
+                                                <dd class="num" th:text="${#numbers.formatDecimal(copy.perRun * copy.runsBuilt, 1, 'COMMA', 0, 'POINT')}">1</dd>
+                                                <dd class="col-span-2 text-warning pt-1" th:text="#{project.invention.estimate}">An estimate</dd>
+                                            </dl>
+                                        </div>
+                                    </details>
                                 </td>
                             </tr>
                         </th:block>
@@ -301,6 +390,11 @@
                     </tr>
                     </tbody>
                 </table>
+                <p id="invention-time" class="text-sm" th:if="${!#lists.isEmpty(doc.invented)}">
+                    <span th:text="#{project.invention.time}">Expected invention time</span>:
+                    <span class="num font-semibold" th:text="${@durations.format(copyingSeconds + inventionSeconds)}">1h</span>
+                    <span class="block text-xs opacity-70" th:text="#{project.invention.timeSplit(${@durations.format(copyingSeconds)}, ${@durations.format(inventionSeconds)})}">split</span>
+                </p>
                 <p class="text-xs opacity-70" th:text="#{project.costedAt(${@utcTime.format(stored.costedAt)}, ${@utcTime.format(stored.pricesAsOf)})}">Costed</p>
                 <p class="text-sm"><a id="compare-link" class="link" th:href="@{/projects/{id}/compare(id=${project.id.value})}" th:text="#{compare.link}">Check against the game</a></p>
             </details>

@@ -146,7 +146,7 @@ class ProjectDefaultsPagesIT extends IntegrationTest {
         // seconds that are no round part of a day: shown in days and typed back, they must not drift
         for (var seconds : List.of(1L, 100_000L, 3_599L, 86_399L, 2_592_000L)) {
             var days = ConfigForm.days(seconds);
-            var form = new ConfigForm(null, null, null, null, null, null, null, null, null, null, null, null, null, null, days);
+            var form = new ConfigForm(null, null, null, null, null, null, null, null, null, null, null, null, null, null, days, null);
             assertThat(form.applyTo(ProjectConfig.defaults(), java.util.Map.of()).defaultPolicy().maxJobSeconds()).as(days).isEqualTo(seconds);
         }
     }

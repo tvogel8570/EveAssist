@@ -28,7 +28,8 @@ public record ProjectDetails(
         String sourcePlanName, ProjectConfig config, List<ProductLine> products, List<PartLine> parts, List<ItemLine> items,
         List<FacilityOverview> facilities, List<ProjectQuoteRepository.QuoteSummary> quotes, CostingView costing,
         Map<Integer, String> warningTypeNames, List<TypedPrice> typedPrices,
-        List<SkillLine> skills, BuyerFigures buyer) {
+        List<SkillLine> skills, BuyerFigures buyer, FacilityId researchFacility, List<Choice> decryptors,
+        java.util.Set<FacilityId> noResearch) {
 
     public ProjectDetails {
         products = List.copyOf(products);
@@ -39,6 +40,12 @@ public record ProjectDetails(
         warningTypeNames = Map.copyOf(warningTypeNames);
         typedPrices = List.copyOf(typedPrices);
         skills = List.copyOf(skills);
+        decryptors = List.copyOf(decryptors);
+        noResearch = java.util.Set.copyOf(noResearch);
+    }
+
+    /** Something to choose by its type: a decryptor. */
+    public record Choice(int type, String name) {
     }
 
     /** A price the user typed for an item: its name, the price of one unit, and when it was typed. */
@@ -67,12 +74,13 @@ public record ProjectDetails(
     /**
      * An item the project builds (a product or a part that is not bought) and how it is made. {@code configured} is false for an item the
      * developer has not chosen anything for, which is shown as the project will cost it. {@code decryptor} is the choice of an invented
-     * item, and null for any other.
+     * item, and null for any other. {@code inventable} is true when the item's blueprint is invented, so that it can be built from
+     * invented copies.
      */
     public record ItemLine(
             int type, String name, String group, boolean product, boolean configured, String blueprintSource, int me, int te,
             BigDecimal blueprintCostPerRun, FacilityId facility, SplitPolicy policy,
-            com.eveassist.industry.internal.project.domain.DecryptorChoice decryptor) {
+            com.eveassist.industry.internal.project.domain.DecryptorChoice decryptor, boolean inventable) {
     }
 
     /** A skill that some built item's blueprint requires and that shortens its time: the builder's level (0 if not typed in) and what each level saves. */
