@@ -16,23 +16,32 @@ import org.jmolecules.ddd.annotation.ValueObject;
  * @param techLevels the tech levels listed, or empty for any
  * @param onlyInvented whether only items built from invented copies are listed
  * @param hideNoFigure whether items with a warning of no figure are hidden
+ * @param onlyMarked whether only the items the user marked are listed
  */
 @ValueObject
 public record ResultFilters(int minDaysTraded, BigDecimal minIskPerDay, boolean showUnobtainable, boolean includeNoMargin,
                             String name, java.util.Set<Integer> groups, java.util.Set<com.eveassist.sde.TechLevel> techLevels,
-                            boolean onlyInvented, boolean hideNoFigure) {
+                            boolean onlyInvented, boolean hideNoFigure, boolean onlyMarked) {
 
     /** The longest name filter, which no item's name is near. */
     public static final int LONGEST_NAME = 100;
 
+    /** With the marked items not chosen. */
+    public ResultFilters(int minDaysTraded, BigDecimal minIskPerDay, boolean showUnobtainable, boolean includeNoMargin, String name,
+                         java.util.Set<Integer> groups, java.util.Set<com.eveassist.sde.TechLevel> techLevels, boolean onlyInvented,
+                         boolean hideNoFigure) {
+        this(minDaysTraded, minIskPerDay, showUnobtainable, includeNoMargin, name, groups, techLevels, onlyInvented, hideNoFigure, false);
+    }
+
     /** The volume filters and the two boxes alone, with nothing chosen in the panel beside the list. */
     public ResultFilters(int minDaysTraded, BigDecimal minIskPerDay, boolean showUnobtainable, boolean includeNoMargin) {
-        this(minDaysTraded, minIskPerDay, showUnobtainable, includeNoMargin, "", java.util.Set.of(), java.util.Set.of(), false, false);
+        this(minDaysTraded, minIskPerDay, showUnobtainable, includeNoMargin, "", java.util.Set.of(), java.util.Set.of(), false, false,
+                false);
     }
 
     /** Whether anything is chosen in the panel beside the list (the developer's option C, 2026-12-03). */
     public boolean panelChosen() {
-        return !name.isEmpty() || !groups.isEmpty() || !techLevels.isEmpty() || onlyInvented || hideNoFigure;
+        return !name.isEmpty() || !groups.isEmpty() || !techLevels.isEmpty() || onlyInvented || hideNoFigure || onlyMarked;
     }
 
     /** Far above any real trade, and well within what the database column holds. */

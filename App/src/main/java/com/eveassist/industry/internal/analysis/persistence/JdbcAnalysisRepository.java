@@ -6,6 +6,7 @@ import com.eveassist.industry.FacilityId;
 import com.eveassist.industry.internal.analysis.application.AnalysisBreakdownV1;
 import com.eveassist.industry.internal.analysis.application.AnalysisOverview;
 import com.eveassist.industry.internal.analysis.application.AnalysisRepository;
+import com.eveassist.industry.internal.analysis.application.ItemMark;
 import com.eveassist.industry.internal.analysis.application.AnalysisResultItem;
 import com.eveassist.industry.internal.analysis.application.AnalysisRow;
 import com.eveassist.industry.internal.analysis.application.RunInfo;
@@ -48,6 +49,7 @@ class JdbcAnalysisRepository implements AnalysisRepository {
                 a.broker_fee_percent, a.sales_tax_percent, a.flat_fee, a.ran_at, a.ran_version, a.ran_sde_version, a.ran_with_facility,
                 a.prices_as_of, a.min_days_traded, a.min_isk_per_day, a.show_unobtainable, a.include_no_margin,
                 a.filter_name, a.filter_groups, a.filter_tech_levels, a.filter_only_invented, a.filter_hide_no_figure,
+                a.filter_only_marked,
                 EXISTS (SELECT 1 FROM facility changed WHERE changed.id IN (a.facility_id, a.research_facility_id)
                     AND changed.updated_at > a.ran_at) AS facility_changed
             FROM analysis a LEFT JOIN facility f ON f.id = a.facility_id LEFT JOIN facility r ON r.id = a.research_facility_id
@@ -117,7 +119,7 @@ class JdbcAnalysisRepository implements AnalysisRepository {
                 .map(level -> com.eveassist.sde.TechLevel.valueOf(upper(level))).collect(java.util.stream.Collectors.toSet());
         return new ResultFilters(rs.getInt("min_days_traded"), rs.getBigDecimal("min_isk_per_day"), rs.getBoolean("show_unobtainable"),
                 rs.getBoolean("include_no_margin"), rs.getString("filter_name"), groups, levels, rs.getBoolean("filter_only_invented"),
-                rs.getBoolean("filter_hide_no_figure"));
+                rs.getBoolean("filter_hide_no_figure"), rs.getBoolean("filter_only_marked"));
     }
 
     @Override
@@ -191,7 +193,7 @@ class JdbcAnalysisRepository implements AnalysisRepository {
         return jdbc.sql("""
                 UPDATE analysis SET min_days_traded = :days, min_isk_per_day = :isk, show_unobtainable = :unobtainable,
                     include_no_margin = :noMargin, filter_name = :name, filter_groups = :groups, filter_tech_levels = :levels,
-                    filter_only_invented = :invented, filter_hide_no_figure = :noFigure
+                    filter_only_invented = :invented, filter_hide_no_figure = :noFigure, filter_only_marked = :marked
                 WHERE public_id = :id AND owner_account_id = :owner
                 """)
                 .param("days", filters.minDaysTraded()).param("isk", filters.minIskPerDay())
@@ -199,7 +201,43 @@ class JdbcAnalysisRepository implements AnalysisRepository {
                 .param("name", filters.name()).param("groups", filters.groups().stream().sorted().toArray(Integer[]::new))
                 .param("levels", filters.techLevels().stream().sorted().map(level -> level.name().toLowerCase(java.util.Locale.ROOT)).toArray(String[]::new))
                 .param("invented", filters.onlyInvented()).param("noFigure", filters.hideNoFigure())
+                .param("marked", filters.onlyMarked())
                 .param("id", id.value()).param("owner", viewer.accountId().value()).update() > 0;
+    }
+
+    @Override
+    public boolean mark(Viewer viewer, AnalysisId id, int typeId, java.time.Instant at) {
+        // the margin it has in the stored result; an item that is not in the viewer's result is not marked
+        var marked = jdbc.sql("""
+                INSERT INTO analysis_mark (analysis_id, type_id, marked_at, margin_when_marked)
+                SELECT r.analysis_id, r.type_id, :at, r.margin_percent FROM analysis_result r
+                WHERE r.analysis_id = %s AND r.type_id = :type
+                ON CONFLICT (analysis_id, type_id) DO NOTHING
+                """.formatted(OWN))
+                .param("at", Timestamp.from(at)).param("type", typeId)
+                .param("id", id.value()).param("owner", viewer.accountId().value()).update();
+        return marked > 0 || jdbc.sql("SELECT EXISTS (SELECT 1 FROM analysis_mark WHERE analysis_id = " + OWN + " AND type_id = :type)")
+                .param("type", typeId).param("id", id.value()).param("owner", viewer.accountId().value()).query(Boolean.class).single();
+    }
+
+    @Override
+    public boolean unmark(Viewer viewer, AnalysisId id, int typeId) {
+        jdbc.sql("DELETE FROM analysis_mark WHERE analysis_id = " + OWN + " AND type_id = :type")
+                .param("type", typeId).param("id", id.value()).param("owner", viewer.accountId().value()).update();
+        return jdbc.sql("SELECT EXISTS " + OWN).param("id", id.value()).param("owner", viewer.accountId().value())
+                .query(Boolean.class).single();
+    }
+
+    @Override
+    public java.util.Map<Integer, ItemMark> marks(Viewer viewer, AnalysisId id) {
+        var marks = new java.util.HashMap<Integer, ItemMark>();
+        jdbc.sql("SELECT type_id, marked_at, margin_when_marked FROM analysis_mark WHERE analysis_id = " + OWN)
+                .param("id", id.value()).param("owner", viewer.accountId().value())
+                .query(rs -> {
+                    marks.put(rs.getInt("type_id"), new ItemMark(rs.getInt("type_id"), rs.getTimestamp("marked_at").toInstant(),
+                            rs.getBigDecimal("margin_when_marked")));
+                });
+        return marks;
     }
 
     @Override

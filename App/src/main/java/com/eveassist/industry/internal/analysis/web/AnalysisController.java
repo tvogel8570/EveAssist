@@ -136,6 +136,39 @@ class AnalysisController {
                 .map(row -> ResultRow.of(row, (kind, names) -> messages.getMessage("analysis.warning." + kind, new Object[] {names}, locale)))
                 .toList());
         model.addAttribute("more", shown < list.rows().size() ? shown + ROWS_AT_A_TIME : null);
+        // the marked items as their rows show them; a HashMap, since the page cannot index the JDK's unmodifiable maps
+        var marks = queries.marks(viewer, id);
+        var views = new java.util.HashMap<Integer, MarkView>();
+        list.rows().forEach(row -> {
+            var mark = marks.get(row.typeId());
+            if (mark != null) {
+                views.put(row.typeId(), new MarkView(mark, row.marginPercent()));
+            }
+        });
+        model.addAttribute("marks", views);
+    }
+
+    /**
+     * Marks an item of the result, or takes its mark off, and draws its star again with the counts beside "Marked only". The list
+     * is not drawn again, so an item unmarked while only marked items are listed stays until the list changes.
+     */
+    @PostMapping("/{id}/items/{typeId}/mark")
+    String mark(Viewer viewer, @PathVariable UUID id, @PathVariable int typeId, @RequestParam boolean marked, Model model) {
+        var analysisId = new AnalysisId(id);
+        editing.mark(viewer, analysisId, typeId, marked);
+        var marks = queries.marks(viewer, analysisId);
+        var mark = marks.get(typeId);
+        var rows = queries.rows(viewer, analysisId);
+        // an item a later run left out can still have its mark taken off; it has no margin now
+        var margin = rows.stream().filter(item -> item.typeId() == typeId).findFirst().map(item -> item.marginPercent()).orElse(null);
+        var inResult = rows.stream().filter(item -> marks.containsKey(item.typeId())).count();
+        // names no request has: a fragment's arguments may not read a request parameter or path variable (Thymeleaf's restricted
+        // mode), and this request has id, typeId and marked
+        model.addAttribute("markAnalysis", id);
+        model.addAttribute("markType", typeId);
+        model.addAttribute("markView", mark == null ? null : new MarkView(mark, margin));
+        model.addAttribute("markedTotal", inResult);
+        return "analyses/page :: markChanged";
     }
 
     /** A change of a filter: it is stored, and the list alone is drawn again. */
@@ -146,11 +179,11 @@ class AnalysisController {
             @RequestParam(name = "group", required = false) List<Integer> groups,
             @RequestParam(name = "tech", required = false) List<com.eveassist.sde.TechLevel> techLevels,
             @RequestParam(defaultValue = "false") boolean onlyInvented, @RequestParam(defaultValue = "false") boolean hideNoFigure,
-            Model model) {
+            @RequestParam(defaultValue = "false") boolean onlyMarked, Model model) {
         var analysisId = new AnalysisId(id);
         var filters = new ResultFilters(minDaysTraded, minIskPerDay, showUnobtainable, includeNoMargin, name,
                 groups == null ? Set.of() : Set.copyOf(groups), techLevels == null ? Set.of() : Set.copyOf(techLevels), onlyInvented,
-                hideNoFigure);
+                hideNoFigure, onlyMarked);
         filters.requireEnterable();
         editing.filter(viewer, analysisId, filters);
         model.addAttribute("overview", queries.get(viewer, analysisId));

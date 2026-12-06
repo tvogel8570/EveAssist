@@ -74,7 +74,8 @@ public class AnalysisQueries {
     public ResultList result(Viewer viewer, AnalysisId id) {
         var filters = get(viewer, id).analysis().filters();
         var facts = facts();
-        return filtering.apply(analyses.rows(viewer, id), filters, type -> facts.getOrDefault(type, ItemFacts.UNKNOWN));
+        return filtering.apply(analyses.rows(viewer, id), filters, type -> facts.getOrDefault(type, ItemFacts.UNKNOWN),
+                analyses.marks(viewer, id).keySet());
     }
 
     /**
@@ -87,9 +88,12 @@ public class AnalysisQueries {
         var facts = facts();
         var counts = new HashMap<Integer, Integer>();
         var levels = new java.util.EnumMap<com.eveassist.sde.TechLevel, Integer>(com.eveassist.sde.TechLevel.class);
+        var marks = analyses.marks(viewer, id);
         int invented = 0;
         int noFigure = 0;
+        int marked = 0;
         for (var row : rows) {
+            marked += marks.containsKey(row.typeId()) ? 1 : 0;
             var item = facts.getOrDefault(row.typeId(), ItemFacts.UNKNOWN);
             item.groups().forEach(group -> counts.merge(group, 1, Integer::sum));
             if (item.techLevel() != null) {
@@ -101,7 +105,7 @@ public class AnalysisQueries {
         }
         var children = sde.marketGroups().stream().filter(group -> counts.containsKey(group.id()))
                 .collect(Collectors.groupingBy(group -> Optional.ofNullable(group.parent())));
-        return new ResultPanel(nodes(null, children, counts), levels, invented, noFigure);
+        return new ResultPanel(nodes(null, children, counts), levels, invented, noFigure, marked);
     }
 
     /** For every product on the market, by type id: its group and those above it, its tech level, and whether it is invented. */
@@ -120,6 +124,12 @@ public class AnalysisQueries {
                     sde.productKind(product.type()).map(kind -> kind.invented()).orElse(false)));
         }
         return facts;
+    }
+
+    /** The items the viewer marked in the analysis, by type id, whether or not they are in its result now. */
+    public Map<Integer, ItemMark> marks(Viewer viewer, AnalysisId id) {
+        get(viewer, id);
+        return analyses.marks(viewer, id);
     }
 
     public AnalysisBreakdownV1 breakdown(Viewer viewer, AnalysisId id, int typeId) {

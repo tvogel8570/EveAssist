@@ -164,6 +164,12 @@
                     <span class="flex items-center gap-2"><input id="filter-invented" class="checkbox checkbox-xs checkbox-primary" type="checkbox" name="onlyInvented"
                            value="true" th:checked="${f.onlyInvented}"><span th:text="#{analysis.panel.invented}">Only invented</span></span>
                     <span class="text-xs opacity-60 num" th:text="${panel.invented}">1</span></label>
+                <!--/* the items the user marked with the star at the start of their row (documentation/requirements/market-analysis.md,
+                     Marking items); always offered, so that marking is found */-->
+                <label class="flex items-center justify-between gap-2 py-0.5 cursor-pointer">
+                    <span class="flex items-center gap-2"><input id="filter-marked" class="checkbox checkbox-xs checkbox-primary" type="checkbox" name="onlyMarked"
+                           value="true" th:checked="${f.onlyMarked}"><span th:text="#{analysis.panel.marked}">Marked only</span></span>
+                    <span th:replace="~{analyses/page :: markedCount('panel-marked-count', ${panel.marked}, false)}"></span></label>
             </div>
             <div th:if="${panel.noFigure > 0}">
                 <h3 class="text-xs uppercase opacity-70 mb-1" th:text="#{analysis.panel.warnings}">Warnings</h3>
@@ -200,6 +206,9 @@
                 <label class="flex items-center gap-2 cursor-pointer" th:if="${panel.invented > 0}"><input class="checkbox checkbox-xs checkbox-primary" type="checkbox"
                        name="onlyInvented" value="true" th:checked="${f.onlyInvented}"><span th:text="#{analysis.panel.invented}">Only invented</span>
                     <span class="text-xs opacity-60" th:text="${panel.invented}">1</span></label>
+                <label class="flex items-center gap-2 cursor-pointer"><input class="checkbox checkbox-xs checkbox-primary" type="checkbox"
+                       name="onlyMarked" value="true" th:checked="${f.onlyMarked}"><span th:text="#{analysis.panel.marked}">Marked only</span>
+                    <span th:replace="~{analyses/page :: markedCount('chip-marked-count', ${panel.marked}, false)}"></span></label>
                 <label class="flex items-center gap-2 cursor-pointer" th:if="${panel.noFigure > 0}"><input class="checkbox checkbox-xs checkbox-primary" type="checkbox"
                        name="hideNoFigure" value="true" th:checked="${f.hideNoFigure}"><span><span th:replace="~{analyses/page :: warningIcon(${noFigureCategory})}"></span>
                     <span th:text="#{analysis.panel.hideNoFigure}">Hide no figure</span></span><span class="text-xs opacity-60" th:text="${panel.noFigure}">1</span></label>
@@ -265,12 +274,16 @@
                     <tr class="hover cursor-pointer" th:id="'item-' + ${row.typeId}"
                         th:attr="data-expand=${'why-' + row.typeId},hx-get=@{/analyses/{id}/items/{type}(id=${analysis.id.value}, type=${row.typeId})},hx-target=${'#why-body-' + row.typeId}"
                         hx-trigger="click once" hx-swap="innerHTML">
-                        <td><span th:replace="~{fragments/chevron :: chevron}"></span>
+                        <td><button th:replace="~{analyses/page :: markButton(${analysis.id.value}, ${row.typeId}, ${marks[row.typeId]})}"></button><span th:replace="~{fragments/chevron :: chevron}"></span>
                             <span th:text="${row.name}">Item</span> <span class="text-xs opacity-60" th:text="#{analysis.runs(${row.runs})}">10 runs</span></td>
                         <td class="num">
                             <b th:if="${row.marginPercent != null}" th:classappend="${row.marginPercent.signum() < 0} ? 'text-error' : 'text-success'"
                                th:text="${#numbers.formatDecimal(row.marginPercent, 1, 'COMMA', 1, 'POINT')} + '%'">1%</b>
                             <span class="opacity-60" th:if="${row.marginPercent == null}" th:text="#{analysis.noMargin}">no margin</span>
+                            <!--/* a marked item whose margin has moved since it was marked says what it was */-->
+                            <th:block th:with="mark=${marks[row.typeId]}"><span th:if="${mark != null and mark.moved()}" class="block text-xs opacity-70"
+                                  th:text="${mark.mark.marginWhenMarked == null} ? #{analysis.mark.wasNone}
+                                      : #{analysis.mark.was(${#numbers.formatDecimal(mark.mark.marginWhenMarked, 1, 'COMMA', 1, 'POINT')})}">was 93.8%</span></th:block>
                         </td>
                         <td class="num" th:text="${row.profitPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.profitPerUnit, 1, 'COMMA', 0, 'POINT')}">1</td>
                         <td class="num" th:text="${row.costPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.costPerUnit, 1, 'COMMA', 0, 'POINT')}">1</td>
@@ -304,6 +317,26 @@
         </form>
     </section>
 </main>
+<!--/* The star that marks an item to come back to or to build (documentation/requirements/market-analysis.md, Marking items). It
+     toggles the mark at once and draws itself again; "consume" keeps the click from opening the row it sits in. */-->
+<button th:fragment="markButton(analysisId, typeId, view)" type="button" th:id="'mark-' + ${typeId}"
+        class="btn btn-ghost btn-xs btn-square text-base align-middle" th:classappend="${view != null} ? 'text-warning' : 'opacity-50'"
+        th:attr="hx-post=@{/analyses/{id}/items/{type}/mark(id=${analysisId}, type=${typeId}, marked=${view == null})},
+                 aria-pressed=${view != null},
+                 aria-label=${view == null} ? #{analysis.mark.add} : #{analysis.mark.remove},
+                 title=${view == null} ? #{analysis.mark.add} : (${view.mark.marginWhenMarked == null}
+                     ? #{analysis.mark.markedNoMargin(${view.markedAt()})}
+                     : #{analysis.mark.marked(${view.markedAt()}, ${#numbers.formatDecimal(view.mark.marginWhenMarked, 1, 'COMMA', 1, 'POINT')})})"
+        hx-trigger="click consume" hx-target="this" hx-swap="outerHTML" th:text="${view == null} ? '☆' : '★'">☆</button>
+<!--/* How many items are marked, beside "Marked only"; drawn again out of band when a mark changes. */-->
+<span th:fragment="markedCount(id, count, oob)" th:id="${id}" class="text-xs opacity-60 num" th:attr="hx-swap-oob=${oob} ? 'true' : null"
+      th:text="${count}">1</span>
+<!--/* What a click on a star sends back: the star, and the counts beside "Marked only". */-->
+<th:block th:fragment="markChanged">
+    <button th:replace="~{analyses/page :: markButton(${markAnalysis}, ${markType}, ${markView})}"></button>
+    <span th:replace="~{analyses/page :: markedCount('panel-marked-count', ${markedTotal}, true)}"></span>
+    <span th:replace="~{analyses/page :: markedCount('chip-marked-count', ${markedTotal}, true)}"></span>
+</th:block>
 <!--/* The icon of a category of warning: ⛔ no figure, ≈ rough, ↑ market, each in its colour. */-->
 <span th:fragment="warningIcon(category)" class="inline-block w-4 text-center font-bold" aria-hidden="true"
       th:classappend="${category.name() == 'NO_FIGURE'} ? 'text-error' : (${category.name() == 'ROUGH'} ? 'text-warning' : 'text-info')"
