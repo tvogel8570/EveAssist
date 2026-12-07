@@ -131,6 +131,58 @@ class ProjectInventionBrowserIT extends IntegrationTest {
         assertThat(page.inputValue("tr#item-1020 input[name=me]")).isEqualTo("9");
     }
 
+    private String costButton() {
+        return page.locator("#cost-it, #cost-it-current").first().getAttribute("id");
+    }
+
+    /** Cost it with edits not saved asks first, and its three answers do what they say (the developer, 2026-12-06). */
+    @Test
+    void costItWithUnsavedChangesAsksAndCancelChangesNothing() {
+        page.locator("#decryptor-1020").selectOption("none");
+
+        page.click("#" + costButton());
+
+        assertThat(page.locator("#unsaved-dialog[open]").count()).isEqualTo(1);
+        page.click("#unsaved-dialog [data-close-dialog]");
+        assertThat(page.locator("#unsaved-dialog[open]").count()).isZero();
+        assertThat(page.locator("#decryptor-1020").inputValue()).isEqualTo("none");
+        assertThat(noteShown()).isTrue();
+    }
+
+    @Test
+    void costItWithNothingUnsavedDoesNotAsk() {
+        page.waitForNavigation(() -> page.click("#" + costButton()));
+
+        assertThat(page.locator("#unsaved-dialog[open]").count()).isZero();
+    }
+
+    /** Two forms are unsaved, the item's and the project's settings: both are saved, in turn, before the costing (each save changes the version). */
+    @Test
+    void saveAllAndCostKeepsTheEditsAndCostsThem() {
+        page.locator("#decryptor-1020").selectOption("none");
+        page.locator("#settings > summary").click();
+        page.fill("#settings-form input[name=industry]", "3");
+        assertThat(page.locator("form[data-dirty]").count()).isEqualTo(2);
+
+        page.click("#" + costButton());
+        page.waitForNavigation(() -> page.click("#unsaved-save"));
+
+        assertThat(page.locator("form[data-dirty]").count()).isZero();
+        assertThat(page.locator("#decryptor-1020").inputValue()).isEqualTo("none");
+        assertThat(page.inputValue("#settings-form input[name=industry]")).isEqualTo("3");
+        assertThat(page.locator("#error").count()).isZero();
+    }
+
+    @Test
+    void costTheSavedValuesLeavesTheEditsOut() {
+        page.locator("#decryptor-1020").selectOption("none");
+
+        page.click("#" + costButton());
+        page.waitForNavigation(() -> page.click("#unsaved-proceed"));
+
+        assertThat(page.locator("#decryptor-1020").inputValue()).isEqualTo("cheapest");
+    }
+
     @Test
     void choosingADecryptorMarksTheRow() {
         page.locator("#decryptor-1020").selectOption("none");

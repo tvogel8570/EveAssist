@@ -44,7 +44,7 @@
                   th:action="@{/projects/{id}/prices/refresh(id=${project.id.value})}">
                 <button id="refresh-prices" class="btn btn-sm btn-outline" type="submit" th:text="#{plan.refreshPrices}">Refresh prices</button>
             </form>
-            <form method="post" data-busy th:if="${!locked}" th:action="@{/projects/{id}/cost(id=${project.id.value})}">
+            <form method="post" data-busy data-asks-unsaved th:if="${!locked}" th:action="@{/projects/{id}/cost(id=${project.id.value})}">
                 <button class="btn btn-sm" type="submit" th:id="${state == 'draft' or stale} ? 'cost-it' : 'cost-it-current'"
                         th:classappend="${state == 'draft' or stale} ? 'btn-primary' : 'btn-outline'"
                         th:text="${state == 'draft'} ? #{project.costIt} : #{project.costAgain}">Cost it</button>
@@ -299,6 +299,10 @@
                     <li th:each="warning : ${doc.warnings}"
                         th:with="name=${project.warningTypeNames.getOrDefault(warning.type, '#' + warning.type)}, needsPrice=${warning.kind == 'unpriced_material' or warning.kind == 'unpriced_surplus' or warning.kind == 'no_market_price'}">
                         <span th:text="#{'project.warning.' + ${warning.kind}(${name})}">Warning</span>
+                        <!--/* A project keeps the values it started with, so the defaults help the next project and not this one; the warning says where to set it for those */-->
+                        <span class="block text-xs opacity-70" th:if="${warning.kind == 'no_facility' or warning.kind == 'no_research_facility'}"
+                              th:id="'defaults-hint-' + ${warning.kind} + '-' + ${warning.type}"><span th:text="#{project.warning.defaultsHint}">New projects start from your</span>
+                            <a class="link" th:href="@{/project-defaults}" th:text="#{project.warning.defaultsLink}">project defaults</a>.</span>
                         <!--/* no check for a quoted project: a warning that needs a price blocks the quote, so a quoted project never has one */-->
                         <th:block th:if="${needsPrice}" th:with="typed=${project.typedPrice(warning.type)}">
                             <!--/* a price typed since the costing: the warning stays until the project is costed again */-->
@@ -509,6 +513,19 @@
             </div>
         </div>
     </div>
+<!--/* what Cost it asks when part of the page is not saved; app.js opens it (data-asks-unsaved) */-->
+<dialog id="unsaved-dialog" class="modal" th:if="${!locked}" th:attr="data-failed=#{project.unsavedAsk.failed}">
+    <div class="modal-box">
+        <h2 class="text-lg font-semibold" th:text="#{project.unsavedAsk.title}">Unsaved changes</h2>
+        <p class="py-2 text-sm" th:text="#{project.unsavedAsk.text}">Some changes are not saved.</p>
+        <p class="text-sm text-error" data-unsaved-problem hidden></p>
+        <div class="modal-action">
+            <button type="button" class="btn btn-sm" data-close-dialog th:text="#{project.unsavedAsk.cancel}">Cancel</button>
+            <button type="button" class="btn btn-sm btn-outline" data-unsaved-choice="proceed" id="unsaved-proceed" th:text="#{project.unsavedAsk.proceed}">Cost the saved values</button>
+            <button type="button" class="btn btn-sm btn-primary" data-unsaved-choice="save" id="unsaved-save" th:text="#{project.unsavedAsk.save}">Save all and cost</button>
+        </div>
+    </div>
+</dialog>
 </main>
 </body>
 </html>
