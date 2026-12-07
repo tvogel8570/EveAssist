@@ -76,18 +76,27 @@
 
     <section id="faq" class="mb-10">
         <h2 class="text-2xl font-semibold mb-4" th:text="#{home.faq.title}">Questions and answers</h2>
-        <th:block th:each="group : ${#strings.arraySplit('start,safety,inventory,plans', ',')}">
-            <h3 class="text-lg font-semibold mt-6 mb-2" th:id="|faq-${group}|" th:text="#{|home.faq.${group}|}">Group</h3>
+        <!--/* one section for each group, opened and closed like the sections of the project page (app.js keeps what was chosen in this browser);
+             the first is open to start with. The groups are Getting started, Permissions and privacy, then one for each item of the top menu. */-->
+        <details th:each="group, groupStat : ${#strings.arraySplit('start,safety,plans,projects,analysis,facilities,bpc,inventory,blueprints,characters', ',')}"
+                 th:id="|faq-${group}|" th:attr="data-section=|home-faq-${group}|, open=${groupStat.first} ? 'open' : null"
+                 class="group/section rounded-box bg-base-200 mb-3 [&>:not(summary)]:mx-4 open:pb-4">
+            <summary class="flex cursor-pointer select-none items-center gap-2 rounded-box px-4 py-3 hover:bg-base-300/40">
+                <span th:replace="~{fragments/chevron :: chevron}"></span>
+                <h3 class="font-semibold grow" th:text="#{|home.faq.${group}|}">Group</h3>
+            </summary>
             <th:block th:each="n : ${#numbers.sequence(1, 30)}">
                 <th:block th:with="q=${#messages.msgOrNull('help.faq.' + group + '.' + n + '.q')}">
-                    <details th:if="${q != null}" class="collapse collapse-arrow bg-base-200 mb-2">
-                        <summary class="collapse-title font-medium" th:text="${q}">Question</summary>
-                        <div class="collapse-content"
-                             th:utext="${#messages.msgOrNull('help.faq.' + group + '.' + n + '.a')}">Answer</div>
+                    <details th:if="${q != null}" class="rounded-box bg-base-100 mb-2">
+                        <summary class="flex cursor-pointer select-none items-center gap-2 rounded-box px-3 py-2 hover:bg-base-300/40">
+                            <span th:replace="~{fragments/chevron :: chevron}"></span>
+                            <span class="font-medium" th:text="${q}">Question</span>
+                        </summary>
+                        <div class="px-3 pb-3 pl-9 text-sm" th:utext="${#messages.msgOrNull('help.faq.' + group + '.' + n + '.a')}">Answer</div>
                     </details>
                 </th:block>
             </th:block>
-        </th:block>
+        </details>
     </section>
 </main>
 </body>
