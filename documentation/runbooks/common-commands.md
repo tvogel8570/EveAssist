@@ -113,6 +113,11 @@ DELETE FROM esi_cache WHERE cache_key = 'does-not-exist';
 ROLLBACK;  -- COMMIT once the counts are what you expect
 ```
 
+A table that is not on the support roles' allowlist (`Infrastructure/prod/support-roles.sql`) fails with `permission denied for table <name>`,
+as `support_ro` and as `support_rw`, and the script stops there. That is the roles working as intended: the facilities, projects, quotes,
+project defaults and market analyses are deliberately unreadable to support. Do not ask for a grant to run a check. Work out from the code or
+the git history whether the check is needed, or put what it checks into a migration.
+
 The output can hold real users' data. Look at it only to find and fix a problem (the privacy statement says so), and do not paste it into
 an issue or a pull request.
 
