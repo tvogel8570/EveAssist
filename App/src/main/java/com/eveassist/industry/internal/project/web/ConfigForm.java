@@ -23,7 +23,19 @@ import java.util.UUID;
 public record ConfigForm(
         Long expectedVersion, BigDecimal iskPerHour, BigDecimal iskPerCubicMeter, BigDecimal contractFee, BigDecimal quoteStep,
         String mode, BigDecimal marginPercent, BigDecimal premiumPercent, String priceSide, String defaultFacility,
-        Integer industry, Integer advancedIndustry, BigDecimal implantTimePercent, String splitStrategy, String maxJobDays) {
+        Integer industry, Integer advancedIndustry, BigDecimal implantTimePercent, String splitStrategy, String maxJobDays,
+        String researchFacility) {
+
+    /** Whether the form sent the research facility; one that did not leaves it. */
+    public boolean sendsResearchFacility() {
+        return researchFacility != null;
+    }
+
+    /** The research facility the form sent, or null for none. */
+    public FacilityId researchFacilityId() {
+        return researchFacility == null || researchFacility.isBlank() ? null : new FacilityId(UUID.fromString(researchFacility.strip()));
+    }
+
 
     private static final BigDecimal SECONDS_PER_DAY = BigDecimal.valueOf(86_400);
     /** Far above the game's 30 days for one job: a bound above this is a mistake, and a huge one would not fit the seconds. */

@@ -87,9 +87,10 @@ class ProjectCostingsIT extends IntegrationTest {
     private FacilityId azbel(Viewer owner, String index) {
         var id = UUID.randomUUID();
         jdbc.sql("""
-                INSERT INTO facility (public_id, owner_account_id, name, structure_material_percent, structure_time_percent,
-                    structure_cost_percent, system_cost_index_percent, scc_surcharge_percent)
-                VALUES (:id, :owner, 'Azbel', 1, 20, 4, :index, 4)
+                WITH f AS (INSERT INTO facility (public_id, owner_account_id, name, structure_material_percent,
+                    structure_time_percent, structure_cost_percent, scc_surcharge_percent)
+                VALUES (:id, :owner, 'Azbel', 1, 20, 4, 4) RETURNING id), s AS (INSERT INTO facility_service (facility_id, service) SELECT id, 'manufacturing_plant' FROM f)
+                INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', :index FROM f
                 """)
                 .param("id", id).param("owner", owner.accountId().value()).param("index", new BigDecimal(index)).update();
         return new FacilityId(id);
@@ -156,6 +157,49 @@ class ProjectCostingsIT extends IntegrationTest {
         var result = costings.cost(owner, id);
 
         assertThat(result.warnings()).contains(new ProjectWarning(Kind.NO_FACILITY, HAULER), new ProjectWarning(Kind.NO_FACILITY, COMPONENT));
+        assertThat(result.cost().amount(Component.INSTALL_COST)).isEqualByComparingTo("0");
+        assertThat(result.quotable()).isFalse();
+    }
+
+    @Autowired
+    com.eveassist.industry.internal.facility.application.FacilityEditing facilityEditing;
+
+    /** A Raitaru (the Thukker rig is medium, as the Raitaru) typed as the scenario's Azbel, in low-sec with these rigs and services. */
+    private FacilityId raitaruWith(Viewer owner, java.util.List<TypeId> rigs,
+            java.util.Set<com.eveassist.industry.internal.facility.domain.FacilityService> services) {
+        var terms = new com.eveassist.industry.internal.costing.domain.FacilityTerms(BigDecimal.ONE, BigDecimal.ZERO,
+                new BigDecimal("20"), BigDecimal.ZERO, new BigDecimal("4"), new BigDecimal("2"), BigDecimal.ZERO, new BigDecimal("4"));
+        return facilityEditing.add(owner, new com.eveassist.industry.internal.facility.application.FacilityValues("Low Raitaru",
+                com.eveassist.industry.internal.facility.domain.StructureType.RAITARU.structure(), terms, null,
+                com.eveassist.sde.SecurityBand.LOW, Map.of(), rigs, Map.of(), services));
+    }
+
+    @Test
+    void aRigTheFacilityListsCountsForTheItemsItCovers() {
+        var owner = viewerFor(newSub());
+        // the Thukker rig takes 3.7% x 1.9 = 7.03% off the materials of the component's group, not the hauler's
+        var id = twoHaulers(owner, raitaruWith(owner, java.util.List.of(new TypeId(45640)),
+                java.util.Set.of(com.eveassist.industry.internal.facility.domain.FacilityService.MANUFACTURING_PLANT)));
+
+        var result = costings.cost(owner, id);
+
+        // the 4 Components: Tritanium ceil(40 x 0.891 x 0.9297) = 34, Pilot's Mineral ceil(20 x 0.891 x 0.9297) = 17; the
+        // Hauler's 179 unchanged
+        assertThat(result.cost().bought()).extracting(item -> item.type().value(), item -> item.quantity())
+                .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple(34, 213L), org.assertj.core.groups.Tuple.tuple(35, 17L));
+        assertThat(result.cost().amount(Component.MATERIALS)).isEqualByComparingTo("1235");
+        assertThat(result.warnings()).isEmpty();
+    }
+
+    @Test
+    void anItemAtAFacilityThatDoesNotBuildItIsAGapThatBlocksTheQuote() {
+        var owner = viewerFor(newSub());
+        var id = twoHaulers(owner, raitaruWith(owner, java.util.List.of(),
+                java.util.Set.of(com.eveassist.industry.internal.facility.domain.FacilityService.RESEARCH_LAB)));
+
+        var result = costings.cost(owner, id);
+
+        assertThat(result.warnings()).contains(new ProjectWarning(Kind.NOT_OFFERED, HAULER), new ProjectWarning(Kind.NOT_OFFERED, COMPONENT));
         assertThat(result.cost().amount(Component.INSTALL_COST)).isEqualByComparingTo("0");
         assertThat(result.quotable()).isFalse();
     }
@@ -429,5 +473,257 @@ class ProjectCostingsIT extends IntegrationTest {
                 BigDecimal.ZERO, null, null), project.version()));
 
         assertThatThrownBy(() -> costings.cost(owner, id)).isInstanceOf(OwnedBlueprintsNotAvailableException.class);
+    }
+
+    // Invention, on the test SDE's Zeta Freighter: 5 Tritanium a run, its blueprint invented from the Zeta Drone's (a contract copy
+    // at 10 ISK a run, chance 30%, 1 run, 2 + 2 datacores) or the Test Hauler's (copied from the original NPCs sell, chance 25%,
+    // 3 runs, 8 datacores). Skills at V make the chance x (1 + 10/30 + 5/40) = x 1.458333. The Accelerant: chance x 1.2, +1 run,
+    // ME +2, TE +10. The datacores are at 100,000 and 50,000 ISK. With no research facility the fees are left out. Delivered
+    // costs include the default contract fee of 10,000 ISK.
+
+    private static final TypeId FREIGHTER = new TypeId(1020);
+    private static final TypeId INTERCEPTOR = new TypeId(1023);
+    private static final TypeId DRONE_BLUEPRINT = new TypeId(2022);
+    private static final TypeId HAULER_BLUEPRINT = new TypeId(2001);
+    private static final TypeId DATACORE = new TypeId(4001);
+    private static final TypeId OTHER_DATACORE = new TypeId(4002);
+    private static final TypeId ACCELERANT = new TypeId(4101);
+    private static final org.assertj.core.data.Offset<BigDecimal> CENT = org.assertj.core.data.Offset.offset(new BigDecimal("0.01"));
+
+    /** One of the product, priced, in a new Draft with the Azbel as its default facility, built from invented copies by default. */
+    private ProjectId invented(Viewer owner, TypeId product, String accelerant, boolean contractCopy) {
+        var id = projects.create(owner, "Invented", null);
+        var prices = new java.util.HashMap<TypeId, JitaQuote>(Map.of(TRITANIUM, quote(TRITANIUM, "5", "4"),
+                DATACORE, quote(DATACORE, "100000", "90000"), OTHER_DATACORE, quote(OTHER_DATACORE, "50000", "45000"),
+                ACCELERANT, quote(ACCELERANT, accelerant, accelerant)));
+        if (contractCopy) {
+            prices.put(DRONE_BLUEPRINT, quote(DRONE_BLUEPRINT, "10", "10"));
+        }
+        var version = editing.addProduct(owner, new AddProjectProductCommand(id, product, 1, 0), prices).version();
+        editing.setConfig(owner, new SetProjectConfigCommand(id, ProjectConfig.defaults().withDefaultFacility(azbel(owner, "2")), version));
+        return id;
+    }
+
+    private void decryptor(Viewer owner, ProjectId id, com.eveassist.industry.internal.project.domain.DecryptorChoice choice) {
+        editing.setItem(owner, new SetProjectItemCommand(id, new ProjectItem(FREIGHTER, BlueprintSource.INVENTED, 10, 20, BigDecimal.ZERO,
+                null, null, choice), projects.find(owner, id).orElseThrow().version()));
+    }
+
+    private static com.eveassist.industry.internal.costing.domain.JobTerms termsOfTheOnlyJob(ProjectCostResult result) {
+        assertThat(result.cost().jobs()).hasSize(1);
+        return result.cost().jobs().getFirst().terms();
+    }
+
+    @Test
+    void anInventedItemIsBuiltFromTheCopyWhoseRunIsCheapestAndCannotBeQuoted() {
+        var owner = viewerFor(newSub());
+        var id = invented(owner, FREIGHTER, "2000000", true);
+
+        var result = costings.cost(owner, id);
+
+        // per run: the drone's (200,000 + 100,000 + 10) / (0.30 x 1.458333 x 1 run) = 685,737.14, before the hauler's
+        // 800,000 / (0.25 x 1.458333 x 3) = 731,428.57 and either with the Accelerant (2,190,485.71 and 1,600,000)
+        var copy = result.invented().get(FREIGHTER);
+        assertThat(copy.source()).isEqualTo(DRONE_BLUEPRINT);
+        assertThat(copy.decryptor()).isNull();
+        assertThat(copy.perRun()).isCloseTo(new BigDecimal("685737.142857"), CENT);
+        assertThat(termsOfTheOnlyJob(result).me()).isEqualTo(2);
+        assertThat(termsOfTheOnlyJob(result).te()).isEqualTo(4);
+        assertThat(result.cost().amount(Component.BLUEPRINT)).isCloseTo(new BigDecimal("685737.142857"), CENT);
+        // 5 x 0.98 x 0.99 = 4.85, so 5 Tritanium at 5 ISK; the install cost on 5 x 4 = 20 ISK at 0.0592
+        assertThat(result.cost().amount(Component.MATERIALS)).isEqualByComparingTo("25");
+        assertThat(result.cost().amount(Component.INSTALL_COST)).isEqualByComparingTo("1.184");
+        assertThat(result.cost().deliveredCost()).isCloseTo(new BigDecimal("695763.326857"), CENT);
+        assertThat(result.warnings()).containsExactlyInAnyOrder(
+                new ProjectWarning(Kind.NO_RESEARCH_FACILITY, FREIGHTER), new ProjectWarning(Kind.CONTRACT_BLUEPRINT, FREIGHTER));
+        assertThat(result.quotable()).isFalse();
+    }
+
+    @Test
+    void aChosenDecryptorIsUsedThoughAnotherCopyIsCheaperAndItsSourceIsStillTheCheapest() {
+        var owner = viewerFor(newSub());
+        var id = invented(owner, FREIGHTER, "2000000", true);
+        decryptor(owner, id, com.eveassist.industry.internal.project.domain.DecryptorChoice.chosen(ACCELERANT));
+
+        var result = costings.cost(owner, id);
+
+        // the hauler's 2,800,000 / (0.25 x 1.458333 x 1.2 x 4 runs) = 1,600,000 a run, below the drone's 2,190,485.71
+        var copy = result.invented().get(FREIGHTER);
+        assertThat(copy.source()).isEqualTo(HAULER_BLUEPRINT);
+        assertThat(copy.decryptor().type()).isEqualTo(ACCELERANT);
+        assertThat(termsOfTheOnlyJob(result).me()).isEqualTo(4);
+        assertThat(termsOfTheOnlyJob(result).te()).isEqualTo(14);
+        assertThat(result.cost().deliveredCost()).isCloseTo(new BigDecimal("1610026.184"), CENT);
+        // copied from the original, so no contract
+        assertThat(result.warnings()).containsExactlyInAnyOrder(
+                new ProjectWarning(Kind.NO_RESEARCH_FACILITY, FREIGHTER));
+    }
+
+    @Test
+    void theCheapestChoiceTakesADecryptorThatPaysAndNoneTakesNone() {
+        var owner = viewerFor(newSub());
+        var id = invented(owner, FREIGHTER, "10", true);
+
+        var cheapest = costings.cost(owner, id);
+        decryptor(owner, id, com.eveassist.industry.internal.project.domain.DecryptorChoice.NONE);
+        var none = costings.cost(owner, id);
+
+        // the drone's with the Accelerant: 300,020 / (0.30 x 1.458333 x 1.2 x 2 runs) = 285,733.33 a run
+        assertThat(cheapest.invented().get(FREIGHTER).decryptor().type()).isEqualTo(ACCELERANT);
+        assertThat(cheapest.invented().get(FREIGHTER).source()).isEqualTo(DRONE_BLUEPRINT);
+        assertThat(cheapest.cost().deliveredCost()).isCloseTo(new BigDecimal("295759.517333"), CENT);
+        assertThat(none.invented().get(FREIGHTER).decryptor()).isNull();
+        assertThat(none.cost().deliveredCost()).isCloseTo(new BigDecimal("695763.326857"), CENT);
+    }
+
+    /**
+     * The cheapest run is not always the cheapest project: here the Accelerant's run costs 10,000 ISK more, (300,010 + 430,514) /
+     * 1.05 = 695,737.14 against 685,737.14, but its TE 14 against TE 4 saves 10% of the job's time, which is worth more at
+     * 1,000 ISK a second.
+     */
+    @Test
+    void theCheapestChoiceIsTheProjectsCheapestNotTheCheapestRun() {
+        var owner = viewerFor(newSub());
+        var id = invented(owner, FREIGHTER, "430514", true);
+        var config = projects.find(owner, id).orElseThrow().config();
+        editing.setConfig(owner, new SetProjectConfigCommand(id, config.withSettings(new com.eveassist.industry.internal.project.domain
+                .ProjectSettings(new BigDecimal("3600000"), BigDecimal.ZERO, BigDecimal.ZERO,
+                        com.eveassist.industry.internal.project.domain.ProjectSettings.QuoteMode.MARGIN, new BigDecimal("20"), BigDecimal.ZERO,
+                        BigDecimal.ZERO)), projects.find(owner, id).orElseThrow().version()));
+
+        var cheapest = costings.cost(owner, id);
+        decryptor(owner, id, com.eveassist.industry.internal.project.domain.DecryptorChoice.NONE);
+        var none = costings.cost(owner, id);
+
+        assertThat(cheapest.invented().get(FREIGHTER).decryptor().type()).isEqualTo(ACCELERANT);
+        assertThat(cheapest.invented().get(FREIGHTER).perRun()).isCloseTo(new BigDecimal("695737.142857"), CENT);
+        assertThat(none.invented().get(FREIGHTER).perRun()).isCloseTo(new BigDecimal("685737.142857"), CENT);
+        assertThat(cheapest.cost().deliveredCost()).isLessThan(none.cost().deliveredCost());
+    }
+
+    @Test
+    void noJobHasMoreRunsThanOneInventedCopyGives() {
+        var owner = viewerFor(newSub());
+        var id = invented(owner, FREIGHTER, "2000000", true);
+        editing.changeQuantity(owner, new ChangeProjectQuantityCommand(id, FREIGHTER, 3, projects.find(owner, id).orElseThrow().version()));
+
+        var result = costings.cost(owner, id);
+
+        // the drone's copy gives 1 run, so 3 jobs of 1 run, where a typed blueprint would make one job of 3
+        assertThat(result.cost().jobs()).hasSize(3).allSatisfy(job -> assertThat(job.job().runs()).isEqualTo(1));
+    }
+
+    @Test
+    void aResearchFacilityThatNeitherCopiesNorInventsIsNamedForEachJob() {
+        var owner = viewerFor(newSub());
+        var id = invented(owner, FREIGHTER, "2000000", true);
+        decryptor(owner, id, com.eveassist.industry.internal.project.domain.DecryptorChoice.chosen(ACCELERANT));
+        var project = projects.find(owner, id).orElseThrow();
+        project.researchFacility(azbel(owner, "2"));
+        projects.save(owner, project);
+
+        var result = costings.cost(owner, id);
+
+        assertThat(result.warnings()).containsExactlyInAnyOrder(
+                new ProjectWarning(Kind.INVENTION_NOT_OFFERED, FREIGHTER), new ProjectWarning(Kind.COPYING_NOT_OFFERED, FREIGHTER));
+    }
+
+    /** A laboratory that copies and invents, with an index of 10% for each, no structure bonus and the SCC surcharge of 4%. */
+    private FacilityId laboratory(Viewer owner) {
+        var id = UUID.randomUUID();
+        jdbc.sql("""
+                WITH f AS (INSERT INTO facility (public_id, owner_account_id, name, scc_surcharge_percent) VALUES (:id, :owner, 'Lab', 4)
+                    RETURNING id),
+                s AS (INSERT INTO facility_service (facility_id, service) SELECT id, s FROM f, unnest(ARRAY['research_lab', 'invention_lab']) s)
+                INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, a, 10 FROM f, unnest(ARRAY['copying', 'invention']) a
+                """).param("id", id).param("owner", owner.accountId().value()).update();
+        return new FacilityId(id);
+    }
+
+    @Test
+    void theResearchFacilitysFeesAreAddedToEachAttempt() {
+        var owner = viewerFor(newSub());
+        var id = invented(owner, FREIGHTER, "2000000", true);
+        decryptor(owner, id, com.eveassist.industry.internal.project.domain.DecryptorChoice.chosen(ACCELERANT));
+        var project = projects.find(owner, id).orElseThrow();
+        project.researchFacility(laboratory(owner));
+        projects.save(owner, project);
+
+        var result = costings.cost(owner, id);
+
+        // copying, on the Test Hauler's value of 2 x 100 + 100 x 4 = 600 ISK, whose Components the project does not otherwise need:
+        // 2% = 12 at 10% and 4% = 1.68. Invention, on the Freighter's 5 x 4 = 20 ISK: 2% = 0.4 at 10% and 4% = 0.056.
+        // (2,800,000 + 1.68 + 0.056) / 1.75 = 1,600,000.99 a run
+        var copy = result.invented().get(FREIGHTER);
+        assertThat(copy.copying().total()).isEqualByComparingTo("1.68");
+        assertThat(copy.invention().total()).isEqualByComparingTo("0.056");
+        assertThat(copy.perRun()).isCloseTo(new BigDecimal("1600000.992"), CENT);
+        assertThat(result.warnings()).isEmpty();
+        // the invention's figures were confirmed in the game, so a Tech II project can be quoted (P3, the developer, 2026-12-06)
+        assertThat(result.quotable()).isTrue();
+    }
+
+    @Test
+    void aCopyBoughtFromContractsNeedsNoCopyingSoTheResearchFacilityIsNotFaultedForIt() {
+        var owner = viewerFor(newSub());
+        var id = invented(owner, FREIGHTER, "2000000", true);
+        var project = projects.find(owner, id).orElseThrow();
+        project.researchFacility(azbel(owner, "2"));
+        projects.save(owner, project);
+
+        var result = costings.cost(owner, id);
+
+        assertThat(result.invented().get(FREIGHTER).techOneCopyBought()).isTrue();
+        assertThat(result.warnings()).containsExactlyInAnyOrder(
+                new ProjectWarning(Kind.INVENTION_NOT_OFFERED, FREIGHTER), new ProjectWarning(Kind.CONTRACT_BLUEPRINT, FREIGHTER));
+    }
+
+    @Test
+    void aChosenDecryptorWithNoPriceIsNamedAndTheItemIsCostedTyped() {
+        var owner = viewerFor(newSub());
+        var id = invented(owner, FREIGHTER, "2000000", true);
+        decryptor(owner, id, com.eveassist.industry.internal.project.domain.DecryptorChoice.chosen(ACCELERANT));
+        jdbc.sql("DELETE FROM project_price WHERE type_id = :type AND project_id = (SELECT id FROM project WHERE public_id = :id)")
+                .param("type", ACCELERANT.value()).param("id", id.value()).update();
+
+        var result = costings.cost(owner, id);
+
+        assertThat(termsOfTheOnlyJob(result).me()).isEqualTo(10);
+        assertThat(result.invented()).isEmpty();
+        assertThat(result.warnings()).containsExactlyInAnyOrder(
+                new ProjectWarning(Kind.NO_RESEARCH_FACILITY, FREIGHTER), new ProjectWarning(Kind.UNPRICED_MATERIAL, ACCELERANT));
+    }
+
+    @Test
+    void aProjectThatDoesNotInventByDefaultBuildsTheItemFromATypedBlueprintAsBefore() {
+        var owner = viewerFor(newSub());
+        var id = invented(owner, FREIGHTER, "2000000", true);
+        jdbc.sql("UPDATE project SET invents_by_default = false WHERE public_id = :id").param("id", id.value()).update();
+
+        var result = costings.cost(owner, id);
+
+        // ME 10: 5 x 0.9 x 0.99 = 4.46, so 5 Tritanium, and no blueprint cost
+        assertThat(termsOfTheOnlyJob(result).me()).isEqualTo(10);
+        assertThat(result.cost().deliveredCost()).isEqualByComparingTo("10026.184");
+        assertThat(result.invented()).isEmpty();
+        assertThat(result.warnings()).isEmpty();
+    }
+
+    @Test
+    void anItemWhoseTechOneCopyCannotBeHadIsCostedTypedAndBlocked() {
+        var owner = viewerFor(newSub());
+        // the Zeta Interceptor is invented only from the drone's blueprint, which NPCs do not sell, and no contract price is held
+        var id = invented(owner, INTERCEPTOR, "2000000", false);
+
+        var result = costings.cost(owner, id);
+
+        // the typed values it falls back to are a copy invented with no decryptor, ME 2 and TE 4 (the developer, 2026-12-06):
+        // 20 x 0.98 x 0.99 = 19.40, so 20 Tritanium at 5 ISK; the install cost on 20 x 4 = 80 ISK at 0.0592
+        assertThat(termsOfTheOnlyJob(result).me()).isEqualTo(2);
+        assertThat(termsOfTheOnlyJob(result).te()).isEqualTo(4);
+        assertThat(result.cost().deliveredCost()).isEqualByComparingTo("10104.736");
+        assertThat(result.warnings()).containsExactlyInAnyOrder(
+                new ProjectWarning(Kind.NO_RESEARCH_FACILITY, INTERCEPTOR), new ProjectWarning(Kind.UNOBTAINABLE_BLUEPRINT, INTERCEPTOR));
+        assertThat(result.quotable()).isFalse();
     }
 }

@@ -137,6 +137,17 @@ public class ContractRepository {
                 .query((rs, row) -> new int[] {rs.getInt("bpo"), rs.getInt("abyssal")}).single();
     }
 
+    /** The blueprints that the region's open contracts, read and not set aside, offer copies of. */
+    public List<Integer> copyTypes(int regionId, Instant now) {
+        return jdbc.sql("""
+                SELECT DISTINCT i.type_id
+                FROM contract_public c
+                JOIN contract_public_item i ON i.contract_id = c.contract_id
+                WHERE c.region_id = :region AND c.items_fetched AND c.expires_at > :now
+                  AND NOT c.has_bpo AND NOT c.has_abyssal AND i.is_copy
+                """).param("region", regionId).param("now", Timestamp.from(now)).query(Integer.class).list();
+    }
+
     /** Contracts in the region that hold a copy of at least one of the blueprints, each once, with all their lines. */
     public List<StoredContract> contractsWithCopyOf(int regionId, Collection<Integer> blueprintTypeIds, Instant now) {
         var contracts = new HashMap<Long, BigDecimal>();

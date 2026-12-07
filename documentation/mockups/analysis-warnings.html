@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Analysis warnings</title>
+<style>
+:root{--bg:#1d232a;--panel:#232a33;--panel2:#2a323d;--line:#38424f;--text:#e6ebf2;--dim:#9aa7b8;--pri:#6d78f0;--ok:#35c28d;--warn:#e8b64a;--err:#ee6b7e;--info:#5fb3f0;--r:8px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+.bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:#3a2f12;border-bottom:1px solid #6b5518;color:#f3d98a}
+.bar button{background:#2a2410;color:#f3d98a;border:1px solid #6b5518;border-radius:6px;padding:4px 10px;cursor:pointer}
+.bar button.on{background:#f3d98a;color:#2a2410}
+main{max-width:1500px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 8px}
+.dim{color:var(--dim)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:8px}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th.n{white-space:normal}
+.ok{color:var(--ok);font-weight:600}
+.b{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid;margin:0 4px 3px 0;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.plain{border-color:var(--warn);color:var(--warn)}
+.red{border-color:var(--err);color:var(--err)}.amber{border-color:var(--warn);color:var(--warn)}.blue{border-color:var(--info);color:var(--info)}
+.red.fill{background:#ee6b7e22}.amber.fill{background:#e8b64a1c}.blue.fill{background:#5fb3f01c}
+.ico{font-weight:700;width:1em;text-align:center}
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 8px;color:var(--dim);font-size:13px}
+.count{display:inline-flex;align-items:center;gap:3px;margin-right:8px;font-size:13px;font-weight:600}
+.about{max-width:1500px;margin:0 auto;padding:0 16px 24px;color:var(--dim)}
+.about li{margin-bottom:4px}
+.more{font-size:12px;color:var(--dim);margin-top:2px}
+tr.open td{background:var(--panel2)}
+.detail td{background:var(--panel2);padding:10px 16px}
+.wlist{margin:0;padding-left:18px}.wlist li{margin:2px 0}
+a.item{color:var(--text);cursor:pointer;text-decoration:underline dotted}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Mockup, fake data</b>
+  <span style="width:14px"></span><span>Warnings:</span>
+  <button data-v="now">Now</button>
+  <button data-v="a">A Colour, no prefix</button>
+  <button data-v="b">B Colour + icon, short</button>
+  <button data-v="c">C Icons and counts</button>
+  <button data-v="d">D Words, shorter, one colour</button>
+</div>
+<main id="app"></main>
+<div class="about">
+  <h3>About this mockup</h3>
+  <ul>
+    <li><b>Chosen: C</b> (the developer, 2026-12-03), with the columns at fixed widths.</li>
+    <li>The rows are real items and warning mixes from the t2 result of 2026-12-03; the figures are rounded. Column widths are fixed here (as proposed), so only the warnings change.</li>
+    <li><b>Three categories, by what a warning means for the figure:</b> <span style="color:var(--err)">no figure or cannot be built</span> (no price, no blueprint price, cannot be sold, blueprint not obtainable, no cost index, not offered, research facility), <span style="color:var(--warn)">rough figure</span> (contract blueprint, earlier contract price, invented blueprint estimate, no adjusted price, surplus not credited, no volume), and <span style="color:var(--info)">market caution</span> (price far above traded).</li>
+    <li><b>Now</b> is today's page. <b>A</b> colours by category and drops the prefixes. <b>B</b> adds an icon per category, so it reads without colour, and shortens the text; the full sentence is the badge's tooltip. <b>C</b> shows only an icon and a count per category in the row; click an item and its warnings are listed in full above its breakdown. <b>D</b> keeps one colour and shortens the words.</li>
+    <li>In every option the worst category comes first. Hover a badge for its full sentence.</li>
+  </ul>
+</div>
+<script>
+// kind: [category, short label, full sentence (with {0} = names)]
+const K={
+ UNPRICED_MATERIAL:['red','no price','No price: {0}'],
+ UNPRICED_BLUEPRINT:['red','no blueprint price','No blueprint price: {0}'],
+ NO_SALE_PRICE:['red','cannot be sold','Cannot be sold at this basis'],
+ UNOBTAINABLE_BLUEPRINT:['red','blueprint not obtainable','Blueprint not obtainable: {0}'],
+ RESEARCH_GAP:['red','research facility','No cost: research facility, see above'],
+ CONTRACT_BLUEPRINT:['amber','contract blueprint','Rough: contract blueprint ({0})'],
+ EARLIER_CONTRACT_PRICE:['amber','earlier contract price','Earlier contract price: {0}'],
+ INVENTION_ESTIMATED:['amber','invented','Estimate: invented blueprint'],
+ MISSING_ADJUSTED_PRICE:['amber','no adjusted price','No adjusted price (job cost only)'],
+ PRICE_ABOVE_TRADED:['blue','1.3× traded','Price 1.3x traded or more']};
+const NOW={UNPRICED_MATERIAL:'No price: {0}',UNPRICED_BLUEPRINT:'No blueprint price: {0}',NO_SALE_PRICE:'Cannot be sold at this basis',
+ UNOBTAINABLE_BLUEPRINT:'Blueprint not obtainable: {0}',RESEARCH_GAP:'No cost: research facility, see above',CONTRACT_BLUEPRINT:'Rough: contract blueprint',
+ EARLIER_CONTRACT_PRICE:'Earlier contract price: {0}',INVENTION_ESTIMATED:'Estimate: invented blueprint',MISSING_ADJUSTED_PRICE:'No adjusted price (job cost only)',
+ PRICE_ABOVE_TRADED:'Price 1.3x traded or more'};
+const ICON={red:'⛔',amber:'≈',blue:'↑'};
+const ORDER={red:0,amber:1,blue:2};
+const NAME={red:'No figure',amber:'Rough',blue:'Market'};
+const ROWS=[
+ ['Wideband Emission Limiter','94.7%',2595480,600000000,[['CONTRACT_BLUEPRINT','Wideband Emission Limiter'],['PRICE_ABOVE_TRADED']]],
+ ['Capital Energy Locus Coordinator II','87.2%',15223000,192400000,[['INVENTION_ESTIMATED'],['PRICE_ABOVE_TRADED']]],
+ ['Polarized Torpedo Launcher','78.7%',4469556,27185765,[['CONTRACT_BLUEPRINT','Polarized Torpedo Launcher']]],
+ ['Standup Antaeus II','70.0%',23137415,92130610,[['INVENTION_ESTIMATED'],['MISSING_ADJUSTED_PRICE']]],
+ ['Entropic Radiation Sink II','52.8%',885973,2095494,[['INVENTION_ESTIMATED'],['CONTRACT_BLUEPRINT','Entropic Radiation Sink I']]],
+ ['Standup Gungnir II','47.4%',29737301,62347647,[['INVENTION_ESTIMATED'],['MISSING_ADJUSTED_PRICE'],['PRICE_ABOVE_TRADED']]],
+ ['Vorton Tuning System II','37.2%',26606361,45970000,[['INVENTION_ESTIMATED'],['PRICE_ABOVE_TRADED'],['UNOBTAINABLE_BLUEPRINT','Vorton Tuning System II']]],
+ ['Standard Mindflood Booster',null,null,4920906,[['CONTRACT_BLUEPRINT','Standard Mindflood Booster'],['UNPRICED_MATERIAL','Pure Standard Mindflood Booster, Standard Mindflood Booster']]],
+ ['Gaia',null,4305925717,null,[['INVENTION_ESTIMATED'],['NO_SALE_PRICE']]],
+ ["Neural Lace 'Blackglass' Net Intrusion 920-40",null,null,45451546,[['MISSING_ADJUSTED_PRICE'],['UNOBTAINABLE_BLUEPRINT',"Neural Lace 'Blackglass' Net Intrusion 920-40"],['UNPRICED_MATERIAL','Biomechanical Interface Data, Recovered Radioactive Materials, Project Discovery DNA Reference (Caldari), Project Discovery DNA Reference (Gallente), Project Discovery DNA Reference (Amarr), Project Discovery DNA Reference (Minmatar), Project Discovery DNA Reference (Jove), Neural Lace ’Blackglass’ Net Intrusion 920-40']]]];
+let S={v:'b',open:null};
+const isk=x=>x==null?'—':Math.round(x).toLocaleString('en-US');
+const full=(k,names)=>K[k][2].replace('{0}',names||'');
+const esc=s=>s.replace(/"/g,'&quot;');
+function sorted(ws){return [...ws].sort((a,b)=>ORDER[K[a[0]][0]]-ORDER[K[b[0]][0]])}
+function badges(ws){
+ if(S.v==='now')return ws.map(([k,n])=>`<span class="b plain" title="${esc(NOW[k].replace('{0}',n||''))}">${NOW[k].replace('{0}',n||'')}</span>`).join('');
+ const s=sorted(ws);
+ if(S.v==='a')return s.map(([k,n])=>`<span class="b ${K[k][0]}" title="${esc(full(k,n))}">${K[k][1]}${n&&K[k][0]==='red'?': '+n:''}</span>`).join('');
+ if(S.v==='b')return s.map(([k,n])=>`<span class="b ${K[k][0]} fill" title="${esc(full(k,n))}"><span class="ico">${ICON[K[k][0]]}</span>${K[k][1]}</span>`).join('');
+ if(S.v==='c'){const c={};s.forEach(([k])=>c[K[k][0]]=(c[K[k][0]]||0)+1);
+  return Object.keys(c).sort((a,b)=>ORDER[a]-ORDER[b]).map(cat=>`<span class="count" style="color:var(--${cat==='red'?'err':cat==='amber'?'warn':'info'})" title="${esc(s.filter(([k])=>K[k][0]===cat).map(([k,n])=>full(k,n)).join(' · '))}">${ICON[cat]} ${c[cat]}</span>`).join('')}
+ return s.map(([k,n])=>`<span class="b plain" title="${esc(full(k,n))}">${K[k][1]}</span>`).join('')}
+function legend(){if(S.v==='now'||S.v==='d')return '';
+ return `<div class="legend">${['red','amber','blue'].map(c=>`<span><span class="b ${c} ${S.v==='b'?'fill':''}">${S.v==='a'?'&nbsp;':`<span class="ico">${ICON[c]}</span>`}</span>${c==='red'?'No figure, or it cannot be built':c==='amber'?'Rough figure: an estimate, or something left out':'Market caution: the price may not be paid'}</span>`).join('')}<span>Hover a warning for its full text.</span></div>`}
+function render(){
+ const warnW=S.v==='c'?'8%':S.v==='now'?'34%':'26%';
+ let h=`<h1>t2</h1>${legend()}<div class="card"><table><colgroup><col><col style="width:5%"><col style="width:9%"><col style="width:9%"><col style="width:${warnW}"></colgroup>
+ <thead><tr><th>Item</th><th class="n">Margin</th><th class="n">Cost / unit</th><th class="n">Price / unit</th><th>Warnings</th></tr></thead><tbody>`;
+ for(const [name,m,c,p,ws] of ROWS){const open=S.v==='c'&&S.open===name;
+  h+=`<tr class="${open?'open':''}"><td>${S.v==='c'?`<a class="item" data-open="${esc(name)}">${name}</a>`:name}</td><td class="n">${m?`<span class="ok">${m}</span>`:'<span class="dim">no margin</span>'}</td>
+   <td class="n">${isk(c)}</td><td class="n">${isk(p)}</td><td>${badges(ws)}</td></tr>`;
+  if(open)h+=`<tr class="detail"><td colspan="5"><b>Warnings</b><ul class="wlist">${sorted(ws).map(([k,n])=>`<li style="color:var(--${K[k][0]==='red'?'err':K[k][0]==='amber'?'warn':'info'})">${ICON[K[k][0]]} ${full(k,n)}</li>`).join('')}</ul>
+   <div class="dim" style="margin-top:6px">… the breakdown follows: invented copy, cost of the runs, bought, sold.</div></td></tr>`}
+ h+='</tbody></table></div>';
+ document.getElementById('app').innerHTML=h;
+ document.querySelectorAll('.bar button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.v))}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-v],[data-open]');if(!t)return;
+ if(t.dataset.v){S.v=t.dataset.v}else{S.open=S.open===t.dataset.open?null:t.dataset.open}render()});
+render();
+</script>
+</body>
+</html>

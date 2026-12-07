@@ -97,9 +97,10 @@ class ProjectPagesIT extends IntegrationTest {
         var viewer = viewerFor(sub);
         var id = UUID.randomUUID();
         jdbc.sql("""
-                INSERT INTO facility (public_id, owner_account_id, name, structure_material_percent, structure_time_percent,
-                    structure_cost_percent, system_cost_index_percent, scc_surcharge_percent)
-                VALUES (:id, :owner, 'Test Azbel', 1, 20, 4, 2, 4)
+                WITH f AS (INSERT INTO facility (public_id, owner_account_id, name, structure_material_percent,
+                    structure_time_percent, structure_cost_percent, scc_surcharge_percent)
+                VALUES (:id, :owner, 'Test Azbel', 1, 20, 4, 4) RETURNING id), s AS (INSERT INTO facility_service (facility_id, service) SELECT id, 'manufacturing_plant' FROM f)
+                INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', 2 FROM f
                 """).param("id", id).param("owner", viewer.accountId().value()).update();
         return id;
     }
@@ -135,6 +136,7 @@ class ProjectPagesIT extends IntegrationTest {
                 // no facility was chosen, so the costing warns and the quote cannot be issued
                 .andExpect(content().string(containsString("id=\"warnings\"")))
                 .andExpect(content().string(containsString("id=\"cannot-issue\"")))
+                .andExpect(content().string(containsString("id=\"defaults-hint-no_facility-")))
                 // no facility yet: the way to make one is the last entry of the Default facility dropdown, which leads to the Facilities page
                 .andExpect(content().string(containsString("value=\"__new\"")))
                 .andExpect(content().string(containsString("data-goto=\"/facilities?project=" + id + "\"")))
@@ -199,6 +201,201 @@ class ProjectPagesIT extends IntegrationTest {
         mvc.perform(post("/projects/" + id + "/config").param("expectedVersion", String.valueOf(versionOf(id) - 1))
                         .param("marginPercent", "30").with(signedIn(sub)).with(csrf()))
                 .andExpect(redirectedUrl("/projects/" + id)).andExpect(flash().attribute("error", "changed"));
+    }
+
+    /**
+     * A new project builds the Zeta Freighter from invented copies: the page names why it cannot be quoted (no research facility, not
+     * that the invention is an estimate, since that warning went on 2026-12-06), and saving the item's
+     * typed ME and TE keeps it invented, with its decryptor choice.
+     */
+    @Test
+    void anInventedItemIsWarnedOfAndStaysInventedWhenItsFormIsSaved() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var freighter = new com.eveassist.sde.TypeId(1020);
+        var plan = planEditing.create(viewer, new CreatePlanCommand("Freighters"));
+        planEntry.addProduct(viewer, new AddProductCommand(plan, freighter, 1));
+        var location = mvc.perform(post("/projects").param("plan", plan.value().toString()).with(signedIn(sub)).with(csrf()))
+                .andReturn().getResponse().getRedirectedUrl();
+        var id = UUID.fromString(location.substring("/projects/".length()));
+
+        page(sub, id).andExpect(content().string(not(containsString("whose cost is an expectation"))))
+                .andExpect(content().string(containsString("No research facility for Zeta Freighter")))
+                // the warning says where new projects get theirs: a project keeps the values it started with
+                .andExpect(content().string(containsString("id=\"defaults-hint-no_research_facility-1020\"")))
+                .andExpect(content().string(containsString("New projects start from your")))
+                .andExpect(content().string(containsString("href=\"/project-defaults\"")));
+
+        mvc.perform(post("/projects/" + id + "/items/" + freighter.value()).param("expectedVersion", String.valueOf(versionOf(id)))
+                        .param("me", "8").param("te", "16").with(signedIn(sub)).with(csrf()))
+                .andExpect(redirectedUrl("/projects/" + id)).andExpect(flash().attributeCount(0));
+        org.assertj.core.api.Assertions.assertThat(jdbc.sql("""
+                SELECT i.blueprint_kind || ' ' || i.decryptor_choice || ' ' || i.me FROM project_item i JOIN project p ON p.id = i.project_id
+                WHERE p.public_id = :id AND i.type_id = 1020
+                """).param("id", id).query(String.class).single()).isEqualTo("invented cheapest 8");
+    }
+
+    @Autowired
+    com.eveassist.industry.internal.project.application.ProjectEditing projectEditing;
+
+    @Autowired
+    com.eveassist.industry.internal.project.application.ProjectRepository projectRepository;
+
+    private static com.eveassist.market.JitaQuote quote(int type, String price) {
+        return new com.eveassist.market.JitaQuote(new com.eveassist.sde.TypeId(type), new java.math.BigDecimal(price),
+                new java.math.BigDecimal(price), Instant.now());
+    }
+
+    /**
+     * A Draft of one Zeta Freighter (1020), whose blueprint is invented, costed: Tritanium, the datacores (4001, 4002), the Accelerant
+     * (4101, cheap enough to be the cheapest choice) and a contract copy of the Zeta Drone Blueprint (2022) are priced.
+     */
+    private UUID inventedFreighter(String sub) throws Exception {
+        var viewer = viewerFor(sub);
+        var id = projectRepository.create(viewer, "Invented", null);
+        projectEditing.addProduct(viewer, new com.eveassist.industry.internal.project.application.AddProjectProductCommand(id,
+                new com.eveassist.sde.TypeId(1020), 1, 0), java.util.Map.of(new com.eveassist.sde.TypeId(TRITANIUM.value()),
+                quote(TRITANIUM.value(), "5"), new com.eveassist.sde.TypeId(4001), quote(4001, "100000"),
+                new com.eveassist.sde.TypeId(4002), quote(4002, "50000"), new com.eveassist.sde.TypeId(4101), quote(4101, "10"),
+                new com.eveassist.sde.TypeId(2022), quote(2022, "10")));
+        mvc.perform(post("/projects/" + id.value() + "/cost").with(signedIn(sub)).with(csrf())).andExpect(status().is3xxRedirection());
+        return id.value();
+    }
+
+    private String freighterItem(UUID id) {
+        return jdbc.sql("""
+                SELECT i.blueprint_kind || ' ' || coalesce(i.decryptor_choice, '-') || ' ' || coalesce(i.decryptor_type_id::text, '-')
+                    || ' ' || i.me FROM project_item i JOIN project p ON p.id = i.project_id WHERE p.public_id = :id AND i.type_id = 1020
+                """).param("id", id).query(String.class).single();
+    }
+
+    private ResultActions saveFreighter(String sub, UUID id, String... params) throws Exception {
+        var request = post("/projects/" + id + "/items/1020").param("expectedVersion", String.valueOf(versionOf(id)));
+        for (int i = 0; i < params.length; i += 2) {
+            request.param(params[i], params[i + 1]);
+        }
+        return mvc.perform(request.with(signedIn(sub)).with(csrf()));
+    }
+
+    /**
+     * An invented item shows its copy's ME and TE and cost a run, read-only, a decryptor choice that names what "cheapest" chose,
+     * the breakdown under its row and the expected invention time; it has no typed ME, TE or cost to type.
+     */
+    @Test
+    void anInventedItemShowsItsCopyFromTheLastCosting() throws Exception {
+        var sub = newSub();
+        var id = inventedFreighter(sub);
+
+        page(sub, id)
+                .andExpect(content().string(containsString("value=\"invented\" form=\"item-form-1020\" aria-label=\"Invented\" checked")))
+                .andExpect(content().string(containsString("id=\"decryptor-1020\"")))
+                .andExpect(content().string(containsString("Cheapest (Accelerant Decryptor)")))
+                .andExpect(content().string(containsString("id=\"invention-1020\"")))
+                .andExpect(content().string(containsString("Zeta Drone Blueprint (contract copy)")))
+                .andExpect(content().string(containsString("id=\"invention-time\"")))
+                .andExpect(content().string(not(containsString("Nothing chosen"))))
+                // the typed fields are in the row too, hidden while the item is invented, so that pressing Typed can show them at once
+                .andExpect(content().string(containsString("class=\"num hidden group-has-[input[name=blueprintSource][value=typed]:checked]/bp:table-cell\"")));
+    }
+
+    /** The Blueprint column turns an invented item typed and back, and the decryptor is chosen in its row. */
+    @Test
+    void anItemIsTurnedTypedAndInventedAgainAndItsDecryptorIsChosen() throws Exception {
+        var sub = newSub();
+        var id = inventedFreighter(sub);
+
+        saveFreighter(sub, id, "blueprintSource", "typed", "me", "8", "te", "16", "blueprintCostPerRun", "0", "facility", "")
+                .andExpect(redirectedUrl("/projects/" + id)).andExpect(flash().attributeCount(0));
+        assertThat(freighterItem(id)).isEqualTo("typed - - 8");
+        page(sub, id).andExpect(content().string(containsString("value=\"typed\" form=\"item-form-1020\" aria-label=\"Typed\" checked")))
+                .andExpect(content().string(containsString("name=\"me\" value=\"8\"")));
+
+        // back to invented: the typed ME is kept for later, and the choice starts at the cheapest
+        saveFreighter(sub, id, "blueprintSource", "invented", "facility", "").andExpect(flash().attributeCount(0));
+        assertThat(freighterItem(id)).isEqualTo("invented cheapest - 8");
+
+        saveFreighter(sub, id, "blueprintSource", "invented", "decryptor", "4101", "facility", "").andExpect(flash().attributeCount(0));
+        assertThat(freighterItem(id)).isEqualTo("invented chosen 4101 8");
+        page(sub, id).andExpect(content().string(containsString("value=\"4101\" selected")));
+        // a form that sends no decryptor keeps the one chosen
+        saveFreighter(sub, id, "facility", "").andExpect(flash().attributeCount(0));
+        assertThat(freighterItem(id)).isEqualTo("invented chosen 4101 8");
+
+        saveFreighter(sub, id, "blueprintSource", "invented", "decryptor", "none", "facility", "").andExpect(flash().attributeCount(0));
+        assertThat(freighterItem(id)).isEqualTo("invented none - 8");
+    }
+
+    /** A decryptor that is not one, and an invented blueprint for an item whose blueprint is not invented, are refused. */
+    @Test
+    void aDecryptorThatIsNotOneAndInventingAnItemThatIsNotInventedAreRefused() throws Exception {
+        var sub = newSub();
+        var id = inventedFreighter(sub);
+        var before = versionOf(id);
+
+        saveFreighter(sub, id, "decryptor", "4001", "facility", "").andExpect(flash().attribute("error", "invalid"));
+        saveFreighter(sub, id, "decryptor", "accelerant", "facility", "").andExpect(flash().attribute("error", "invalid"));
+        saveFreighter(sub, id, "decryptor", "4102", "facility", "").andExpect(flash().attribute("error", "invalid"));
+        assertThat(versionOf(id)).isEqualTo(before);
+
+        var hauler = quotable(sub);
+        var haulerVersion = versionOf(hauler);
+        mvc.perform(post("/projects/" + hauler + "/items/" + HAULER.value()).param("expectedVersion", String.valueOf(haulerVersion))
+                        .param("blueprintSource", "invented").param("facility", "").with(signedIn(sub)).with(csrf()))
+                .andExpect(flash().attribute("error", "invalid"));
+        assertThat(versionOf(hauler)).isEqualTo(haulerVersion);
+        page(sub, hauler).andExpect(content().string(not(containsString("value=\"invented\""))));
+    }
+
+    /** A laboratory that copies and invents. */
+    private UUID laboratory(String sub) {
+        var id = UUID.randomUUID();
+        jdbc.sql("""
+                WITH f AS (INSERT INTO facility (public_id, owner_account_id, name, scc_surcharge_percent) VALUES (:id, :owner, 'Test Lab', 4)
+                    RETURNING id)
+                INSERT INTO facility_service (facility_id, service) SELECT id, s FROM f, unnest(ARRAY['research_lab', 'invention_lab']) s
+                """).param("id", id).param("owner", viewerFor(sub).accountId().value()).update();
+        return id;
+    }
+
+    private String researchFacilityOf(UUID id) {
+        return jdbc.sql("""
+                SELECT coalesce(f.public_id::text, '-') FROM project p LEFT JOIN facility f ON f.id = p.research_facility_id WHERE p.public_id = :id
+                """).param("id", id).query(String.class).single();
+    }
+
+    /**
+     * The research facility is chosen in Settings, beside the default facility; one that neither copies nor invents is marked, and a
+     * form without the field (the quote card's) leaves it.
+     */
+    @Test
+    void theResearchFacilityIsChosenInSettingsAndOneThatCannotResearchIsMarked() throws Exception {
+        var sub = newSub();
+        var id = started(sub);
+        var azbel = azbel(sub);
+        var lab = laboratory(sub);
+
+        page(sub, id).andExpect(content().string(containsString("Test Azbel \u2014 does not copy or invent")))
+                .andExpect(content().string(containsString("No research facility: invented items are costed without")));
+
+        mvc.perform(post("/projects/" + id + "/config").param("expectedVersion", String.valueOf(versionOf(id)))
+                .param("researchFacility", lab.toString()).with(signedIn(sub)).with(csrf())).andExpect(flash().attributeCount(0));
+        assertThat(researchFacilityOf(id)).isEqualTo(lab.toString());
+        page(sub, id).andExpect(content().string(not(containsString("id=\"research-facility-note\""))));
+
+        mvc.perform(post("/projects/" + id + "/config").param("expectedVersion", String.valueOf(versionOf(id)))
+                .param("marginPercent", "25").with(signedIn(sub)).with(csrf())).andExpect(flash().attributeCount(0));
+        assertThat(researchFacilityOf(id)).isEqualTo(lab.toString());
+
+        mvc.perform(post("/projects/" + id + "/config").param("expectedVersion", String.valueOf(versionOf(id)))
+                .param("researchFacility", azbel.toString()).with(signedIn(sub)).with(csrf())).andExpect(flash().attributeCount(0));
+        page(sub, id).andExpect(content().string(containsString("This facility runs neither copying nor invention")));
+
+        mvc.perform(post("/projects/" + id + "/config").param("expectedVersion", String.valueOf(versionOf(id)))
+                .param("researchFacility", "").with(signedIn(sub)).with(csrf())).andExpect(flash().attributeCount(0));
+        assertThat(researchFacilityOf(id)).isEqualTo("-");
+
+        mvc.perform(post("/projects/" + id + "/config").param("expectedVersion", String.valueOf(versionOf(id)))
+                .param("researchFacility", "not-an-id").with(signedIn(sub)).with(csrf())).andExpect(flash().attribute("error", "invalid"));
     }
 
     @Test
@@ -393,6 +590,25 @@ class ProjectPagesIT extends IntegrationTest {
         page(sub, id).andExpect(content().string(containsString("id=\"warnings\"")))
                 .andExpect(content().string(not(tagOf("warnings", "data-keep-open"))))
                 .andExpect(content().string(not(containsString("Blocks the quote"))));
+    }
+
+    /** An item nothing was chosen for is costed at the defaults, which is not the same as values typed in. */
+    @Test
+    void aBlueprintNobodyChoseIsLabelledDefaultAndTypedOnceItIsSaved() throws Exception {
+        var sub = newSub();
+        var id = quotable(sub);
+        var row = java.util.regex.Pattern.compile("(?s)id=\"item-" + HAULER.value() + "\".*?</tr>");
+
+        var before = row.matcher(page(sub, id).andReturn().getResponse().getContentAsString());
+        assertThat(before.find()).isTrue();
+        assertThat(before.group()).contains(">Default<").doesNotContain(">Typed<");
+
+        mvc.perform(post("/projects/" + id + "/items/" + HAULER.value()).param("expectedVersion", String.valueOf(versionOf(id)))
+                .param("me", "9").param("te", "18").with(signedIn(sub)).with(csrf())).andExpect(status().is3xxRedirection());
+
+        var after = row.matcher(page(sub, id).andReturn().getResponse().getContentAsString());
+        assertThat(after.find()).isTrue();
+        assertThat(after.group()).contains(">Typed<").doesNotContain(">Default<");
     }
 
     @Test

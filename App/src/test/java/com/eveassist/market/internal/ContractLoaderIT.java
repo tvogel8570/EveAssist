@@ -55,11 +55,24 @@ class ContractLoaderIT extends IntegrationTest {
         assertThat(esi.contractItemsAsked()).hasSize(5);
     }
 
+    /** Prices with no database or ESI behind them, whose refresh a test overrides. Keeping the last prices does nothing. */
+    private static class StubPrices extends ContractPrices {
+
+        StubPrices() {
+            super(null, null, null, null, null, Clock.systemUTC());
+        }
+
+        @Override
+        public int recordLastPrices(int regionId) {
+            return 0;
+        }
+    }
+
     @Test
     void doesNothingWhileARunIsGoingAndRunsAgainAfterwards() throws Exception {
         var inside = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var blocking = new ContractPrices(null, null, null, null, Clock.systemUTC()) {
+        var blocking = new StubPrices() {
             @Override
             public ContractRefresh refresh(int regionId, int maxContracts, java.util.function.BooleanSupplier stop) {
                 inside.countDown();
@@ -96,6 +109,18 @@ class ContractLoaderIT extends IntegrationTest {
     }
 
     @Test
+    void aRunKeepsTheLastPriceOfEachCopyItRead() {
+        contract(9_900_011);
+
+        new ContractLoader(prices, 500, SHUTDOWN_WAIT).loadAll();
+
+        // 100 for a copy of 1 run
+        assertThat(prices.lastBpcPrices(ContractPrices.THE_FORGE, List.of(new com.eveassist.sde.TypeId(920_001)), 0, 0))
+                .hasEntrySatisfying(new com.eveassist.sde.TypeId(920_001),
+                        quote -> assertThat(quote.perRun()).isEqualByComparingTo("100"));
+    }
+
+    @Test
     void showsHowLongARunTookInWords() {
         assertThat(ContractLoader.elapsed(400_000_000L)).isEqualTo("0.4s");
         assertThat(ContractLoader.elapsed(187_000_000_000L)).isEqualTo("3m 07s");
@@ -104,7 +129,7 @@ class ContractLoaderIT extends IntegrationTest {
 
     /** A prices stub whose refresh blocks until released and then reports that contracts are still pending. */
     private static ContractPrices blockedUntil(CountDownLatch inside, CountDownLatch release) {
-        return new ContractPrices(null, null, null, null, Clock.systemUTC()) {
+        return new StubPrices() {
             @Override
             public ContractRefresh refresh(int regionId, int maxContracts, java.util.function.BooleanSupplier stop) {
                 inside.countDown();
@@ -161,7 +186,7 @@ class ContractLoaderIT extends IntegrationTest {
     void aStopNeverMissesARunThatIsStarting() throws Exception {
         var active = new java.util.concurrent.atomic.AtomicInteger();
         var entries = new java.util.concurrent.atomic.AtomicInteger();
-        var prices = new ContractPrices(null, null, null, null, Clock.systemUTC()) {
+        var prices = new StubPrices() {
             @Override
             public ContractRefresh refresh(int regionId, int maxContracts, java.util.function.BooleanSupplier stop) {
                 entries.incrementAndGet();
@@ -246,7 +271,7 @@ class ContractLoaderIT extends IntegrationTest {
     @Test
     void aRunWithProblemsWarnsOnceHoweverManyBatchesHadThem(CapturedOutput output) {
         var batches = new java.util.concurrent.atomic.AtomicInteger();
-        var troubled = new ContractPrices(null, null, null, null, Clock.systemUTC()) {
+        var troubled = new StubPrices() {
             @Override
             public ContractRefresh refresh(int regionId, int maxContracts, java.util.function.BooleanSupplier stop) {
                 var batch = batches.incrementAndGet();

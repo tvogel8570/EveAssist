@@ -116,7 +116,8 @@ place to see and work with them, like the blueprint window in the game.
 
 - Builds happen in Upwell structures that the user or their corporation owns.
 - A facility records its structure type, rigs, system (for security status and the system cost index) and tax rate.
-- NPC stations and public structures are not needed for now.
+- NPC stations are a facility too, with no bonus, no rigs, a 0.25% tax and the services the user marks (decided
+  2026-12-02, see [Projects, NPC stations](projects.md#npc-stations)). Public structures are not needed for now.
 - The user sets a default facility per activity or product group (for example components in a Raitaru, ships in an
   Azbel). A plan uses the defaults, and the user can change the facility of any job.
 
@@ -150,6 +151,14 @@ place to see and work with them, like the blueprint window in the game.
   own and uses more materials, and an item with a small base quantity gets no ME saving at all (a job never uses less
   than one of a material for each run). The page says so. In a project, each built item has its own job size and the
   materials are worked out per job.
+- **Invented items in a plan** (the developer, 2026-12-05 and 2026-12-06; decision P1 of
+  [Invention in plans and projects](../architecture/invention-in-plans-and-projects.md#plans)). An item whose blueprint is
+  invented is built from invented copies instead: at the copy's ME and TE (2 and 4 plus the decryptor's), **one job per
+  copy**, each rounded up on its own, from the whole attempts expected to give the copies. The attempts' datacores,
+  decryptors and Tech I copies bought from contracts are in the materials to buy. The decryptor is the one that makes the
+  plan cheapest, and the plan has no copying or invention fees, so it costs these items a little less than an analysis does.
+  The page says so. Runs needed shows the decryptor, the attempts and the copies of each such item, and its time is at the
+  copy's TE.
 - **Runs needed.** The plan has a section that lists, for each product and each part marked build, the total runs needed:
   the units the plan needs of it (for a product, the units asked for; for a part, the sum over everything that uses it)
   divided by the units one run makes, rounded up. Next to the runs it shows the units needed, the units made, the
@@ -236,6 +245,9 @@ ME of the blueprint the user really has), and whether visitors without an accoun
 
 ## Invention
 
+How market analysis costs an invented item is decided in [Market analysis](market-analysis.md#invention)
+(2026-12-02): the best decryptor per item, a Tech I copy the user makes, skills at V and a research facility.
+
 The tool helps with:
 
 - **Decryptor choice**: compare decryptors, and no decryptor, by cost per successful run and per T2 unit built.
@@ -243,7 +255,9 @@ The tool helps with:
 - **BPC sourcing**: copy T1 BPCs from owned BPOs (including the copy jobs) or buy them.
 - **Result tracking**: record actual successes and failures and compare them with the expected chance.
 - **Leftover runs**: invented BPCs whose runs a project does not use stay available as blueprints for later plans. Their
-  share of the invention cost goes with them.
+  share of the invention cost goes with them. **Until tracking is built** (the developer, 2026-12-06), that share is credited
+  to the plan or project that invents them: each charges only the runs it builds, and a plan's total says what it buys and
+  what it credits.
 
 ## Reverse engineering
 

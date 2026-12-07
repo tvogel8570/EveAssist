@@ -56,13 +56,24 @@ public sealed interface ProjectBuild {
     /**
      * A blueprint whose ME and TE are typed in, which is not owned (or is a what-if): it has no limit on its runs, and they go into the
      * fewest jobs that fit the 30-day limit and the policy's time bound.
+     *
+     * @param largestJob the most runs one job may have, or null for no limit but time: an invented copy's runs, since each
+     *        job uses one copy
      */
-    record Typed(JobTerms terms, BigDecimal blueprintCostPerRun, SplitPolicy policy) implements ProjectBuild {
+    record Typed(JobTerms terms, BigDecimal blueprintCostPerRun, SplitPolicy policy, Long largestJob) implements ProjectBuild {
 
         public Typed {
             if (terms == null || blueprintCostPerRun == null || policy == null) {
                 throw new IllegalArgumentException("A typed build needs terms, a blueprint cost and a split policy");
             }
+            if (largestJob != null && largestJob < 1) {
+                throw new IllegalArgumentException("The largest job is at least one run, was " + largestJob);
+            }
+        }
+
+        /** With no limit on a job's runs but time. */
+        public Typed(JobTerms terms, BigDecimal blueprintCostPerRun, SplitPolicy policy) {
+            this(terms, blueprintCostPerRun, policy, null);
         }
 
         /** With no time bound. */
@@ -72,7 +83,7 @@ public sealed interface ProjectBuild {
 
         @Override
         public List<ProjectJob> jobsFor(Recipe recipe, long runsNeeded) {
-            return BlueprintSplitter.cut(recipe, runsNeeded, terms, blueprintCostPerRun, BlueprintKind.TYPED, policy);
+            return BlueprintSplitter.cut(recipe, runsNeeded, terms, blueprintCostPerRun, BlueprintKind.TYPED, policy, largestJob);
         }
 
         @Override
@@ -82,7 +93,7 @@ public sealed interface ProjectBuild {
 
         @Override
         public ProjectBuild withPolicy(SplitPolicy other) {
-            return new Typed(terms, blueprintCostPerRun, other);
+            return new Typed(terms, blueprintCostPerRun, other, largestJob);
         }
     }
 

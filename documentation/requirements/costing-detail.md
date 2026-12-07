@@ -82,12 +82,16 @@ value (cost index 3.21%) was fake; Perimeter's real index is 6.13%.
 
 - **Assumed** (the developer decided on 2026-11-18 to treat them as correct until a game reading is possible, since testing costs a
   rig or a taxed structure): the **rig scaling** (1.0 high-sec, 1.9 low-sec, 2.1 null-sec, and wormholes at 2.1, the last one the
-  developer's report), and the **facility tax** as `EIV × tax`.
-- **Open:** what the game charges for an **item exchange contract** (so the 10,000 ISK fee is a setting); the cost and time of
-  **invention and copying**; **which product groups each rig applies to** (not read from the SDE); the **alpha clone tax**
-  (0.25%, wiki, not in the code).
-- **Out of scope:** **Pochven** (the developer has no access, so its security multiplier is unknown), reactions (bought in
-  a project), NPC stations.
+  developer's report), and the **facility tax** of an Upwell structure as `EIV × tax`. An **NPC station's** facility
+  tax is read: **0.25%** on the same base as the index (EIV for manufacturing, the job cost base for invention), N1 and
+  N3.
+- **Open:** what the game charges for an **item exchange contract** (so the 10,000 ISK fee is a setting); the **alpha clone
+  tax** (0.25%, wiki, not in the code). The cost and time of **invention and copying** are read (I1 to I3, C1, C2), and
+  **which products each rig applies to** is in the SDE (`indModifierSources` and `indTargetFilters`, found 2026-12-02).
+- **Out of scope:** **Pochven** (the developer has no access, so its security multiplier is unknown). **Reactions** are
+  still bought in a project, but facilities are designed for them (R1; [Projects, Activities, systems, rigs and
+  taxes](projects.md#activities-systems-rigs-and-taxes)), since they come soon. **NPC stations are in scope** from 2026-12-02 (the developer, after readings N1 to N3; see
+  [Projects, NPC stations](projects.md#npc-stations)).
 
 ### 1.5 Worked example
 
@@ -181,7 +185,8 @@ install cost = job fee + facility tax + SCC + alpha tax
   **Game** (G1, G2): the window's −4.0% was exactly 4% of the index line.
 - **SCC surcharge 4%** of EIV. **Game** (G1: 174,990 = 4% of 4,374,740). CCP's rate, changed over time (older threads give 1.5%), so it is a setting.
 - **Facility tax** is set by the structure's owner, capped at 10% (Wiki). **No facility tax line appeared in either Azbel.** The formula for a taxed
-  structure is **Assumed** (`EIV × tax`).
+  structure is **Assumed** (`EIV × tax`). **An NPC station charges 0.25%** of the same base as the index: **Game** (N1: 2,123 = 0.25% of EIV
+  849,132; N3: 8 = 0.25% of the job cost base 3,154). Older CCP articles give a flat 10% for NPC stations; that is out of date.
 - **System cost index:** `GET /industry/systems`, `cost_indices[]` for `manufacturing`. A **fraction** (Perimeter 0.0613 = 6.13%), **rounded to four
   decimals in all 32,910 values**, so ESI's index differs a little from the game's: Dodenvale **0.0201** in ESI against about **2.00912%** in
   the window (G2). With ESI's value the cost is 259,404.6 against the window's 259,368, **36 ISK (0.014%)** more, and at most about 0.005% of EIV in any case.
@@ -545,6 +550,167 @@ system, and ESI's `cost_index` and `adjusted_price` read right after:
   where EIV is the product's manufacturing materials, which the readings test.
 - **Invention.** The T1 blueprint copy used (its ME, TE and runs), the **datacores** and the **decryptor** (none first, then one), the facility, the same two hovers, and the shown **chance of success**, runs and ME/TE of
   the result. Datacores and decryptors are priced from the market, so only the install cost and the time are read here.
+
+### I1. Invention of a Phobos, 2026-12-02
+
+Read by the developer in the game's industry window. Thorax Blueprint copy (15 runs left), 1 job run, outcome Phobos
+Blueprint, no decryptor, Dodenvale Azbel (no rigs). The developer's character: the invention's three skills (Gallente
+Starship Engineering, High Energy Physics, Gallente Encryption Methods) at V, Advanced Industry V.
+
+| Shown | Worked out | Agrees |
+|---|---|---|
+| 8 + 8 datacores | SDE: 8 Datacore - Gallentean Starship Engineering, 8 Datacore - High Energy Physics | Yes |
+| **37.9%** success per run | 0.26 × (1 + (5 + 5) / 30 + 5 / 40) = 37.92% | **Yes**: the community's chance formula, at V |
+| Result **ME 2, TE 4, 1 run** | 2 and 4, the SDE's 1 run | Yes |
+| Duration **1D 00:11:48** (87,108 s) | 128,100 × 0.80 (Azbel) × 0.85 (Advanced Industry V, 3% a level) = 87,108 | **Yes**: the structure's time bonus and Advanced Industry apply to invention |
+| Total job cost **214,560 ISK** | See the cost hover below | **Yes** |
+
+**The cost hover**, read the same day:
+
+| Line | Shown | Worked out |
+|---|---|---|
+| Estimated item value (EIV) | 182,846,600 | The **Phobos's** materials at adjusted prices (181,650,051 with prices of 2026-11-30, 0.65% apart). The Thorax's would be 8,714,304 |
+| Job cost base (JCB), 2.0% EIV | 3,656,932 | 182,846,600 × 0.02 |
+| System cost index, 1.95% JCB | 71,128 | 71,128 ÷ 3,656,932 = **1.9450%** (the window rounds it) |
+| Structure role bonus, −4.0% | −2,845 | 71,128 × 0.04 |
+| Total job gross cost | 68,283 | |
+| SCC surcharge, +4.00% **JCB** | 146,277 | 3,656,932 × 0.04: on the job cost base, not on the EIV |
+| Total job cost | 214,560 | 68,283 + 146,277 (no facility tax) |
+
+**Settled:** an invention job's install cost is the manufacturing rule (`JobCosting.installCostLines`) applied to a
+**job cost base of 2% of the Tech II product's estimated item value**, per run. The index, the structure bonus and the
+SCC surcharge all apply to that base. **Not read yet:** a facility tax on an invention job (this one had none) and
+copying.
+
+### I2. Phobos with an Attainment Decryptor, 2026-12-02
+
+The same job as I1 with an Attainment Decryptor (the game's tooltip: probability +80%, runs +4, ME −1, TE +4).
+
+| Shown | Worked out | Agrees |
+|---|---|---|
+| **68.3%** success per run | 37.92% × 1.8 = 68.25% | **Yes**: the decryptor **multiplies** the chance after skills |
+| Result **ME 1, TE 8, 5 runs** | 2 − 1, 4 + 4, 1 + 4 | Yes |
+| Duration **1D 00:11:48**, cost **214,560 ISK** | As I1 | **Yes**: a decryptor changes neither the time nor the job cost |
+
+### I3. Damage Control II with an Augmentation Decryptor, 2026-12-02
+
+Damage Control I Blueprint copy, outcome Damage Control II Blueprint, Augmentation Decryptor (probability −40%, runs +9,
+ME −2, TE +2), the same Azbel and character.
+
+| Shown | Worked out | Agrees |
+|---|---|---|
+| **29.8%** success per run | 0.34 × 1.4583 × 0.6 = 29.75% | Yes |
+| Result **ME 0, TE 6, 19 runs** | 2 − 2, 4 + 2, **10 + 9** | **Yes**: the decryptor's runs are **added** to the base, not multiplied; ME 2 − 2 shows as 0 |
+| Duration **02:36:24** (9,384 s) | 13,800 × 0.80 × 0.85 | Yes, as I1 |
+| Total job cost **185 ISK** | 2% of Damage Control II's value (153,706 with adjusted prices of 2026-11-30) at I1's terms: about 180 | **Close**: the gap fits two days of price movement. 2% of the Tech I item's value (5,517) would give about 6 ISK. The cost hover was not read |
+
+**The cost hover of I3**, read afterwards with an Optimized Attainment Decryptor selected (94.2% = 0.34 × 1.4583 × 1.9,
+and 12 runs = 10 + 2): estimated item value **157,700**, job cost base 2.0% 3,154, system cost index 1.94% 61, structure
+role bonus −4.0% −2, gross 59, SCC surcharge +4.00% JCB 126, total **185**. So the Tech II product's value, as in I1.
+
+### C1 and C2. Copying a Damage Control I and a Thorax, 2026-12-02
+
+Read by the developer in the same Azbel: one copy of 200 runs of a Damage Control I Blueprint (C1), and one copy of 10
+runs of a Thorax Blueprint (C2). The cost hover showed an **installed rig** as well as the structure's bonus, which the
+invention jobs did not.
+
+| Line | C1: Damage Control I, 200 runs | C2: Thorax, 10 runs |
+|---|---|---|
+| Estimated item value | 1,132,200 (5,661 a run) | 87,760,100 (8,776,010 a run) |
+| Job cost base, 2.0% EIV | 22,644 | 1,755,202 |
+| System cost index, 3.73% JCB | 844 | 65,443 (exactly **3.7285%**) |
+| Bonuses: installed rig −10.0%, structure role −4.0% | −115 | −8,900 |
+| Total job gross cost | 729 | 56,543 |
+| SCC surcharge, +4.00% JCB | 906 | 70,208 |
+| Total job cost | **1,635** | **126,751** |
+| Job duration | 16:19:12 (58,752 s, 293.76 a run) | 10:52:48 (39,168 s, 3,916.8 a run) |
+
+- **Settled:** a copying job is charged on a job cost base of **2% of the Tech I product's estimated item value, per run of
+  the copy**, with the **copying** index, which differs from invention's (3.7285% against 1.945% the same day).
+- **Settled:** the rig's and the structure's cost bonuses **multiply**: 65,443 × (1 − 0.90 × 0.96) = 8,900, where adding
+  them (14%) would give 9,162. The rig applies to copying and not to invention.
+- **Settled, time:** both copies took **0.408** of the SDE's copying time (720 and 9,600 seconds a run): 0.80 (structure)
+  × 0.85 (Advanced Industry V) × **0.80** (the rig's time bonus) × **0.75** (Science V). The developer confirmed Science V
+  and the Azbel's rigs: **Standup L-Set Blueprint Copy Optimization I** (SDE: time −20%, attribute 2593; cost −10%,
+  attribute 2595; ×1 in high-sec) and Standup L-Set ME Research Optimization I, which does not touch copying or
+  invention. Science's `copySpeedBonus` is −5% a level. Neither Science nor that rig showed in the invention jobs.
+
+**Settled by I1 to I3:** the chance formula at V, the decryptor's four modifiers (chance multiplied, runs, ME and TE
+added), the time bonuses (structure and Advanced Industry) and the job cost base for invention. Copying and the copy rig
+were read afterwards (C1 and C2, above). **Still to read:** a facility tax on an invention job in an Upwell structure (an
+NPC station's is read in N3) and an invention rig. On 2026-12-06 the developer judged these readings enough to remove the
+estimate warning.
+
+### R1 and M1. A reaction and a manufacturing job in one wormhole system, 2026-12-02
+
+Read by the developer in J100640: a Tatara (rigs Standup L-Set Reactor Efficiency I and L-Set Reprocessing Monitor I)
+and an Azbel with no rigs ("Remy Martin").
+
+| | R1: Ceramic Powder reaction, 1 run, Tatara | M1: Nitrogen Fuel Block, 200 runs at TE 20, Azbel |
+|---|---|---|
+| Value line | "**Base item cost**" 121,461 (the inputs at adjusted prices; 117,608 with prices of 2026-11-30) | Estimated items value 91,072,413 |
+| Charged on | **100%** of it, no job cost base line | 100% |
+| System cost index | 0.14% → 169 | 0.14% → 126,545 (exactly **0.13895%**) |
+| Structure bonus | **None shown**: the Tatara has no job cost bonus (SDE) | −4.0% → −5,062 |
+| SCC surcharge | +4.00% → 4,858 | +4.00% EIV → 3,642,897 |
+| Facility tax | None shown | **None shown** |
+| Total | **5,027** | **3,764,380** |
+| Duration | 01:24:14 (5,054 s) = 10,800 × **0.75** (Tatara, `strReactionTimeMultiplier`) × 0.80 (Reactions V, −4% a level, assumed V) × **0.78** (the rig's −20% × 1.1 in a wormhole) | 21:45:36 (78,336 s) = 900 × 200 × 0.80 × 0.80 × 0.68 |
+
+- Both structures show the same index, 0.14%: **the index belongs to the system and the activity**, not the structure.
+  The reaction's 169 fits M1's 0.13895% within rounding.
+- **Found:** EveAssist's stored facility "J100640 - Remy Martin" had an index of **3.94%** and a tax of **0.25%**
+  (typed 2026-11-25), where the game showed 0.139% and no tax.
+- Reaction rig bonuses are scaled **×1.1** in null-sec and wormholes (×1 in low-sec, not allowed in high-sec), where the
+  copy rig's are ×2.1: the scaling is the rig's own (SDE attributes 2355 to 2357).
+
+### N1 to N3. Manufacturing and invention in NPC stations, 2026-12-02
+
+Read by the developer in two high-sec NPC stations. ESI's `GET /industry/systems` was read the same evening:
+Dodenvale manufacturing **0.0221**, invention **0.0199**; Ainaille invention **0.0772**.
+
+| | N1: Damage Control I, 150 runs, manufacturing | N2: Damage Control I copy, invention, 1 run | N3: the same invention |
+|---|---|---|---|
+| Station | Dodenvale VIII – Federal Navy Academy (60014692) | the same | Ainaille VII – Moon 5 – Duvolle Laboratories Factory |
+| SDE services | **Factory** | **Factory** (no Laboratory) | Factory and **Laboratory** |
+| Value line | Estimated items value 849,132 | EIV 157,700; job cost base 2.0% → 3,154 | the same |
+| System cost index | 2.21% → 18,795 (exactly **2.21344%**) | **0.00% → 0** | 7.72% → 244 on its line, **243** in the gross cost |
+| Structure bonus | **None shown** | None shown | None shown |
+| Facility tax | **+0.25% EIV → 2,123** | +0.25% JCB → 8 | **+0.25% JCB → 8** |
+| SCC surcharge | +4.00% EIV → 33,965 | +4.00% JCB → 126 | +4.00% JCB → 126 |
+| Total in the hover | **54,883** | 3,288 | **377** |
+| Total job cost by the Start button | 54,883 | **"–"** | 377 |
+| Duration | 19:35:02 | 03:15:30 | 03:15:30 |
+
+- **An NPC station has no structure bonus** to job cost, and none to invention time (N2 and N3 take the same time):
+  `StructureType.NPC_STATION`'s zeros hold for manufacturing and for science.
+- **Its facility tax is 0.25%**, for manufacturing and for invention, on the base the index uses. The SCC surcharge is the
+  usual 4%.
+- **The index is the system's**, as in Upwell structures: N1's 2.21344% is ESI's 0.0221, and N3's 7.72% is ESI's 0.0772.
+  Dodenvale is also the system of the developer's Azbel (G2 to G10), so the two share one typed index.
+- **A station without a Laboratory cannot run invention, and the game does not say so plainly** (N2): it previews the
+  job, shows the index as 0.00%, and gives no total job cost by the Start button. The same job at a station with a
+  Laboratory (N3) is priced. So the station's services decide which activities it offers: the SDE gives them
+  (`staStations.operationID` → `staOperationServices`, service 14 Factory and 15 Laboratory), and ESI's
+  `GET /universe/stations/{id}` agrees (`factory`, `labratory`). Not every station that runs industry has both: of
+  5,210 stations, 2,259 have a Factory and 510 a Laboratory (SDE loaded 2026-12-02).
+- **ESI's `GET /industry/facilities` is not a guide to this.** It listed 2,321 facilities, all NPC stations, with no
+  `tax` field (the spec has it as optional), and differs from the SDE's Factory and Laboratory services in about 40
+  stations: 28 listed without either service (Polaris, Hotak III – Moon 1 – Caldari Navy Logistic Support), and 12 with
+  a Factory not listed (the AIR Laboratories stations, whose Factory `/universe/stations` confirms).
+- **The window rounds the index line on its own** (N3): 3,154 × 0.0772 = 243.49 is shown as 244 on the index line and
+  243 in the gross cost, and the total uses 243. EveAssist follows the totals, as in G4.
+
+### Reactions, from the SDE (2026-12-02)
+
+- Reactions run only in **refineries** (the reactor services fit group Refinery): the **Tatara** shortens them ×0.75
+  (attribute 2721), the **Athanor** not at all. Neither has a job cost or material bonus for them.
+- Reaction rigs (attributes 2713 time, 2714 material) are **per reaction kind**: M-Set Biochemical, Composite and Hybrid
+  Reactor rigs give time (−20%, Tech II −24%) or material (−2%, −2.4%) for that kind only; the L-Set Reactor Efficiency
+  rigs give both for every kind.
+- ESI's `GET /industry/systems` gives an index for each of: copying, duplicating, invention, manufacturing, none,
+  reaction, researching_material_efficiency, researching_technology, researching_time_efficiency, reverse_engineering
+  (OpenAPI spec, read 2026-12-02).
 
 ## 9. Test for rigs, when one is available
 

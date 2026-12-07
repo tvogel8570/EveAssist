@@ -32,6 +32,11 @@ class AccountDataCoverageIT extends IntegrationTest {
         EXPORTED.put("project_default", "projectDefaults");
         EXPORTED.put("project_default_skill", "projectDefaults");
         EXPORTED.put("facility", "facilities");
+        EXPORTED.put("facility_index", "facilities");
+        EXPORTED.put("facility_rig", "facilities");
+        EXPORTED.put("facility_tax", "facilities");
+        EXPORTED.put("facility_service", "facilities");
+        EXPORTED.put("system_index", "systemCostIndices");
         EXPORTED.put("project", "projects");
         EXPORTED.put("project_product", "projects");
         EXPORTED.put("project_bought_part", "projects");
@@ -42,6 +47,7 @@ class AccountDataCoverageIT extends IntegrationTest {
         EXPORTED.put("analysis", "analyses");
         EXPORTED.put("analysis_branch", "analyses");
         EXPORTED.put("analysis_skill", "analyses");
+        EXPORTED.put("analysis_mark", "analyses");
 
         LEFT_OUT.put("character_token", "a token is never in the export");
         for (var table : new String[] {"character_asset", "character_blueprint", "character_structure", "character_corporation",

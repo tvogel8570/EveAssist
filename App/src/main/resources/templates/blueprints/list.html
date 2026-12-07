@@ -5,7 +5,10 @@
 <main class="max-w-7xl mx-auto p-3 sm:p-4" data-list-page>
     <div id="blueprints-page" th:attr="data-drawer-open=${drawerOpen}">
         <div class="flex flex-wrap items-center gap-2 mb-1">
-            <h1 class="area-title text-xl font-semibold" th:text="#{blueprints.title}">Blueprints</h1>
+            <div>
+                <h1 class="area-title text-xl font-semibold" th:text="#{blueprints.title}">Blueprints</h1>
+                <p class="text-sm opacity-70" th:text="#{blueprints.intro}">The blueprints your linked characters and corporations own, as EVE reports them.</p>
+            </div>
             <span class="grow"></span>
             <form method="post" th:action="@{/blueprints/refresh}">
                 <button th:replace="~{fragments/refresh :: button('refresh-blueprints', #{blueprints.refresh})}"></button>
@@ -17,6 +20,7 @@
         <div class="alert alert-info mb-3" th:unless="${view.hasSources}">
             <span th:text="#{blueprints.noFeatures}">Turn on blueprint reads from Characters to use this page.</span>
             <a class="link" th:href="@{/characters}" th:text="#{blueprints.charactersLink}">Characters →</a>
+            <button th:replace="~{fragments/dismiss :: close}"></button>
         </div>
 
         <!--/* stays in view with the whole filter while the list is long (app.css, data-list-page) */-->

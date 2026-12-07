@@ -28,7 +28,7 @@
             <span class="badge badge-sm badge-warning" th:unless="${detail.blueprint.matched}" th:text="#{blueprints.notMatched}">not matched yet</span>
         </dd>
     </dl>
-    <div class="alert alert-info mb-3" th:text="#{blueprints.jobsNotRead}">Industry job status is not read yet.</div>
+    <div class="alert alert-info mb-3"><span th:text="#{blueprints.jobsNotRead}">Industry job status is not read yet.</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
 
     <section class="card bg-base-200 mb-3" th:if="${detail.recipe != null}">
         <div class="card-body p-3">

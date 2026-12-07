@@ -8,5 +8,7 @@ public enum ProductClass {
     CAPITAL_PART,
     /** An Upwell structure or another item of the structure category, not a module or a rig for one. */
     STRUCTURE,
+    /** A Polarized weapon: Tech II, its blueprint cannot be invented and is found only in Sleeper Caches. */
+    POLARIZED_WEAPON,
     OTHER
 }

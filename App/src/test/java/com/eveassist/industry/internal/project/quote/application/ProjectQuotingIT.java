@@ -60,6 +60,9 @@ class ProjectQuotingIT extends IntegrationTest {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    ProjectQuoteRepository quotes;
+
     private TwoHaulers haulers;
 
     @BeforeEach
@@ -310,7 +313,7 @@ class ProjectQuotingIT extends IntegrationTest {
         var id = haulers.project(owner, facility);
         issueQuote(owner, id);
         var quotedInstall = queries.quote(owner, id, 1).costing().document().lines().get(1).amount();
-        jdbc.sql("UPDATE facility SET system_cost_index_percent = 3 WHERE public_id = :id").param("id", facility.value()).update();
+        jdbc.sql("UPDATE facility_index SET index_percent = 3 WHERE activity = 'manufacturing' AND facility_id = (SELECT id FROM facility WHERE public_id = :id)").param("id", facility.value()).update();
 
         var result = quoting.newVersionFrom(owner, new NewVersionCommand(id, 1, versionOf(owner, id)));
 
@@ -417,7 +420,8 @@ class ProjectQuotingIT extends IntegrationTest {
         entry.cost(owner, id);
         var version = versionOf(owner, id);
         // what changing a facility writes: the new value and when it changed
-        jdbc.sql("UPDATE facility SET system_cost_index_percent = 8, updated_at = clock_timestamp() + interval '1 second' WHERE public_id = :id")
+        jdbc.sql("WITH i AS (UPDATE facility_index SET index_percent = 8 WHERE activity = 'manufacturing' AND facility_id = (SELECT id FROM facility WHERE public_id = :id)) "
+                + "UPDATE facility SET updated_at = clock_timestamp() + interval '1 second' WHERE public_id = :id")
                 .param("id", facility.value()).update();
 
         assertThatThrownBy(() -> quoting.issue(owner, new IssueQuoteCommand(id, version, "B", null, null)))
@@ -505,5 +509,140 @@ class ProjectQuotingIT extends IntegrationTest {
 
         assertThat(projects.find(owner, id).orElseThrow().status()).isEqualTo(ProjectStatus.QUOTED);
         assertThat(versionOf(owner, id)).isEqualTo(version);
+    }
+
+    // Invention (step 5 of documentation/architecture/invention-in-plans-and-projects.md). A quote with an invented item is issued as
+    // any other since the developer lifted P3's block on 2026-12-06.
+
+    private static final com.eveassist.sde.TypeId FREIGHTER = new com.eveassist.sde.TypeId(1020);
+
+    private static com.eveassist.market.JitaQuote quote(int type, String sell, String buy) {
+        return new com.eveassist.market.JitaQuote(new com.eveassist.sde.TypeId(type), new BigDecimal(sell), new BigDecimal(buy),
+                Instant.parse("2026-11-18T12:00:00Z"));
+    }
+
+    /** A laboratory that copies and invents, with an index of 10% for each and the SCC surcharge of 4%. */
+    private FacilityId laboratory(Viewer owner) {
+        var id = java.util.UUID.randomUUID();
+        jdbc.sql("""
+                WITH f AS (INSERT INTO facility (public_id, owner_account_id, name, scc_surcharge_percent) VALUES (:id, :owner, 'Lab', 4)
+                    RETURNING id),
+                s AS (INSERT INTO facility_service (facility_id, service) SELECT id, s FROM f, unnest(ARRAY['research_lab', 'invention_lab']) s)
+                INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, a, 10 FROM f, unnest(ARRAY['copying', 'invention']) a
+                """).param("id", id).param("owner", owner.accountId().value()).update();
+        return new FacilityId(id);
+    }
+
+    /**
+     * A Zeta Freighter with no row of its own, so built from invented copies because the project invents by default, at the cheapest
+     * decryptor, researched at the laboratory: costed, and quoted with the costing's price.
+     */
+    private ProjectId quotedFreighter(Viewer owner, FacilityId lab) {
+        var id = projects.create(owner, "Invented", null);
+        var version = editing.addProduct(owner, new com.eveassist.industry.internal.project.application.AddProjectProductCommand(id,
+                FREIGHTER, 1, 0), java.util.Map.of(TRITANIUM, quote(34, "5", "4"), new com.eveassist.sde.TypeId(4001),
+                quote(4001, "100000", "90000"), new com.eveassist.sde.TypeId(4002), quote(4002, "50000", "45000"),
+                new com.eveassist.sde.TypeId(4101), quote(4101, "2000000", "2000000"), new com.eveassist.sde.TypeId(2022),
+                quote(2022, "10", "10"))).version();
+        editing.setConfig(owner, new SetProjectConfigCommand(id, com.eveassist.industry.internal.project.domain.ProjectConfig.defaults()
+                .withDefaultFacility(haulers.azbel(owner, "2")), version));
+        var project = projects.find(owner, id).orElseThrow();
+        project.researchFacility(lab);
+        projects.save(owner, project);
+        entry.cost(owner, id);
+        quoting.issue(owner, new IssueQuoteCommand(id, versionOf(owner, id), "Buyer", null, inAWeek()));
+        return id;
+    }
+
+    /**
+     * Stores a quote of the Draft's latest costing, which has no research facility and so cannot be issued: a quote stored with what
+     * the inputs gave, as a project quoted when the facility was chosen and later deleted would hold.
+     */
+    private void storeQuote(Viewer owner, ProjectId id) {
+        var project = projects.find(owner, id).orElseThrow();
+        var costing = costings.latest(owner, id).orElseThrow();
+        // a costing without its research facility's fees blocks the quote, and the repository checks that as well
+        jdbc.sql("UPDATE project_costing SET quotable = true WHERE quote_id IS NULL AND project_id = "
+                + "(SELECT id FROM project WHERE public_id = :id)").param("id", id.value()).update();
+        quotes.issue(owner, id, project.version(), new ProjectQuoteRepository.NewQuote("Buyer", null, inAWeek(), "margin",
+                costing.document().quote().price(), quoting.inputsOf(owner, project))).orElseThrow();
+    }
+
+    @Test
+    void anEarlierQuoteBringsBackTheResearchFacilityItWasCostedWith() {
+        var owner = viewerFor(newSub());
+        var lab = laboratory(owner);
+        var id = quotedFreighter(owner, lab);
+        // a second quote with no research facility
+        quoting.newVersionFrom(owner, new NewVersionCommand(id, 1, versionOf(owner, id)));
+        var draft = projects.find(owner, id).orElseThrow();
+        draft.researchFacility(null);
+        projects.save(owner, draft);
+        entry.cost(owner, id);
+        storeQuote(owner, id);
+
+        quoting.newVersionFrom(owner, new NewVersionCommand(id, 1, versionOf(owner, id)));
+
+        assertThat(projects.find(owner, id).orElseThrow().invention().researchFacility()).isEqualTo(lab);
+    }
+
+    @Test
+    void aNewVersionFromAQuoteWithAnInventedItemCostsWhatTheQuoteWasCosted() {
+        var owner = viewerFor(newSub());
+        var lab = laboratory(owner);
+        var id = quotedFreighter(owner, lab);
+        var before = projects.find(owner, id).orElseThrow();
+        var quoted = queries.quote(owner, id, 1).costing();
+
+        var result = quoting.newVersionFrom(owner, new NewVersionCommand(id, 1, versionOf(owner, id)));
+
+        assertThat(result.changedFacilities()).isEmpty();
+        assertThat(result.goneFacilities()).isEmpty();
+        var draft = projects.find(owner, id).orElseThrow();
+        assertThat(draft.invention()).isEqualTo(before.invention());
+        assertThat(draft.invention().researchFacility()).isEqualTo(lab);
+        assertThat(draft.invention().byDefault()).isTrue();
+        var again = entry.cost(owner, id).result();
+        assertThat(again.cost().deliveredCost()).isEqualByComparingTo(quoted.document().deliveredCost());
+        // the quote's costing names the copy: the drone's from contracts, no decryptor, and the invention fee on the Freighter's
+        // 5 x 4 = 20 ISK: 2% = 0.4 at 10% and 4% = 0.056
+        assertThat(quoted.document().invented()).singleElement().satisfies(line -> {
+            assertThat(line.type()).isEqualTo(1020);
+            assertThat(line.source()).isEqualTo(2022);
+            assertThat(line.decryptor()).isNull();
+            assertThat(line.techOneCopyBought()).isTrue();
+            assertThat(line.copyingFee()).isNull();
+            assertThat(line.inventionFee()).isEqualByComparingTo("0.056");
+            assertThat(line.runsBuilt()).isEqualTo(1);
+            assertThat(line.perRun()).isEqualByComparingTo(again.invented().get(FREIGHTER).perRun());
+        });
+        assertThat(queries.trace(owner, id, 1).attempts()).singleElement().satisfies(attempt -> {
+            assertThat(attempt.copying()).isNull();
+            assertThat(attempt.invention().jobFee()).isEqualByComparingTo("0.04");
+            assertThat(attempt.invention().sccSurcharge()).isEqualByComparingTo("0.016");
+        });
+        // and keeps the prices the attempt was bought with, which a refresh replaces in the project: the drone's two datacores
+        // and its contract copy, but not the Accelerant, which was priced and not used, nor the hauler's blueprint, a source not used
+        var prices = new java.util.HashMap<Integer, com.eveassist.industry.internal.project.costing.application.TraceDocumentV1.UnitPrice>();
+        queries.trace(owner, id, 1).unitPrices().forEach(price -> prices.put(price.type(), price));
+        assertThat(prices.get(4001).sell()).isEqualByComparingTo("100000");
+        assertThat(prices.get(4001).buy()).isEqualByComparingTo("90000");
+        assertThat(prices.get(4002).sell()).isEqualByComparingTo("50000");
+        assertThat(prices.get(2022).sell()).isEqualByComparingTo("10");
+        assertThat(prices.get(4001).asOf()).isNotNull();
+        assertThat(prices).doesNotContainKeys(4101, 2001);
+    }
+
+    @Test
+    void aResearchFacilityWhoseInventionIndexChangedSinceTheQuoteIsReported() {
+        var owner = viewerFor(newSub());
+        var lab = laboratory(owner);
+        var id = quotedFreighter(owner, lab);
+        jdbc.sql("UPDATE facility_index SET index_percent = 11 WHERE activity = 'invention' AND facility_id = "
+                + "(SELECT id FROM facility WHERE public_id = :id)").param("id", lab.value()).update();
+
+        var result = quoting.newVersionFrom(owner, new NewVersionCommand(id, 1, versionOf(owner, id)));
+
+        assertThat(result.changedFacilities()).containsExactly(lab);
     }
 }

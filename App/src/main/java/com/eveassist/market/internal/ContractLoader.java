@@ -75,6 +75,8 @@ public class ContractLoader {
         log.info("Public contract loading started (batches of {})", batchSize);
         try {
             outcome = loop(totals);
+            // what was read is kept even when the run stopped early: a price is only ever replaced by a newer one
+            prices.recordLastPrices(ContractPrices.THE_FORGE);
             return true;
         } finally {
             log.info("Public contract loading stopped ({}) after {} in {} batches: {} new, {} read, {} gone, {} still to read",

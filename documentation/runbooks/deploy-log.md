@@ -373,3 +373,33 @@ No build or deploy. These changes followed a review of the CloudWatch monitoring
   `ALARM` at 17:15 UTC: it was back to `OK` at 17:16 UTC, and CloudWatch recorded both notifications as sent to the topic. A real failed job has
   not set it off.
 - **Termination protection:** turned on for the production instance, which had it off. Checked afterwards with the instance attribute.
+
+## 2026-12-02: release v0.5.0 (build c31c21f)
+
+- **What was built:** commit `c31c21f`, the merge of pull request #98, the tip of `development`. `./mvnw clean verify` passed on it before the build
+  (section 2, step 1). Pushed to ECR at 14:52 UTC. Tag `0.5.0-c31c21f`:
+  - App: `$EVEASSIST_ACCOUNT_ID.dkr.ecr.us-west-2.amazonaws.com/eveassist-app:0.5.0-c31c21f`, digest
+    `sha256:34c535b6d8d1e8eec7c78ce6f04fd57a3d6871bf787c07fc95f9cf0b833b968e` (read back from ECR).
+  - Keycloak: **unchanged**, still `0.2.0-3ec2628` (digest `sha256:c20bd8558f0a46b7ab3eb0dc86b087676e50420b274dd6d776be8e722f77002e`). Its three
+    files did not change since `3ec2628`.
+- **What changed compared with v0.4.0:** background log lines carry a task name and a run id; warnings and alarms for ESI rate limiting, server  errors and fetches given up on; Docker keeps no local copy of the prod logs (`cache-disabled` in `compose.yaml`); the weekly backup schedule and its alarm; runbook checks for a stale jar and an image of the wrong commit. **No migration** (36, as in v0.4.0). No new ESI scope. Pull requests #89 to #98.
+- **Earlier attempts, and why they did not count:** the first images, `0.5.0-3bf94f9` and `0.5.0-42c5986`, were built from an older checkout and then from a jar built before a pull (`./mvnw verify` was written inline in the runbook text and was missed). `42c5986`'s image named the new commit and held the old code. Both stay in ECR (tags are immutable) and **must not be deployed**. <What reached production during attempts 1 and 2, if anything, and how it was put back.> The runbook now has `./mvnw clean verify` as a block of its own, and section 2 step 5 and `release-status.sh` refuse a stale jar or an image of another commit (#97, #98).
+- **Snapshot and rehearsal:** snapshot `pre-v0-5-0`, taken 2026-12-01 17:55 UTC, the day before the deploy, and not taken again for the last attempt: a restore from it would lose what was written in those 21 hours. The rehearsal database was restored from it five times; the one for the deployed image was restored at 14:56 UTC and deleted at 15:03 UTC (RDS events). Rehearsal: <health UP, "Successfully validated 36 migrations", "No migration necessary", started in N s, host memory N MB available>.
+- **Privacy review:** the `privacy-review` skill over `main` to `development` at `3bf94f9` (2026-12-01) found no change needed to the statement, which had already been updated for the new log contents (#94), and asked for one runbook sentence, fixed in #96. #96 to #98 came after that run and were not reviewed by it; #96 removes the local copy of the logs, which brings the instance in line with the retention the statement promises.
+- **Host files:** `compose.yaml` copied to the instance through Session Manager ("Changing `compose.yaml` on the instance"); checksums `OK`
+  for `compose.yaml` and `Caddyfile`. `Caddyfile` unchanged.
+- **Deploy:** `sudo ./start.sh` with no service names recreated all three containers, at 15:10:13 to 15:10:15 UTC, each with
+  `cache-disabled=true`; `docker logs` refuses on the instance, as intended. Keycloak started in 11.9 s (realm import skipped, the realm
+  exists). The app started at 15:10:52 UTC in 13.7 s: 36 migrations validated, no migration necessary.
+- **Checked after the deploy:** <the footer shows `build 0.5.0 (c31c21f)`>. From 15:10 UTC to <time> the app group had no `ERROR` line and no
+  "ESI fetch failed", "ESI rate limited" or "ESI server error" line. The first contract load read 75 contracts in 8.4 s and the first order
+  book load took 24.0 s (19,249 items from 343,549 orders), both with run ids. All alarms `OK` with actions on at <time>. <Section 6 results:
+  sign-in, Characters and Inventory, the changed features, `/try`, the connection pool metrics.>
+- **Keycloak warning:** after the restart Keycloak logs that the client `eveassist-app` has the deprecated "Full scope allowed" switch on.
+  Recorded as #99; nothing is broken.
+- **Tag:** `v0.5.0` on `c31c21f`, pushed. Two wrong local tags came first and were deleted before any push: `v` (VERSION and COMMIT empty
+  in a new shell) and `v0.5.0` on `5a67aae` (COMMIT was the checked-out commit, not the built one). The tag block now stops on both (#100).
+- **Release to main:** pull request #101 (`development` to `main`, merge commit `e8b8a50`) and #102 (back, merge commit `7c41400`); the trees are
+  identical. #101 was missing from GitHub's pull request list for a while, although it was open; the direct link worked.
+- **Still to do:** delete the snapshot `pre-v0-5-0` once the release is accepted, by 2026-12-09. Check the vault after the first weekly
+  backup on the new schedule, 2026-12-06.

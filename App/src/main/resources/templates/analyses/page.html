@@ -15,7 +15,7 @@
                th:text="#{analysis.resultOf(${@utcTime.format(run.ranAt)}, ${@utcTime.format(run.pricesAsOf)})}">Result of</p>
             <p id="never-run" class="text-sm opacity-70" th:if="${run == null}" th:text="#{analysis.notRun}">Not run</p>
         </div>
-        <form id="run-form" method="post" data-busy th:attr="data-reloads-page=#{analysis.runAsks}" th:action="@{/analyses/{id}/run(id=${analysis.id.value})}">
+        <form id="run-form" method="post" data-busy data-asks-unsaved th:action="@{/analyses/{id}/run(id=${analysis.id.value})}">
             <button id="run-analysis" class="btn btn-sm btn-primary" type="submit" th:text="${run == null} ? #{analysis.run} : #{analysis.runAgain}">Run</button>
         </form>
         <details id="rename-analysis" class="dropdown dropdown-end" data-autoclose>
@@ -35,10 +35,10 @@
         </details>
     </div>
 
-    <div id="analysis-done" class="alert alert-success mb-3" th:if="${done != null}" th:text="#{'analysis.done.' + ${done}}">Saved</div>
-    <div id="analysis-ran" class="alert alert-success mb-3" th:if="${ran != null}" th:text="#{analysis.ran(${ran})}">Ran</div>
-    <div id="analysis-error" class="alert alert-error mb-3" th:if="${error != null}" th:text="#{'analysis.error.' + ${error}}">Refused</div>
-    <div id="out-of-date" class="alert alert-warning mb-3" th:if="${overview.resultOutOfDate()}" th:text="#{analysis.outOfDate}">Run again</div>
+    <div id="analysis-done" class="alert alert-success mb-3" th:if="${done != null}"><span th:text="#{'analysis.done.' + ${done}}">Saved</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div id="analysis-ran" class="alert alert-success mb-3" th:if="${ran != null}"><span th:text="#{analysis.ran(${ran})}">Ran</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div id="analysis-error" class="alert alert-error mb-3" th:if="${error != null}"><span th:text="#{'analysis.error.' + ${error}}">Refused</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div id="out-of-date" class="alert alert-warning mb-3" th:if="${overview.resultOutOfDate()}"><span th:text="#{analysis.outOfDate}">Run again</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
 
     <form id="settings-form" class="group flex flex-col gap-3" data-track-unsaved method="post" th:action="@{/analyses/{id}/settings(id=${analysis.id.value})}">
         <input type="hidden" name="expectedVersion" th:value="${analysis.version}">
@@ -57,6 +57,7 @@
                     <span th:text="#{analysis.missingGroups}">No longer in the market tree: untick to remove.</span>
                     <label class="flex items-center gap-2" th:each="id : ${missing}">
                         <input type="checkbox" class="checkbox checkbox-xs" name="branch" th:value="${id}" checked><span th:text="'#' + ${id}">#1</span></label>
+                    <button th:replace="~{fragments/dismiss :: close}"></button>
                 </div>
                 <ul id="market-tree">
                     <th:block th:each="node : ${tree}"><li th:replace="~{analyses/fragments :: branch(${node}, ${chosen}, ${opened})}"></li></th:block>
@@ -77,6 +78,13 @@
                         <option value="" th:text="#{project.noFacility}">None</option>
                         <option th:each="facility : ${facilities}" th:value="${facility.id.value}" th:text="${facility.name}"
                                 th:selected="${settings.facility != null and settings.facility.value == facility.id.value}">Facility</option>
+                    </select></label>
+                <label class="form-control"><span class="text-xs opacity-70" th:text="#{analysis.researchFacility}">Research facility</span>
+                    <select id="research-facility" class="select select-sm w-full" name="researchFacility">
+                        <option value="" th:text="#{project.noFacility}">None</option>
+                        <option th:each="facility : ${facilities}" th:value="${facility.id.value}"
+                                th:text="${facility.researches()} ? ${facility.name} : #{defaults.researchFacilityNone(${facility.name})}"
+                                th:selected="${settings.researchFacility != null and settings.researchFacility.value == facility.id.value}">Facility</option>
                     </select></label>
                 <label class="form-control"><span class="text-xs opacity-70" th:text="#{analysis.materialPrice}">Materials priced at</span>
                     <select class="select select-sm w-full" name="materialPrice">
@@ -115,11 +123,71 @@
     </form>
 
     <section id="result" class="mt-4" th:if="${run != null}">
-        <p id="no-facility" class="alert alert-warning mb-2" th:if="${!run.withFacility}" th:text="#{analysis.ranWithoutFacility}">No install cost.</p>
-        <!--/* the filters stand outside what a change draws again, so the box being typed in is never replaced */-->
-        <form id="filter-form" class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-box bg-base-200 px-4 py-3 mb-2 text-sm"
+        <p id="no-facility" class="alert alert-warning mb-2" th:if="${!run.withFacility}"><span th:text="#{analysis.ranWithoutFacility}">No install cost.</span><button th:replace="~{fragments/dismiss :: close}"></button></p>
+        <!--/* what the research facility lacks, said once with its fix, for the whole result and not only what is listed */-->
+        <div id="research-notice" class="alert alert-warning mb-2 flex flex-col items-start gap-1" role="alert" th:if="${!list.researchGaps.isEmpty()}"
+             th:with="name=${researchFacility != null} ? ${researchFacility.name} : #{analysis.research.theFacility}">
+            <p th:each="kind : ${researchGapKinds}" th:if="${list.researchGaps.containsKey(kind)}"
+               th:id="'research-' + ${kind}" th:text="#{'analysis.research.' + ${kind}(${list.researchGaps.get(kind)}, ${name})}">1,045 invented items have no cost.</p>
+            <p th:if="${researchFacility != null}" class="text-sm">
+                <a id="research-fix" class="link font-semibold" th:href="@{/facilities/{id}(id=${researchFacility.id.value})}"
+                   th:text="#{analysis.research.open(${researchFacility.name})}">Open the facility</a>
+                <span th:text="#{analysis.research.thenRun}">, then run again.</span></p>
+            <button th:replace="~{fragments/dismiss :: close}"></button>
+        </div>
+        <!--/* the filters stand outside what a change draws again, so the box being typed in is never replaced: the panel beside
+             the list (option C of documentation/mockups/analysis-filtering.html, the developer, 2026-12-03) and the bar above it */-->
+        <!--/* two layouts of the same filters, the panel beside the list (option C) and chips above it (option B); only the one in
+             use is enabled, so a filter is never sent twice (app.js, data-filter-layout), and the side panel is the one without script */-->
+        <form id="filter-form" class="grid gap-3 lg:data-[layout=side]:grid-cols-[16rem_minmax(0,1fr)] items-start" data-layout="side"
               th:with="f=${analysis.filters}" th:attr="hx-post=@{/analyses/{id}/filters(id=${analysis.id.value})}"
-              hx-trigger="change, input changed delay:2s from:#filter-days, input changed delay:2s from:#filter-isk, submit" hx-target="#result-list" hx-swap="outerHTML" hx-sync="this:replace">
+              hx-trigger="change, input changed delay:2s from:#filter-days, input changed delay:2s from:#filter-isk, input changed delay:2s from:#filter-name, input changed delay:2s from:#filter-name-top, submit"
+              hx-target="#result-list" hx-swap="outerHTML" hx-sync="this:replace">
+        <fieldset id="result-panel" data-panel="side" class="rounded-box bg-base-200 p-3 text-sm flex flex-col gap-3 lg:sticky lg:top-2 min-w-0 border-0 m-0">
+            <input id="filter-name" class="input input-sm w-full" type="search" name="name" autocomplete="off" maxlength="100"
+                   th:value="${f.name}" th:placeholder="#{analysis.panel.name}" th:aria-label="#{analysis.panel.name}">
+            <div>
+                <h3 class="text-xs uppercase opacity-70 mb-1" th:text="#{analysis.panel.groups}">Groups</h3>
+                <ul id="panel-groups" class="flex flex-col">
+                    <th:block th:each="node : ${panel.groups}"><li th:replace="~{analyses/fragments :: panelBranch(${node}, ${f.groups}, ${panelOpened})}"></li></th:block>
+                </ul>
+            </div>
+            <div>
+                <h3 class="text-xs uppercase opacity-70 mb-1" th:text="#{analysis.panel.tech}">Tech level</h3>
+                <th:block th:each="level : ${techLevels}" th:if="${panel.at(level) > 0}">
+                    <label class="flex items-center justify-between gap-2 py-0.5 cursor-pointer">
+                        <span class="flex items-center gap-2"><input class="checkbox checkbox-xs checkbox-primary" type="checkbox" name="tech"
+                               th:value="${level}" th:checked="${f.techLevels.contains(level)}"><span th:text="#{'analysis.panel.tech.' + ${level}}">Tech I</span></span>
+                        <span class="text-xs opacity-60 num" th:text="${panel.at(level)}">1</span></label>
+                </th:block>
+                <label class="flex items-center justify-between gap-2 py-0.5 cursor-pointer" th:if="${panel.invented > 0}">
+                    <span class="flex items-center gap-2"><input id="filter-invented" class="checkbox checkbox-xs checkbox-primary" type="checkbox" name="onlyInvented"
+                           value="true" th:checked="${f.onlyInvented}"><span th:text="#{analysis.panel.invented}">Only invented</span></span>
+                    <span class="text-xs opacity-60 num" th:text="${panel.invented}">1</span></label>
+                <!--/* the items the user marked with the star at the start of their row (documentation/requirements/market-analysis.md,
+                     Marking items); always offered, so that marking is found */-->
+                <label class="flex items-center justify-between gap-2 py-0.5 cursor-pointer">
+                    <span class="flex items-center gap-2"><input id="filter-marked" class="checkbox checkbox-xs checkbox-primary" type="checkbox" name="onlyMarked"
+                           value="true" th:checked="${f.onlyMarked}"><span th:text="#{analysis.panel.marked}">Marked only</span></span>
+                    <span th:replace="~{analyses/page :: markedCount('panel-marked-count', ${panel.marked}, false)}"></span></label>
+            </div>
+            <div th:if="${panel.noFigure > 0}">
+                <h3 class="text-xs uppercase opacity-70 mb-1" th:text="#{analysis.panel.warnings}">Warnings</h3>
+                <label class="flex items-center justify-between gap-2 py-0.5 cursor-pointer">
+                    <span class="flex items-center gap-2"><input id="filter-no-figure" class="checkbox checkbox-xs checkbox-primary" type="checkbox" name="hideNoFigure"
+                           value="true" th:checked="${f.hideNoFigure}"><span><span th:replace="~{analyses/page :: warningIcon(${noFigureCategory})}"></span>
+                           <span th:text="#{analysis.panel.hideNoFigure}">Hide no figure</span></span></span>
+                    <span class="text-xs opacity-60 num" th:text="${panel.noFigure}">1</span></label>
+            </div>
+            <button type="button" id="panel-clear" class="btn btn-ghost btn-xs self-start" data-clear-panel th:text="#{analysis.panel.clear}">Clear these filters</button>
+        </fieldset>
+        <div class="min-w-0">
+        <div class="flex items-center justify-end gap-1 mb-1 text-xs">
+            <span class="opacity-70" th:text="#{analysis.layout}">Filters</span>
+            <button type="button" class="btn btn-xs" data-filter-layout="side" th:text="#{analysis.layout.side}">Beside the list</button>
+            <button type="button" class="btn btn-xs btn-ghost" data-filter-layout="top" th:text="#{analysis.layout.top}">Above the list</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-box bg-base-200 px-4 py-3 mb-2 text-sm">
             <span class="opacity-70" th:text="#{analysis.filter.show}">Show items with</span>
             <label class="flex items-center gap-2"><span th:text="#{analysis.filter.days}">days traded, of 15, at least</span>
                 <input id="filter-days" class="input input-sm w-20" type="number" name="minDaysTraded" min="0" max="15" step="1" required th:value="${f.minDaysTraded}"></label>
@@ -129,15 +197,66 @@
                 <span th:text="#{analysis.filter.unobtainable}">Unobtainable blueprints</span></label>
             <label class="flex items-center gap-2 cursor-pointer"><input class="checkbox checkbox-sm checkbox-primary" type="checkbox" name="includeNoMargin" value="true" th:checked="${f.includeNoMargin}">
                 <span th:text="#{analysis.filter.noMargin}">Items without a margin</span></label>
-        </form>
+        </div>
+        <!--/* option B of documentation/mockups/analysis-filtering.html: the same filters as chips above the list, the top groups only */-->
+        <fieldset id="result-chips" data-panel="top" disabled class="hidden rounded-box bg-base-200 px-4 py-3 mb-2 text-sm flex-col gap-2 min-w-0 border-0 m-0">
+            <div class="flex flex-wrap items-center gap-3">
+                <input id="filter-name-top" class="input input-sm w-64" type="search" name="name" autocomplete="off" maxlength="100"
+                       th:value="${f.name}" th:placeholder="#{analysis.panel.name}" th:aria-label="#{analysis.panel.name}">
+                <label class="flex items-center gap-2 cursor-pointer" th:if="${panel.invented > 0}"><input class="checkbox checkbox-xs checkbox-primary" type="checkbox"
+                       name="onlyInvented" value="true" th:checked="${f.onlyInvented}"><span th:text="#{analysis.panel.invented}">Only invented</span>
+                    <span class="text-xs opacity-60" th:text="${panel.invented}">1</span></label>
+                <label class="flex items-center gap-2 cursor-pointer"><input class="checkbox checkbox-xs checkbox-primary" type="checkbox"
+                       name="onlyMarked" value="true" th:checked="${f.onlyMarked}"><span th:text="#{analysis.panel.marked}">Marked only</span>
+                    <span th:replace="~{analyses/page :: markedCount('chip-marked-count', ${panel.marked}, false)}"></span></label>
+                <label class="flex items-center gap-2 cursor-pointer" th:if="${panel.noFigure > 0}"><input class="checkbox checkbox-xs checkbox-primary" type="checkbox"
+                       name="hideNoFigure" value="true" th:checked="${f.hideNoFigure}"><span><span th:replace="~{analyses/page :: warningIcon(${noFigureCategory})}"></span>
+                    <span th:text="#{analysis.panel.hideNoFigure}">Hide no figure</span></span><span class="text-xs opacity-60" th:text="${panel.noFigure}">1</span></label>
+                <button type="button" class="btn btn-ghost btn-xs" data-clear-panel th:text="#{analysis.panel.clear}">Clear these filters</button>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+                <label th:each="node : ${panel.groups}" class="badge badge-outline h-auto gap-1 py-1 cursor-pointer has-[:checked]:badge-primary">
+                    <input type="checkbox" class="hidden" name="group" th:value="${node.id}" th:checked="${f.groups.contains(node.id)}">
+                    <span th:text="${node.name}">Ships</span><span class="opacity-60" th:text="${node.items}">376</span></label>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+                <th:block th:each="level : ${techLevels}" th:if="${panel.at(level) > 0}">
+                <label class="badge badge-outline h-auto gap-1 py-1 cursor-pointer has-[:checked]:badge-primary">
+                    <input type="checkbox" class="hidden" name="tech" th:value="${level}" th:checked="${f.techLevels.contains(level)}">
+                    <span th:text="#{'analysis.panel.tech.' + ${level}}">Tech I</span><span class="opacity-60" th:text="${panel.at(level)}">1</span></label>
+                </th:block>
+            </div>
+        </fieldset>
         <div id="result-list" th:fragment="resultList" th:with="analysis=${overview.analysis}">
             <p class="text-sm mb-1">
                 <span id="result-count" th:text="#{analysis.shown(${#lists.size(rows)}, ${#lists.size(list.rows)}, ${list.total})}">0 of 0</span>
+                <span id="result-not-matching" class="opacity-70" th:if="${list.notMatching > 0}" th:text="#{analysis.notMatching(${list.notMatching})}">· 12 not matching the filters beside the list</span>
                 <span id="result-hidden" class="opacity-70" th:text="#{analysis.hidden(${list.belowVolume}, ${list.unobtainable}, ${list.noMarginHidden}, ${list.withoutMargin})}">hidden</span>
             </p>
-            <div class="overflow-x-auto" th:if="${!#lists.isEmpty(list.rows)}">
-                <table id="result-table" class="table table-sm">
-                    <thead><tr>
+            <!--/* what opening an item shows, kept by the browser (app.js, data-open-shows); Market when it keeps nothing
+                 (the developer, 2026-12-04: documentation/mockups/analysis-market-first.html, C the default) */-->
+            <p id="open-shows" class="flex flex-wrap items-center gap-2 text-sm mb-1" th:if="${!#lists.isEmpty(list.rows)}">
+                <span class="opacity-70" th:text="#{analysis.openShows}">Opening an item shows</span>
+                <span class="join" role="group" th:attr="aria-label=#{analysis.openShows}">
+                    <button type="button" class="btn btn-xs join-item" th:each="choice : ${ {'market', 'build', 'both'} }"
+                            th:attr="data-open-shows=${choice}" th:text="#{'analysis.openShows.' + ${choice}}">Market</button></span>
+            </p>
+            <!--/* what the warnings' icons mean: each row counts its warnings by what they mean for its figures */-->
+            <p id="warning-legend" class="flex flex-wrap gap-x-4 gap-y-1 text-xs opacity-80 mb-1" th:if="${!#lists.isEmpty(list.rows)}">
+                <span th:each="category : ${warningCategories}">
+                    <span th:replace="~{analyses/page :: warningIcon(${category})}"></span>
+                    <span th:text="#{'analysis.category.' + ${category}}">No figure</span></span>
+                <span class="opacity-70" th:text="#{analysis.category.help}">Open an item for its warnings.</span>
+            </p>
+            <!--/* the list scrolls in a box of about a screen, so that its headings stay in view (the developer, 2026-12-03) */-->
+            <div id="result-scroll" class="overflow-auto max-h-[80vh] rounded-box" th:if="${!#lists.isEmpty(list.rows)}">
+                <!--/* the number columns take no more width than their figures, their headings on two lines where they need it, so
+                     that the item and its warnings have the rest (the developer, 2026-12-03) */-->
+                <!--/* fixed widths, so that filtering, showing more and opening a row never move the columns; the item takes the rest */-->
+                <table id="result-table" class="table table-sm table-fixed wrap-headings min-w-[64rem]">
+                    <colgroup><col><col class="w-[4.5rem]"><col class="w-[7.5rem]"><col class="w-[7.5rem]"><col class="w-[7.5rem]">
+                        <col class="w-[5rem]"><col class="w-[7.5rem]"><col class="w-[3.5rem]"><col class="w-[5rem]"><col class="w-[7rem]"></colgroup>
+                    <thead class="sticky top-0 z-10 bg-base-100 [&_th]:whitespace-normal [&_th]:align-bottom"><tr>
                         <th th:text="#{analysis.item}">Item</th>
                         <th class="num" th:text="#{analysis.margin}">Margin</th>
                         <th class="num" th:text="#{analysis.profit}">Profit / unit</th>
@@ -150,16 +269,25 @@
                         <th th:text="#{analysis.warnings}">Warnings</th>
                     </tr></thead>
                     <tbody>
-                    <tr th:each="entry : ${rows}" th:id="'item-' + ${entry.row.typeId}" th:with="row=${entry.row}">
-                        <td><span th:text="${row.name}">Item</span> <span class="text-xs opacity-60" th:text="#{analysis.runs(${row.runs})}">10 runs</span></td>
+                    <th:block th:each="entry : ${rows}" th:with="row=${entry.row}">
+                    <!--/* the row opens the one under it, where htmx loads the breakdown the first time (app.js, data-expand) */-->
+                    <tr class="hover cursor-pointer" th:id="'item-' + ${row.typeId}"
+                        th:attr="data-expand=${'why-' + row.typeId},hx-get=@{/analyses/{id}/items/{type}(id=${analysis.id.value}, type=${row.typeId})},hx-target=${'#why-body-' + row.typeId}"
+                        hx-trigger="click once" hx-swap="innerHTML">
+                        <td><button th:replace="~{analyses/page :: markButton(${analysis.id.value}, ${row.typeId}, ${marks[row.typeId]})}"></button><span th:replace="~{fragments/chevron :: chevron}"></span>
+                            <span th:text="${row.name}">Item</span> <span class="text-xs opacity-60" th:text="#{analysis.runs(${row.runs})}">10 runs</span></td>
                         <td class="num">
                             <b th:if="${row.marginPercent != null}" th:classappend="${row.marginPercent.signum() < 0} ? 'text-error' : 'text-success'"
                                th:text="${#numbers.formatDecimal(row.marginPercent, 1, 'COMMA', 1, 'POINT')} + '%'">1%</b>
                             <span class="opacity-60" th:if="${row.marginPercent == null}" th:text="#{analysis.noMargin}">no margin</span>
+                            <!--/* a marked item whose margin has moved since it was marked says what it was */-->
+                            <th:block th:with="mark=${marks[row.typeId]}"><span th:if="${mark != null and mark.moved()}" class="block text-xs opacity-70"
+                                  th:text="${mark.mark.marginWhenMarked == null} ? #{analysis.mark.wasNone}
+                                      : #{analysis.mark.was(${#numbers.formatDecimal(mark.mark.marginWhenMarked, 1, 'COMMA', 1, 'POINT')})}">was 93.8%</span></th:block>
                         </td>
-                        <td class="num" th:text="${row.profitPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.profitPerUnit, 1, 'COMMA', 2, 'POINT')}">1</td>
-                        <td class="num" th:text="${row.costPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.costPerUnit, 1, 'COMMA', 2, 'POINT')}">1</td>
-                        <td class="num" th:text="${row.salePrice == null} ? '—' : ${#numbers.formatDecimal(row.salePrice, 1, 'COMMA', 2, 'POINT')}">1</td>
+                        <td class="num" th:text="${row.profitPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.profitPerUnit, 1, 'COMMA', 0, 'POINT')}">1</td>
+                        <td class="num" th:text="${row.costPerUnit == null} ? '—' : ${#numbers.formatDecimal(row.costPerUnit, 1, 'COMMA', 0, 'POINT')}">1</td>
+                        <td class="num" th:text="${row.salePrice == null} ? '—' : ${#numbers.formatDecimal(row.salePrice, 1, 'COMMA', 0, 'POINT')}">1</td>
                         <th:block th:if="${row.traded != null}">
                             <td class="num" th:text="${#numbers.formatDecimal(row.traded.unitsPerDay, 1, 'COMMA', 1, 'POINT')}">1</td>
                             <td class="num" th:text="${#numbers.formatDecimal(row.traded.iskPerDay, 1, 'COMMA', 0, 'POINT')}">1</td>
@@ -167,15 +295,69 @@
                         </th:block>
                         <td class="text-center opacity-60" colspan="3" th:if="${row.traded == null}" th:text="#{analysis.noHistory}">no history</td>
                         <td class="num whitespace-nowrap" th:text="${@durations.format(row.seconds)}">1h</td>
-                        <td><span class="badge badge-warning badge-outline badge-sm mr-1 h-auto whitespace-nowrap" th:each="notice : ${entry.notices}"
-                                  th:title="${notice.names}" th:text="#{'analysis.warning.' + ${notice.kind}(${notice.names})}">Warning</span></td>
+                        <td class="whitespace-nowrap"><span class="mr-2" th:each="count : ${entry.counts()}" th:title="${count.texts()}"
+                                th:attr="data-category=${count.category}">
+                            <span th:replace="~{analyses/page :: warningIcon(${count.category})}"></span><span class="font-semibold" th:text="${count.count()}">1</span></span></td>
                     </tr>
+                    <tr hidden th:id="'why-' + ${row.typeId}" class="bg-base-200">
+                        <td colspan="10" class="px-4 py-3">
+                            <ul th:if="${!#lists.isEmpty(entry.notices)}" th:id="'warnings-' + ${row.typeId}" class="mb-3 text-sm">
+                                <li th:each="notice : ${entry.notices}" th:classappend="${notice.category.name() == 'NO_FIGURE'} ? 'text-error' : (${notice.category.name() == 'ROUGH'} ? 'text-warning' : 'text-info')">
+                                    <span th:replace="~{analyses/page :: warningIcon(${notice.category})}"></span> <span th:text="${notice.text}">Warning</span></li>
+                            </ul>
+                            <div th:id="'why-body-' + ${row.typeId}"><span class="loading loading-dots loading-sm"></span></div></td>
+                    </tr>
+                    </th:block>
                     </tbody>
                 </table>
             </div>
             <a id="show-more" class="btn btn-sm btn-outline mt-2" th:if="${more != null}" th:href="@{/analyses/{id}(id=${analysis.id.value}, show=${more})}" th:text="#{analysis.showMore}">Show more</a>
         </div>
+        </div>
+        </form>
     </section>
+
+    <!--/* B opening A (documentation/mockups/analysis-start-project.html, the developer, 2026-12-06): a bar that stays at the foot of the page
+         while items are marked, and a dialog the bar's button fills in with the review. */-->
+    <th:block th:if="${panel != null}"><div th:replace="~{analyses/page :: startBar(${analysis.id.value}, ${panel.marked}, false)}"></div></th:block>
+    <dialog id="start-dialog" class="modal"><div id="start-dialog-body" class="modal-box max-w-3xl"></div></dialog>
+<!--/* what Run asks when the settings are not saved; app.js opens it (data-asks-unsaved) */-->
+<th:block th:replace="~{fragments/unsaved-dialog :: dialog(#{analysis.unsavedAsk.text}, #{analysis.unsavedAsk.save}, #{analysis.unsavedAsk.proceed})}"></th:block>
 </main>
+<!--/* The bar that offers a project from the marked items; hidden while none is marked, drawn again out of band when a mark changes. */-->
+<div th:fragment="startBar(analysisId, count, oob)" id="start-bar" th:attr="hx-swap-oob=${oob} ? 'true' : null"
+     class="sticky bottom-0 z-20 mt-3 flex flex-wrap items-center gap-3 rounded-box bg-base-300 px-4 py-2 shadow"
+     th:classappend="${count == 0} ? 'hidden'">
+    <span class="text-sm"><b id="start-count" th:text="${count}">3</b> <span th:text="#{analysis.start.marked}">marked</span></span>
+    <button id="start-project" class="btn btn-sm btn-primary" type="button" th:text="#{analysis.start.button}"
+            th:attr="hx-get=@{/analyses/{id}/start-project(id=${analysisId})}" hx-target="#start-dialog-body" hx-swap="innerHTML">Start a project</button>
+    <span class="text-xs opacity-60" th:text="#{analysis.start.prices}">Costed with today's Jita prices</span>
+</div>
+<!--/* The star that marks an item to come back to or to build (documentation/requirements/market-analysis.md, Marking items). It
+     toggles the mark at once and draws itself again; "consume" keeps the click from opening the row it sits in. */-->
+<button th:fragment="markButton(analysisId, typeId, view)" type="button" th:id="'mark-' + ${typeId}"
+        class="btn btn-ghost btn-xs btn-square text-base align-middle" th:classappend="${view != null} ? 'text-warning' : 'opacity-50'"
+        th:attr="hx-post=@{/analyses/{id}/items/{type}/mark(id=${analysisId}, type=${typeId}, marked=${view == null})},
+                 aria-pressed=${view != null},
+                 aria-label=${view == null} ? #{analysis.mark.add} : #{analysis.mark.remove},
+                 title=${view == null} ? #{analysis.mark.add} : (${view.mark.marginWhenMarked == null}
+                     ? #{analysis.mark.markedNoMargin(${view.markedAt()})}
+                     : #{analysis.mark.marked(${view.markedAt()}, ${#numbers.formatDecimal(view.mark.marginWhenMarked, 1, 'COMMA', 1, 'POINT')})})"
+        hx-trigger="click consume" hx-target="this" hx-swap="outerHTML" th:text="${view == null} ? '☆' : '★'">☆</button>
+<!--/* How many items are marked, beside "Marked only"; drawn again out of band when a mark changes. */-->
+<span th:fragment="markedCount(id, count, oob)" th:id="${id}" class="text-xs opacity-60 num" th:attr="hx-swap-oob=${oob} ? 'true' : null"
+      th:text="${count}">1</span>
+<!--/* What a click on a star sends back: the star, and the counts beside "Marked only". */-->
+<th:block th:fragment="markChanged">
+    <button th:replace="~{analyses/page :: markButton(${markAnalysis}, ${markType}, ${markView})}"></button>
+    <span th:replace="~{analyses/page :: markedCount('panel-marked-count', ${markedTotal}, true)}"></span>
+    <span th:replace="~{analyses/page :: markedCount('chip-marked-count', ${markedTotal}, true)}"></span>
+    <div th:replace="~{analyses/page :: startBar(${markAnalysis}, ${markedTotal}, true)}"></div>
+</th:block>
+<!--/* The icon of a category of warning: ⛔ no figure, ≈ rough, ↑ market, each in its colour. */-->
+<span th:fragment="warningIcon(category)" class="inline-block w-4 text-center font-bold" aria-hidden="true"
+      th:classappend="${category.name() == 'NO_FIGURE'} ? 'text-error' : (${category.name() == 'ROUGH'} ? 'text-warning' : 'text-info')"
+      th:text="${category.name() == 'NO_FIGURE'} ? '⛔' : (${category.name() == 'ROUGH'} ? '≈' : '↑')">≈</span>
+
 </body>
 </html>

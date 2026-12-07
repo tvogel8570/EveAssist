@@ -101,6 +101,33 @@ class ContractPricesIT extends IntegrationTest {
     }
 
     @Test
+    void theLastPriceOfACopyIsKeptAfterItsContractsHaveGoneAndReplacedByANewerOne() {
+        var kept = new TypeId(BLUEPRINT + 20);
+        var researched = new TypeId(BLUEPRINT + 21);
+        esi.contract(contract(9_560_001, "item_exchange", "1000"), List.of(copy(1, kept.value(), 0, 0, 5)));
+        // only ME 0 / TE 0 is kept, and a better copy prices it when there is no other
+        esi.contract(contract(9_560_002, "item_exchange", "900"), List.of(copy(1, researched.value(), 10, 20, 3)));
+        market.refreshContracts(10);
+        var first = market.bpcPrice(kept, 0, 0).orElseThrow();
+
+        esi.withdrawContracts();
+        market.refreshContracts(10);
+
+        assertThat(market.bpcPrice(kept, 0, 0)).isEmpty();
+        var last = market.lastBpcPrices(List.of(kept, researched, new TypeId(BLUEPRINT + 22)), 0, 0);
+        assertThat(last).containsOnlyKeys(kept, researched);
+        assertThat(last.get(kept)).isEqualTo(first);
+        assertThat(last.get(kept).perRun()).isEqualByComparingTo("200.00");
+        assertThat(last.get(researched).match()).isEqualTo(BpcQuote.Match.AT_LEAST);
+        assertThat(market.lastBpcPrices(List.of(kept), 10, 20)).isEmpty();
+
+        esi.contract(contract(9_560_003, "item_exchange", "500"), List.of(copy(1, kept.value(), 0, 0, 5)));
+        market.refreshContracts(10);
+
+        assertThat(market.lastBpcPrices(List.of(kept), 0, 0).get(kept).perRun()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
     void pricesManyBlueprintsAtOnceAsEachWouldBePricedAlone() {
         var first = new TypeId(BLUEPRINT + 10);
         var second = new TypeId(BLUEPRINT + 11);

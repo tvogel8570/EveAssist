@@ -34,13 +34,37 @@ public record ProjectWarning(Kind kind, TypeId type) {
         TOO_FEW_RUNS,
         /** An item is built where no facility has been chosen, so its install cost is left out and the cost is too low. */
         NO_FACILITY,
+        /**
+         * An item's facility has no manufacturing cost index, so its install cost is left out and the cost is too low. A gap,
+         * as the requirements ask of a missing index: it is not taken as 0.
+         */
+        MISSING_COST_INDEX,
+        /** None of the item's facility's services builds it, so it cannot be built there as costed. */
+        NOT_OFFERED,
         /** A job uses a blueprint original, which is always available and so is easy to use without meaning to. A notice. */
         USES_ORIGINAL,
         /** One run already takes longer than the time bound, so a job is over it. A notice: the bound cannot be met. */
-        TIME_BOUND_NOT_MET;
+        TIME_BOUND_NOT_MET,
+        /** The item is invented with no research facility chosen, so the copying and invention fees are left out. */
+        NO_RESEARCH_FACILITY,
+        /** The research facility has no copying cost index, so the copying fee is left out. */
+        COPYING_MISSING_INDEX,
+        /** The research facility has no invention cost index, so the invention fee is left out. */
+        INVENTION_MISSING_INDEX,
+        /** None of the research facility's services copies, so the copy cannot be made there as costed. */
+        COPYING_NOT_OFFERED,
+        /** None of the research facility's services invents, so the item cannot be invented there as costed. */
+        INVENTION_NOT_OFFERED,
+        /**
+         * No copy of the item's Tech I blueprint can be had: NPCs do not sell the original and the project has no contract price for a
+         * copy. The item is costed at its typed blueprint instead, which is not how it can be made.
+         */
+        UNOBTAINABLE_BLUEPRINT,
+        /** The Tech I copy an attempt uses is priced from public contracts, per run. A notice. */
+        CONTRACT_BLUEPRINT;
 
         public boolean blocksQuote() {
-            return this != USES_ORIGINAL && this != TIME_BOUND_NOT_MET && this != MISSING_ADJUSTED_PRICE;
+            return this != USES_ORIGINAL && this != TIME_BOUND_NOT_MET && this != MISSING_ADJUSTED_PRICE && this != CONTRACT_BLUEPRINT;
         }
     }
 }

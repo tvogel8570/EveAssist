@@ -1,0 +1,22 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/*
+    What a button that says data-asks-unsaved on its form asks when another form of the page has unsaved work (app.js): save all and go on, go on
+    with what is saved, or cancel. text says what the button uses, save and proceed are the texts of the two ways on (messages, not keys).
+    It goes inside <main>, once.
+*/-->
+<dialog th:fragment="dialog(text, save, proceed)" id="unsaved-dialog" class="modal" th:attr="data-failed=#{unsavedAsk.failed}">
+    <div class="modal-box">
+        <h2 class="text-lg font-semibold" th:text="#{unsavedAsk.title}">Unsaved changes</h2>
+        <p class="py-2 text-sm" th:text="${text}">Some changes are not saved.</p>
+        <p class="text-sm text-error" data-unsaved-problem hidden></p>
+        <div class="modal-action">
+            <button type="button" class="btn btn-sm" data-close-dialog th:text="#{unsavedAsk.cancel}">Cancel</button>
+            <button type="button" class="btn btn-sm btn-outline" data-unsaved-choice="proceed" id="unsaved-proceed" th:text="${proceed}">Go on with the saved values</button>
+            <button type="button" class="btn btn-sm btn-primary" data-unsaved-choice="save" id="unsaved-save" th:text="${save}">Save all and go on</button>
+        </div>
+    </div>
+</dialog>
+</body>
+</html>

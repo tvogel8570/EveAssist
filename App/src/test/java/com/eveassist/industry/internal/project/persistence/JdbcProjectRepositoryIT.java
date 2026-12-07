@@ -11,12 +11,14 @@ import com.eveassist.industry.internal.facility.application.FacilityNotFoundExce
 import com.eveassist.industry.internal.plan.application.PlanRepository;
 import com.eveassist.industry.internal.project.application.ProjectRepository;
 import com.eveassist.industry.internal.project.domain.BlueprintSource;
+import com.eveassist.industry.internal.project.domain.DecryptorChoice;
 import com.eveassist.industry.internal.costing.domain.PlanPrice;
 import com.eveassist.industry.internal.costing.domain.PlanProduct;
 import com.eveassist.industry.internal.project.domain.PriceSide;
 import com.eveassist.industry.internal.project.domain.Project;
 import com.eveassist.industry.internal.project.domain.ProjectBuilder;
 import com.eveassist.industry.internal.project.domain.ProjectConfig;
+import com.eveassist.industry.internal.project.domain.ProjectInvention;
 import com.eveassist.industry.internal.project.domain.ProjectItem;
 import com.eveassist.industry.internal.project.domain.ProjectSettings;
 import com.eveassist.industry.internal.project.domain.ProjectSettings.QuoteMode;
@@ -50,7 +52,8 @@ class JdbcProjectRepositoryIT extends IntegrationTest {
 
     private FacilityId facilityOf(Viewer viewer) {
         var id = UUID.randomUUID();
-        jdbc.sql("INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel')")
+        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id), s AS (INSERT INTO facility_service (facility_id, service) SELECT id, 'manufacturing_plant' FROM f) "
+                + "INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', 0 FROM f")
                 .param("id", id).param("owner", viewer.accountId().value()).update();
         return new FacilityId(id);
     }
@@ -88,6 +91,8 @@ class JdbcProjectRepositoryIT extends IntegrationTest {
         assertThat(project.products()).isEmpty();
         assertThat(project.items()).isEmpty();
         assertThat(project.prices()).isEmpty();
+        // no research facility, and items whose blueprint is invented are built from invented copies
+        assertThat(project.invention()).isEqualTo(new ProjectInvention(null, true));
     }
 
     @Test
@@ -314,5 +319,95 @@ class JdbcProjectRepositoryIT extends IntegrationTest {
         assertThatThrownBy(() -> jdbc.sql("UPDATE project_item SET max_job_seconds = 100 WHERE split_strategy IS NULL AND project_id = "
                 + "(SELECT id FROM project WHERE public_id = :id)").param("id", id.value()).update())
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    private static final TypeId ATTAINMENT = new TypeId(34201);
+
+    @Test
+    void anInventedItemKeepsItsDecryptorAndTheTypedValuesItDoesNotUse() {
+        var owner = viewerFor(newSub());
+        var id = newProject(owner);
+        var project = projects.find(owner, id).orElseThrow();
+        project.addProduct(HAULER, 1);
+        project.addProduct(SECOND_SHIP, 1);
+        project.addProduct(COMPONENT, 1);
+        project.setItem(ProjectItem.invented(HAULER));
+        project.setItem(new ProjectItem(SECOND_SHIP, BlueprintSource.INVENTED, 7, 12, new BigDecimal("15"), null, null,
+                DecryptorChoice.NONE));
+        project.setItem(new ProjectItem(COMPONENT, BlueprintSource.INVENTED, 10, 20, BigDecimal.ZERO, null, null,
+                DecryptorChoice.chosen(ATTAINMENT)));
+        projects.save(owner, project);
+
+        var loaded = projects.find(owner, id).orElseThrow();
+        assertSameValues(loaded.items(), project.items());
+        assertThat(loaded.items().get(HAULER).decryptor()).isEqualTo(DecryptorChoice.CHEAPEST);
+        assertThat(loaded.items().get(SECOND_SHIP).me()).isEqualTo(7);
+        assertThat(loaded.items().get(COMPONENT).decryptor()).isEqualTo(DecryptorChoice.chosen(ATTAINMENT));
+
+        // and back to typed, which drops the decryptor
+        loaded.setItem(ProjectItem.typed(COMPONENT));
+        projects.save(owner, loaded);
+        assertThat(projects.find(owner, id).orElseThrow().items().get(COMPONENT).decryptor()).isNull();
+    }
+
+    @Test
+    void theResearchFacilityIsKeptAndGoesWhenTheFacilityIsDeleted() {
+        var owner = viewerFor(newSub());
+        var research = facilityOf(owner);
+        var id = newProject(owner);
+        var project = projects.find(owner, id).orElseThrow();
+        project.researchFacility(research);
+
+        projects.save(owner, project);
+
+        assertThat(projects.find(owner, id).orElseThrow().invention()).isEqualTo(new ProjectInvention(research, true));
+        jdbc.sql("DELETE FROM facility WHERE public_id = :id").param("id", research.value()).update();
+        assertThat(projects.find(owner, id).orElseThrow().invention().researchFacility()).isNull();
+    }
+
+    @Test
+    void aResearchFacilityOfAnotherAccountIsRefused() {
+        var owner = viewerFor(newSub());
+        var foreign = facilityOf(viewerFor(newSub()));
+        var id = newProject(owner);
+        var project = projects.find(owner, id).orElseThrow();
+        project.researchFacility(foreign);
+
+        assertThatThrownBy(() -> projects.save(owner, project)).isInstanceOf(FacilityNotFoundException.class);
+        assertThat(projects.find(owner, id).orElseThrow().invention().researchFacility()).isNull();
+    }
+
+    @Test
+    void whetherItemsAreInventedByDefaultIsKeptBySaving() {
+        var owner = viewerFor(newSub());
+        var id = newProject(owner);
+        jdbc.sql("UPDATE project SET invents_by_default = true WHERE public_id = :id").param("id", id.value()).update();
+        var project = projects.find(owner, id).orElseThrow();
+        assertThat(project.invention().byDefault()).isTrue();
+
+        project.addProduct(HAULER, 1);
+        projects.save(owner, project);
+
+        assertThat(projects.find(owner, id).orElseThrow().invention().byDefault()).isTrue();
+    }
+
+    @Test
+    void theTableKeepsADecryptorToInventedItemsAndATypeToAChosenOne() {
+        var owner = viewerFor(newSub());
+        var id = newProject(owner);
+        var project = projects.find(owner, id).orElseThrow();
+        project.addProduct(HAULER, 1);
+        project.setItem(ProjectItem.typed(HAULER));
+        projects.save(owner, project);
+        var item = "FROM project_item WHERE project_id = (SELECT id FROM project WHERE public_id = :id)";
+
+        for (var change : java.util.List.of(
+                "UPDATE project_item SET blueprint_kind = 'invented' ",
+                "UPDATE project_item SET decryptor_choice = 'cheapest' ",
+                "UPDATE project_item SET blueprint_kind = 'invented', decryptor_choice = 'chosen' ",
+                "UPDATE project_item SET blueprint_kind = 'invented', decryptor_choice = 'none', decryptor_type_id = 34201 ")) {
+            assertThatThrownBy(() -> jdbc.sql(change + item.replace("FROM project_item ", "")).param("id", id.value()).update())
+                    .as(change).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        }
     }
 }

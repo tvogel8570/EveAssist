@@ -35,6 +35,18 @@ public interface AnalysisRepository {
     /** Stores how the result is listed. The version and the stored result stay. False when the viewer has no such analysis. */
     boolean filter(Viewer viewer, AnalysisId id, ResultFilters filters);
 
+    /**
+     * Marks an item of the stored result, with the margin it has there. Marking it again changes nothing. False when the item is
+     * not in the result of the viewer's analysis.
+     */
+    boolean mark(Viewer viewer, AnalysisId id, int typeId, java.time.Instant at);
+
+    /** Takes the mark off an item, if it has one. False when the viewer has no such analysis. */
+    boolean unmark(Viewer viewer, AnalysisId id, int typeId);
+
+    /** The marked items of the viewer's analysis, by type id; none when it has no such analysis. */
+    java.util.Map<Integer, ItemMark> marks(Viewer viewer, AnalysisId id);
+
     /** The whole stored result, highest margin first, and the items without a margin last, each by name. */
     List<AnalysisRow> rows(Viewer viewer, AnalysisId id);
 

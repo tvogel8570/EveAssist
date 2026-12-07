@@ -82,6 +82,7 @@ class ProjectTest {
                 () -> project.keepPricesFor(Set.of()), () -> project.settings(ProjectSettings.defaults()),
                 () -> project.priceSide(PriceSide.BUY), () -> project.defaultPolicy(SplitPolicy.LEAST_COST),
                 () -> project.defaultFacility(null), () -> project.builder(ProjectBuilder.NONE), () -> project.buyer("B", "n"),
+                () -> project.researchFacility(null),
                 () -> project.replaceInputs(List.of(), Set.of(), Map.of(), Map.of(), ProjectConfig.defaults()), project::lock);
 
         for (var edit : edits) {
@@ -276,5 +277,42 @@ class ProjectTest {
         assertThatThrownBy(() -> project.typePrice(ORE, BigDecimal.ONE, TYPED_AT)).isInstanceOf(ProjectLockedException.class);
         assertThatThrownBy(() -> project.useMarketPrice(ORE, MARKET)).isInstanceOf(ProjectLockedException.class);
         assertThatThrownBy(() -> project.setMarketPrice(ORE, MARKET)).isInstanceOf(ProjectLockedException.class);
+    }
+
+    @Test
+    void anItemHasADecryptorWhenAndOnlyWhenItIsInvented() {
+        var none = DecryptorChoice.NONE;
+
+        assertThat(ProjectItem.invented(SHIP).decryptor()).isEqualTo(DecryptorChoice.CHEAPEST);
+        // the typed values it keeps for going back to typed are those of a copy invented with no decryptor
+        assertThat(ProjectItem.invented(SHIP)).extracting(ProjectItem::me, ProjectItem::te).containsExactly(2, 4);
+        assertThat(ProjectItem.typed(SHIP)).extracting(ProjectItem::me, ProjectItem::te).containsExactly(10, 20);
+        assertThat(ProjectItem.typed(SHIP).decryptor()).isNull();
+        assertThatThrownBy(() -> new ProjectItem(SHIP, BlueprintSource.INVENTED, 10, 20, BigDecimal.ZERO, null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ProjectItem(SHIP, BlueprintSource.TYPED, 10, 20, BigDecimal.ZERO, null, null, none))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ProjectItem(SHIP, BlueprintSource.OWNED, 10, 20, BigDecimal.ZERO, null, null, none))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aDecryptorIsNamedWhenAndOnlyWhenOneIsChosen() {
+        var decryptor = new TypeId(34201);
+
+        assertThat(DecryptorChoice.chosen(decryptor).decryptor()).isEqualTo(decryptor);
+        assertThatThrownBy(() -> new DecryptorChoice(DecryptorChoice.Kind.CHOSEN, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new DecryptorChoice(DecryptorChoice.Kind.NONE, decryptor)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new DecryptorChoice(DecryptorChoice.Kind.CHEAPEST, decryptor)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aNewProjectInventsNothingAndChangingTheResearchFacilityKeepsTheDefault() {
+        var project = draft();
+        var facility = new FacilityId(UUID.randomUUID());
+
+        assertThat(project.invention()).isEqualTo(ProjectInvention.NONE);
+        project.researchFacility(facility);
+        assertThat(project.invention()).isEqualTo(new ProjectInvention(facility, false));
     }
 }

@@ -117,6 +117,14 @@ public class MarketService {
         return contractPrices.bpcPrices(THE_FORGE, blueprints, me, te);
     }
 
+    /**
+     * The last price per run kept for each blueprint copy at this ME and TE, from contracts that may have gone since
+     * ({@link BpcQuote#asOf()} says when it was found). Only ME 0 / TE 0 is kept. A blueprint never priced has no entry.
+     */
+    public java.util.Map<TypeId, BpcQuote> lastBpcPrices(java.util.Collection<TypeId> blueprints, int me, int te) {
+        return contractPrices.lastBpcPrices(THE_FORGE, blueprints, me, te);
+    }
+
     /** How current the stored contracts are, for saying so next to a price. */
     public ContractStatus contractStatus() {
         return contractPrices.status(THE_FORGE);

@@ -23,7 +23,7 @@
     <!--/* Sends the plan the browser kept as soon as the page has loaded. app.js removes it when none was kept. */-->
     <span id="try-restore" hidden hx-post="/try/render" hx-trigger="load" hx-include="#try-state" hx-swap="none"></span>
 
-    <div th:replace="~{plans/fragments :: total(${plan.totalCost}, ${plan.unpricedLines}, ${plan.pricesAsOf}, false)}"></div>
+    <div th:replace="~{plans/fragments :: total(${plan.totalCost}, ${plan.inventionCredit}, ${plan.unpricedLines}, ${plan.pricesAsOf}, false)}"></div>
     <div th:replace="~{plans/fragments :: tryNotes(${unpriced}, ${stale}, ${notice}, false)}"></div>
 
     <div th:replace="~{plans/fragments :: undoBar(null, false)}"></div>

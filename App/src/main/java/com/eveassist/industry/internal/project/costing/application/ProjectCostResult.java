@@ -1,12 +1,15 @@
 package com.eveassist.industry.internal.project.costing.application;
 
 import com.eveassist.industry.ProjectId;
+import com.eveassist.industry.internal.costing.domain.InventedCopy;
 import com.eveassist.industry.internal.project.costing.domain.ProjectCost;
 import com.eveassist.industry.internal.project.costing.domain.ProjectWarning;
 import com.eveassist.industry.internal.project.costing.domain.SplitComparison;
 import com.eveassist.market.AdjustedPriceAge;
+import com.eveassist.sde.TypeId;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A project costed, with what a stored costing needs to say when it is out of date.
@@ -18,13 +21,15 @@ import java.util.List;
  *         current and when ESI last changed them (see {@link AdjustedPriceAge}), or null if there are none
  * @param comparison the costing under the project's split policies next to the same project at least cost
  * @param warnings every warning, including the ones the use case adds to the costing's own (an item with no facility)
+ * @param invented the invented copy each item built from invented copies was costed with, its decryptor among it
  */
 public record ProjectCostResult(
         ProjectId project, long costedProjectVersion, String sdeVersion, Instant pricesAsOf, AdjustedPriceAge adjustedPricesAge,
-        SplitComparison comparison, List<ProjectWarning> warnings) {
+        SplitComparison comparison, List<ProjectWarning> warnings, Map<TypeId, InventedCopy> invented) {
 
     public ProjectCostResult {
         warnings = List.copyOf(warnings);
+        invented = Map.copyOf(invented);
     }
 
     /** The costing under the project's own policies. */

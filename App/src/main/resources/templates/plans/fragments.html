@@ -5,12 +5,14 @@
 <input th:fragment="version(version, oob)" type="hidden" id="plan-version" name="expectedVersion" th:value="${version}"
        th:attr="hx-swap-oob=${oob ? 'true' : null}">
 
-<div th:fragment="total(total, unpriced, pricesAsOf, oob)" id="plan-total"
+<div th:fragment="total(total, credit, unpriced, pricesAsOf, oob)" id="plan-total"
      class="sticky top-0 z-20 bg-base-200 rounded-box p-3 mb-4 flex flex-wrap gap-x-6 gap-y-1 items-baseline shadow"
      th:attr="hx-swap-oob=${oob ? 'true' : null}">
     <span class="text-sm opacity-70" th:text="#{plan.total}">Total</span>
     <span id="plan-total-value" class="text-2xl font-semibold num"
           th:text="${#numbers.formatDecimal(total, 1, 'COMMA', 0, 'POINT')} + ' ISK'">0 ISK</span>
+    <span id="plan-invention-credit" class="text-sm opacity-70" th:if="${credit != null and credit.signum() > 0}"
+          th:text="#{plan.inventionCredit(${#numbers.formatDecimal(total + credit, 1, 'COMMA', 0, 'POINT')}, ${#numbers.formatDecimal(credit, 1, 'COMMA', 0, 'POINT')})}">To buy, less unused invented runs</span>
     <span class="text-sm opacity-70" th:if="${pricesAsOf != null}"
           th:text="#{plan.pricesAsOf(${@utcTime.format(pricesAsOf)})}">Prices from</span>
     <span id="plan-unpriced" class="badge badge-warning badge-sm" th:if="${unpriced > 0}"
@@ -100,13 +102,17 @@
         <h2 class="font-semibold grow" th:text="#{plan.runs}">Runs needed</h2>
         <span class="badge badge-ghost badge-sm" th:text="${#lists.size(runs)}">0</span></summary>
     <p class="text-xs opacity-70 mb-1" th:text="#{plan.runsHint}">Runs</p>
+    <p id="runs-invention-note" class="text-xs opacity-70 mb-1" th:if="${!#lists.isEmpty(runs.?[invented])}" th:text="#{plan.runsInvented}">Invented</p>
     <p id="no-runs" class="opacity-70 my-2" th:if="${#lists.isEmpty(runs)}" th:text="#{plan.runsNone}">Nothing is built yet.</p>
-    <div class="overflow-x-auto" th:unless="${#lists.isEmpty(runs)}">
+    <div class="overflow-x-auto" th:unless="${#lists.isEmpty(runs)}" th:with="anyInvented=${!#lists.isEmpty(runs.?[invented])}">
         <table class="table table-sm">
             <thead>
             <tr>
                 <th th:text="#{plan.item}">Item</th>
                 <th class="num" th:text="#{plan.runsBlueprint}">Runs</th>
+                <th th:if="${anyInvented}" th:text="#{plan.runsDecryptor}">Decryptor</th>
+                <th class="num" th:if="${anyInvented}" th:text="#{plan.runsAttempts}">Attempts</th>
+                <th class="num" th:if="${anyInvented}" th:text="#{plan.runsCopies}">Copies</th>
                 <th class="num" th:text="#{plan.runsNeeded}">Needed</th>
                 <th class="num" th:text="#{plan.runsMade}">Made</th>
                 <th class="num" th:text="#{plan.runsSurplus}">Surplus</th>
@@ -117,6 +123,11 @@
             <tr th:each="line : ${runs}" th:id="'run-' + ${line.typeId}">
                 <td th:classappend="${line.product} ? 'font-medium'" th:text="${line.name}">Item</td>
                 <td class="num" th:text="${#numbers.formatInteger(line.runs, 1, 'COMMA')}">1</td>
+                <th:block th:if="${anyInvented}">
+                <td th:classappend="${!line.invented} ? 'opacity-60'" th:text="${!line.invented} ? '–' : (${line.decryptor} ?: #{plan.runsNoDecryptor})">–</td>
+                <td class="num" th:classappend="${!line.invented} ? 'opacity-60'" th:text="${line.invented} ? ${#numbers.formatInteger(line.attempts, 1, 'COMMA')} : '–'">–</td>
+                <td class="num" th:classappend="${!line.invented} ? 'opacity-60'" th:text="${line.invented} ? ${#numbers.formatInteger(line.copies, 1, 'COMMA')} : '–'">–</td>
+                </th:block>
                 <td class="num" th:text="${#numbers.formatInteger(line.quantity, 1, 'COMMA')}">1</td>
                 <td class="num" th:text="${#numbers.formatInteger(line.unitsMade, 1, 'COMMA')}">1</td>
                 <td class="num" th:text="${#numbers.formatInteger(line.surplus, 1, 'COMMA')}">0</td>
@@ -156,13 +167,14 @@
      th:attr="hx-swap-oob=${oob ? 'true' : null}">
     <div class="alert alert-warning text-sm mb-3" th:if="${items != null and !#lists.isEmpty(items)}">
         <span th:text="#{plan.refreshFailed(${#strings.listJoin(items, ', ')})}">Could not refresh</span>
+        <button th:replace="~{fragments/dismiss :: close}"></button>
     </div>
 </div>
 
 <th:block th:fragment="planRedraw">
     <input th:replace="~{plans/fragments :: version(${plan.version}, true)}">
     <div th:replace="~{plans/fragments :: priceWarning(${failedItems}, true)}"></div>
-    <div th:replace="~{plans/fragments :: total(${plan.totalCost}, ${plan.unpricedLines}, ${plan.pricesAsOf}, true)}"></div>
+    <div th:replace="~{plans/fragments :: total(${plan.totalCost}, ${plan.inventionCredit}, ${plan.unpricedLines}, ${plan.pricesAsOf}, true)}"></div>
     <details th:replace="~{plans/fragments :: parts(${plan}, true)}"></details>
     <details th:replace="~{plans/fragments :: runs(${plan.runs}, true)}"></details>
     <details th:replace="~{plans/fragments :: materials(${plan}, true)}"></details>
@@ -264,7 +276,7 @@
 
 <th:block th:fragment="change">
     <input th:replace="~{plans/fragments :: version(${change.version}, true)}">
-    <div th:replace="~{plans/fragments :: total(${change.totalCost}, ${change.unpricedLines}, ${change.pricesAsOf}, true)}"></div>
+    <div th:replace="~{plans/fragments :: total(${change.totalCost}, ${change.inventionCredit}, ${change.unpricedLines}, ${change.pricesAsOf}, true)}"></div>
     <details th:replace="~{plans/fragments :: runs(${change.runs}, true)}"></details>
     <span th:id="'saved-' + ${editedTypeId}" hx-swap-oob="true"><span class="saved-cue text-xs text-success" th:text="#{plan.saved}">Saved</span></span>
     <!--/* A row needs its own hx-partial: the browser would drop a bare tr here, because the response starts with an input. */-->
@@ -300,11 +312,9 @@
 
 <div th:fragment="tryNotes(unpriced, stale, notice, oob)" id="try-notes" role="status"
      th:attr="hx-swap-oob=${oob ? 'true' : null}">
-    <div id="try-notice" class="alert alert-info text-sm mb-3" th:if="${notice != null}"
-         th:text="#{|try.notice.${notice}|}">Notice</div>
-    <div id="try-stale" class="alert alert-warning text-sm mb-3" th:if="${stale}" th:text="#{try.stale}">Old prices</div>
-    <div id="try-unpriced" class="alert alert-warning text-sm mb-3" th:if="${!#lists.isEmpty(unpriced)}"
-         th:text="#{try.unpriced(${#strings.listJoin(unpriced, ', ')})}">No price for these</div>
+    <div id="try-notice" class="alert alert-info text-sm mb-3" th:if="${notice != null}"><span th:text="#{|try.notice.${notice}|}">Notice</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div id="try-stale" class="alert alert-warning text-sm mb-3" th:if="${stale}"><span th:text="#{try.stale}">Old prices</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div id="try-unpriced" class="alert alert-warning text-sm mb-3" th:if="${!#lists.isEmpty(unpriced)}"><span th:text="#{try.unpriced(${#strings.listJoin(unpriced, ', ')})}">No price for these</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
 </div>
 
 <!--/* The search box is drawn again after a product is added, which empties it. */-->

@@ -46,11 +46,32 @@ final class CostingDocuments {
                 cost.bought().stream().map(CostingDocuments::bought).toList(),
                 result.warnings().stream().map(warning -> new CostingDocumentV1.Warning(name(warning.kind()), warning.type().value()))
                         .toList(),
-                split);
+                split, invented(result));
     }
 
+    /** Each item built from invented copies, by type, with the runs its jobs make. */
+    private static List<CostingDocumentV1.Invented> invented(ProjectCostResult result) {
+        var lines = new ArrayList<CostingDocumentV1.Invented>();
+        new TreeSet<>(result.invented().keySet().stream().map(TypeId::value).toList()).forEach(type -> {
+            var copy = result.invented().get(new TypeId(type));
+            long runs = result.cost().jobs().stream().filter(job -> job.job().product().value() == type)
+                    .mapToLong(job -> job.job().runs()).sum();
+            lines.add(new CostingDocumentV1.Invented(type, copy.source().value(),
+                    copy.decryptor() == null ? null : copy.decryptor().type().value(), copy.chance(), copy.runs(), copy.me(), copy.te(),
+                    runs, copy.attemptsFor(runs), copy.datacores(), copy.decryptorCost(), copy.techOneCopy(), copy.techOneCopyBought(),
+                    copy.copying() == null ? null : copy.copying().total(), copy.invention().total(), copy.perAttempt(), copy.perRun(),
+                    copy.copyingSeconds(), copy.inventionSeconds()));
+        });
+        return lines;
+    }
+
+    /**
+     * @param inventionInputs the datacores, decryptors and bought Tech I copies of the invented copies used, whose prices are kept
+     *        with those of what the project buys, since they are not among its bought items
+     */
     static TraceDocumentV1 trace(
-            ProjectCostResult result, Project project, Map<TypeId, BigDecimal> adjusted, String appCommit, Instant costedAt) {
+            ProjectCostResult result, Project project, Map<TypeId, BigDecimal> adjusted, String appCommit, Instant costedAt,
+            java.util.Collection<TypeId> inventionInputs) {
         var config = project.config();
         var settings = config.settings();
         var inputs = new TraceDocumentV1.Inputs(name(config.priceSide()), settings.iskPerHour(), settings.iskPerCubicMeter(),
@@ -62,6 +83,7 @@ final class CostingDocuments {
         var priced = new TreeSet<Integer>(Comparator.naturalOrder());
         cost.bought().forEach(item -> priced.add(item.type().value()));
         project.products().forEach(product -> priced.add(product.type().value()));
+        inventionInputs.forEach(type -> priced.add(type.value()));
         var unitPrices = new ArrayList<TraceDocumentV1.UnitPrice>();
         for (var type : priced) {
             var price = project.prices().get(new TypeId(type));
@@ -72,7 +94,17 @@ final class CostingDocuments {
         return new TraceDocumentV1(
                 new TraceDocumentV1.Data(appCommit, result.sdeVersion(), costedAt, result.costedProjectVersion()), inputs,
                 cost.demands().stream().map(CostingDocuments::demand).toList(),
-                cost.jobs().stream().map(job -> traceJob(job, adjusted)).toList(), unitPrices);
+                cost.jobs().stream().map(job -> traceJob(job, adjusted)).toList(), unitPrices,
+                new TreeSet<>(result.invented().keySet().stream().map(TypeId::value).toList()).stream().map(type -> {
+                    var copy = result.invented().get(new TypeId(type));
+                    return new TraceDocumentV1.Attempt(type, copy.copying() == null ? null : install(copy.copying()),
+                            install(copy.invention()), copy.copyingSeconds(), copy.inventionSeconds());
+                }).toList());
+    }
+
+    private static TraceDocumentV1.Install install(com.eveassist.industry.internal.costing.domain.InstallCostBreakdown install) {
+        return new TraceDocumentV1.Install(install.estimatedItemValue(), install.systemCostIndexPercent(), install.jobFee(),
+                install.structureBonus(), install.grossCost(), install.facilityTax(), install.sccSurcharge(), install.total());
     }
 
     private static CostingDocumentV1.Line line(CostLine line) {
@@ -111,8 +143,7 @@ final class CostingDocuments {
                 job.materialUses().stream().map(CostingDocuments::material).toList(),
                 new TraceDocumentV1.Time(time.baseSecondsPerRun(), time.blueprintFactor(), time.skillsAndImplantsFactor(),
                         time.structureFactor(), time.rigFactor(), time.exactSeconds(), time.seconds(), time.maximumRuns()),
-                new TraceDocumentV1.Install(install.estimatedItemValue(), install.systemCostIndexPercent(), install.jobFee(),
-                        install.structureBonus(), install.grossCost(), install.facilityTax(), install.sccSurcharge(), install.total()),
+                install(install),
                 job.materialUses().stream().map(use -> new TraceDocumentV1.EivLine(use.material().value(), use.baseQuantity(),
                         adjusted.get(use.material()))).toList());
     }

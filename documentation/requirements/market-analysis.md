@@ -1,6 +1,7 @@
 # Market analysis
 
-Status: draft, interview in progress (requirements agreed 2026-11-27).
+Status: draft, interview in progress (requirements agreed 2026-11-27; Tech II blueprints that cannot be invented
+2026-12-02).
 
 **Market analysis** ranks items by how profitable they would be to build, so that the user can decide what to make. It
 evaluates many items at once, where a [plan](manufacturing-invention.md#plans) or a [project](projects.md) costs work
@@ -17,7 +18,7 @@ Decided with the developer on 2026-11-26, the limit and what is left out on 2026
   **the user's own blueprints**. **The first version has chosen groups only.**
 - **Choosing groups.** Branches of **the game's market tree** (as in the game's market window, for example Ships ›
   Frigates). A branch includes everything below it. An item with no market group is not offered.
-- **Kinds of item.** What is built directly from a blueprint, and **Tech II roughly** (see [Tech II](#tech-ii-roughly)).
+- **Kinds of item.** What is built directly from a blueprint, and **Tech II**, invented or from contracts (see [Tech II](#tech-ii)).
 - **No limit on the number of items** in an analysis ([timed](#how-long-a-run-takes)).
 - **Left out:** a recipe that **needs its own product**, such as the Silo
   ([#76](https://github.com/tvogel8570/EveAssist/issues/76)).
@@ -52,12 +53,106 @@ Decided with the developer on 2026-11-26, the limit and what is left out on 2026
 - **A missing material price:** the item has **no margin** and **names the unpriced material**.
 - Job install costs follow the same rules as projects ([Costing components](costing-detail.md)).
 
-### Tech II, roughly
+### Tech II
 
-The user types a **blueprint cost per run** for **each chosen market branch**, and **a sub-group can override it**. It
-**covers the datacores and the other invention inputs**, so nothing is added for them. There is no invention calculation
-and no contract price in this. A result that rests on a typed cost is **marked as rough**. A Tech II item **with no cost
-typed is shown without a margin**.
+A Tech II item's blueprint is costed by **how its copy is had**, not by its tech level (the developer, 2026-12-02):
+
+| The blueprint | Products (2026-12-02) | Cost per run |
+|---|---|---|
+| **Can be invented** from a Tech I blueprint | 1,048 | **Invented**: worked out as in [Invention](#invention) |
+| **Polarized weapons**: cannot be invented, found in Sleeper Caches | 12 | **Always from contracts**: the contract price per run, marked rough. **Never unobtainable**: with no contract that day, the **last contract price** found is used |
+| **Cannot be invented**, other: eight special ships | 8 | As a [Tech I blueprint no NPC sells](#the-ranking): the contract price per run, or **unobtainable** when no contract offers it |
+
+**The Polarized weapons are always in the contract category** (the developer, 2026-12-02): their copies keep coming from
+Sleeper Caches, so a day without an offer is a gap in the price, not a blueprint that cannot be had.
+
+- **With no contract when the analysis is run, the last contract price is reused** (the developer, 2026-12-02). The
+  result stays marked rough, and the breakdown says the price is an earlier one and **when it was found**.
+- Only a Polarized blueprint that **has never had a contract price** since EveAssist began keeping them has no
+  blueprint price. That item is shown **without a margin**, and named as having no blueprint price.
+- Other blueprints priced from contracts do not reuse an earlier price: with no offer, they are unobtainable as before.
+
+**Typed cost: replaced.** The earlier design had the user type a blueprint cost per run for each branch. Invention
+replaces it (the developer, 2026-12-02). Until invention is built, invented Tech II is not ranked. A typed cost per item,
+for a user who buys copies, is [later](#later).
+
+**Tech II components are not Tech II here.** Advanced Components and Advanced Capital Components have no meta group in
+the SDE, and NPCs sell nearly all their originals, so they are costed as Tech I and need nothing typed (they are
+already ranked).
+The facts are in [Tech II blueprints](#tech-ii-blueprints).
+
+### Invention
+
+Decided with the developer on 2026-12-02. **Built** 2026-12-03, invented parts 2026-12-04 (step 5 of
+[Invention](../architecture/invention.md)). The breakdown of every item opens under its row (the developer chose layout
+A of [the mockup](../mockups/analysis-breakdown.html)). The facts behind it are in
+[What invention would need](#what-invention-would-need).
+
+An invented Tech II item is costed as if the user **invents the copies**, from a Tech I copy they make themselves:
+
+- **One run of an invented copy costs** *(datacores + decryptor + one run of a Tech I copy + the invention job's fee) /
+  (chance of success × runs of the invented copy)*. That is the cost per run of a failed attempt spread over the
+  successes, an expectation, not a guarantee.
+  - The datacores, their quantities, the base chance and the copy's runs are the SDE's.
+  - Datacores and decryptors are bought at the analysis's **material price basis**.
+- **The Tech I copy is made by the user** with a copying job from the Tech I original. The original costs nothing when
+  NPCs sell it, as today. Each attempt uses one run of the copy, so the cost per attempt is one run of copying.
+- **A Tech I original no NPC sells** (29 inventable Tech II products on 2026-12-02: the Triglavian and EDENCOM lines,
+  such as the Kikimora, Vedmak and Leshak, the Vorton and Entropic weapons, condenser packs and exotic plasma): one run
+  of its **Tech I copy is priced from contracts**, by the rule for a [Tech I blueprint no NPC sells](#the-ranking), and
+  with no offer the invented item is **unobtainable** (the developer, 2026-12-02). Those copies come from **loyalty
+  point stores as ME 0 / TE 0 copies** (the developer), so a contract price stands in for what the store charges.
+  Pricing an LP store offer is [later](#later).
+- **Decryptors: the best for each item.** Each item is costed with **no decryptor** and with **each of the 8**
+  (the SDE's *Generic Decryptor* group), and the one that gives the **lowest cost per unit** is used and named. A
+  decryptor changes the chance, the copy's runs and its ME and TE, so the materials change too.
+- **ME and TE of an invented copy:** 2 and 4, plus the decryptor's.
+- **Skills at V** (the developer, 2026-12-02): invention's two science skills and its encryption skill, and copying's
+  skills, until a character's skills can be applied ([#71](https://github.com/tvogel8570/EveAssist/issues/71)). The
+  manufacturing skills are the analysis's builder's, as now. With all at V the margins are a best case.
+- **One copy a job.** No manufacturing job is larger than one invented copy's runs: 10 runs of a ship from 1-run copies
+  are 10 jobs, and materials are rounded up for each job, as in the game.
+- **A research facility.** An analysis has a **second facility, for copying and invention**, apart from the one it
+  builds in (the developer, 2026-12-02). A new analysis copies it from a new **default research facility** in the
+  [project defaults](projects.md#project-defaults), as it copies the build facility. **Built** 2026-12-03 as a setting
+  (step 4a of [Invention](../architecture/invention.md)); the costing uses it from step 4b.
+- **Cost indices per activity, typed.** A facility gets a **copying** and an **invention** system cost index, typed like
+  its manufacturing one (the developer, 2026-12-02; [Per activity](projects.md#system-cost-index-of-a-wormhole-system)
+  said they would come with the work that needs them). **Typed now, from ESI later:** projects.md says a known-space
+  system's index comes from ESI, which the code does not do for manufacturing either
+  ([#103](https://github.com/tvogel8570/EveAssist/issues/103)). The fees are charged on **2% of the estimated item value**
+  ([Costing components](costing-detail.md)).
+- **Marked as an estimate** until the [readings](costing-detail.md#8-invention-and-copy-readings) confirmed the chance
+  formula and the copying and invention fees. The developer removed the warning on 2026-12-06. The cost still rests on
+  expected attempts, which the breakdown says.
+- **Invented parts** join the [parts switch](#how-an-item-is-costed) like any other (the developer, 2026-12-02): built
+  by invention when that is cheaper than buying, under *cheapest*. Each of the 12 Polarized weapons needs its Tech II
+  counterpart, and 93 faction and 9 officer items need one too.
+- **Invention time** has a **column of its own**: the expected copying and invention time for the item's runs. Build
+  time stays the manufacturing jobs (the developer, 2026-12-02).
+- **The breakdown** shows the decryptor chosen, the chance, the runs of a copy, the attempts expected for the item's
+  runs, and the cost of the datacores, the decryptor, the Tech I copy and the two fees.
+
+### Filtering a result
+
+Decided with the developer on 2026-12-03 (option C of [the mockup](../mockups/analysis-filtering.html)). **Built** 2026-12-03.
+
+- **A stored result can be filtered without running again**: by the item's **name** (contains, ui-conventions' search
+  box), its **market groups** (a tree of the groups in the result, with counts, any number ticked), its **tech level**,
+  **only invented** items, and **hiding items with no figure** (the ⛔ warnings). The developer asked for it after
+  finding no ships in the first 200 rows of a run of every group: they rank 241st and below by margin.
+- **A panel beside the list**, starting at the result, below the Groups and Costing and selling sections, which decide
+  what is run. The filters only choose what is shown: no Save, no run, and the result is never out of date for them.
+- **Kept with the analysis**, as the volume filters are.
+- **Two layouts of the same filters, both kept** (the developer, 2026-12-03): the panel beside the list (option C) and
+  chips above it (option B: a chip for each top group and each tech level, with their counts). A switch above the result
+  chooses, kept in the browser; without script it is the panel. Only the layout in use is sent, and switching carries
+  what is chosen across. The chips offer the top groups only.
+- **Tech levels are those the SDE gives: I, II and III.** Faction, storyline and officer items are tech I here (only
+  invention and tier three change the level), so the mockup's separate *Faction* choice is not offered; it would need
+  the SDE's meta groups.
+- **The panel's counts are of the whole result**, whatever is filtered, and what it hides is said as *not matching the
+  filters beside the list*, before the volume filters count what they hide of the rest.
 
 ## What it would sell for
 
@@ -91,7 +186,7 @@ typed is shown without a margin**.
   **averaged over 15 days**.
 - **Minimum volume, two filters, both adjustable** (the defaults come from [measuring real data](#minimum-volume)): an
   item must have **traded on at least 10 of the 15 days** and **at least 10M ISK a day**.
-- **Items without a margin** (a missing price, or no Tech II cost typed) can be **included or excluded with a
+- **Items without a margin** (a missing price, or a blueprint with no price) can be **included or excluded with a
   checkbox**, ticked at first (2026-11-29). When included they are listed last.
 - **Sales history is kept** day by day for a rolling 60 days, and as a **summary of each month for 5 years**: units
   traded, days traded, the average price weighted by units, the highest and lowest price and the number of orders
@@ -108,8 +203,11 @@ typed is shown without a margin**.
 - **Tech I items whose blueprint cannot be bought are hidden**, and **a switch shows them, marked**. A blueprint counts
   as one that cannot be bought only if **no NPC corporation sells it and no public contract offers it**
   (changed 2026-11-30, [checked](#checking-the-blueprint-rule); it was "has no market group"). The rule does not apply
-  to Tech II.
-- **A Tech I blueprint that no NPC sells and contracts do offer** is charged at its
+  to Tech II that **can be invented**, whose blueprints are copies by nature, **nor to the Polarized weapons**, which are
+  always [costed from contracts](#tech-ii). It **does apply to the other Tech II that cannot be invented**
+  (2026-12-02, see [Tech II blueprints](#tech-ii-blueprints)).
+- **A Tech I blueprint, or a Tech II one that cannot be invented, that no NPC sells and contracts do offer** is charged
+  at its
   [contract price per run](market-logistics.md#contract-prices), and the result is **marked as rough**. The item is
   **costed at the ME and TE of the copies that were priced**, not at the default for its kind, because the copies offered
   are [nearly all ME 0](#checking-the-blueprint-rule). Faction and storyline items follow the same rule.
@@ -125,7 +223,7 @@ typed is shown without a margin**.
 ### Columns
 
 Margin % (on the selling price, as [projects](projects.md) define it), profit per unit, cost per unit, units traded a
-day, ISK traded a day, days traded, build time and warnings.
+day, ISK traded a day, days traded, build time, invention time ([Invention](#invention)) and warnings.
 - **This changes** the earlier requirement, which ranked by profit per day capped at a share of the daily volume
   ([Demand check](market-logistics.md#market-features)).
 - **Calculated on demand.** Market data is collected in the background, a ranking is worked out when the user asks, and
@@ -158,11 +256,66 @@ in for the time before collection starts.
 
 - **Open the breakdown**: materials, job costs, fees, the prices used and the warnings, so the user can check why the
   item ranks where it does.
-- **Start a project** for the item, with the analysis's settings and **the prices it used** copied. Today a project starts from a plan, so this is a
-  second way to start one.
+- **Start a project** from the marked items (see [Marking items](#marking-items)), with **current prices** (fetched when it starts, the developer, 2026-12-06: the analysis keeps one unit price for each bought item, and
+  a project needs both sides), and **the parts it bought** marked buy (see [Build or buy carried over](#build-or-buy-carried-over)). A
+  project no longer needs a plan first; a plan is a second, optional way to keep the items.
 - **Export CSV** of the whole ranking.
 
-Adding an item to a plan from the result was not asked for.
+Starting a project from the result was not asked for at first. The developer asked for a way to choose items to build on
+2026-12-04 (see [Marking items](#marking-items)).
+
+## Marking items
+
+Decided with the developer on 2026-12-04, from four options: a project per item, adding items to a plan, marking items in the
+analysis, and one project from several items. **Marking comes first.** The order after it was changed on 2026-12-06: **marking, then a
+project, then (optional) a plan.** The first decision put a plan between the marks and the project, which is one more step for a
+user who knows what to build, and a plan costs at ME 10 / TE 20 and cannot carry what the analysis chose per item, so a project
+made through it would not match the analysis that found the items. A plan stays as the way to keep a recipe, and a project still
+starts from one as today. Before items go to a project or a plan, **plans and projects cost invention**
+(the developer chose this over a warning or Tech I only): until then an invented item would be costed there as if its blueprint
+were owned, and its cost would not match the analysis.
+
+- **A star at the start of each row** marks the item, or takes the mark off, at once, without opening the row. A marked item's star
+  is filled, and says when it was marked and at what margin.
+- **A mark is kept by item and outlasts the runs** that replace the result, with **the margin the item had when it was marked**. A
+  marked row whose margin, as the page shows it, has moved since says what it was ("was 93.8%"), so a later run shows whether a
+  marked opportunity holds.
+- **"Marked only"** lists the marked items, beside the other filters and kept with them. It is always offered, with a count.
+- A mark is **the user's note on the result**, not an edit of what is run: it does not make the result out of date.
+- Marks are what the user chose, so they are **in the account export** and deleted with the analysis and the account. Support may
+  not read them, as the other analysis tables.
+- **Next, decided 2026-12-06:** **one project from all the items marked at the moment the user chooses "Start a project"**, a
+  multi-item project, with no plan first. The invention costing it needs is built.
+  - **Quantity:** the item's `unitsMade` in the analysis (decided 2026-12-06), changeable on the project afterwards.
+  - **What it carries from the analysis:** the parts it bought marked buy, **each built item's blueprint terms** (ME, TE and cost per run, as the analysis costed it, so
+    that a capital ship, a Tech II item with no invention or a copy bought from contracts is not costed at ME 10 / TE 20 and no blueprint
+    cost; a part built for several items takes the dearer), and current prices. **Its facility, builder and selling are the account's project
+    defaults until a later step carries the analysis's**
+    ([Build or buy carried over](#build-or-buy-carried-over)).
+  - **What it keeps for comparison:** each item's **cost and profit (margin) as the analysis worked them out**, stored on the
+    project's item as figures, so the project page can show them beside its own. **There is no link back** to the analysis: the
+    project does not name it, so deleting or running the analysis again changes nothing in the project, and the export and
+    account deletion gain no new relation.
+  - **Marks stay** after the project starts (decided 2026-12-06), since a mark is the user's note on the result. Clearing them is
+    the user's choice.
+  - **Later and optional:** the same marked items added to a plan (new or existing), or a plan saved from a project, for the user
+    who wants a recipe to reuse. Its rule for a part bought for one item and built for another is under [Build or buy carried over](#build-or-buy-carried-over).
+
+### Build or buy carried over
+
+Asked for by the developer on 2026-12-06, after comparing a project of 10 Arazu with the analysis that found it. The two cost
+the invented copies the same to the cent. The project still cost 991,136 ISK a unit more, only because the analysis (parts:
+*cheapest*) bought the Celestis hull, the Magnetometric Sensor Clusters and the R.A.M.- Starship Tech, which were cheaper on the
+market than built, and the project built them, as it builds every part not marked buy.
+
+- When items leave an analysis for a plan or a project, **each part the analysis bought for them is marked buy** there: every
+  part under *buy*, and under *cheapest* each part whose market price was lower. Under *build*, nothing is marked.
+- What the analysis built stays built, and the user can still change either in the plan or the project afterwards.
+- The plan or project then costs with its own prices, so a part that has become cheaper to build since is not switched back on
+  its own.
+- **Several items (decided with the developer, 2026-12-06):** one part can have been bought for one item and built for another,
+  while a project or a plan buys or builds a part for all its items. **A part is marked buy only when every item that uses it
+  bought it**; otherwise it stays built. So the result is never cheaper than the analysis said.
 
 ## The page
 
@@ -181,7 +334,14 @@ Chosen by the developer on 2026-11-27 from [the first mockup](../mockups/market-
 
 - Everything buildable, and the user's own blueprints with their real ME and TE (needs `industry` to read the blueprints
   that `inventory` holds, the same gap as [projects](projects.md) step 5).
-- Full invention for Tech II.
+  - **Tech II originals first** (the developer, 2026-12-03, who has several researched to ME 10 / TE 20). An item whose
+    Tech II original the user owns is costed from it: **no invention** (no datacores, decryptor or failed attempts), the
+    original's ME and TE, and no blueprint cost beyond any depreciation per run. Its margin can differ much from the
+    invention-based one. [Invention](#invention) is built so that an owned blueprint is one more source of an item's
+    blueprint cost beside NPCs, contracts and invention.
+- Pricing a Tech I copy from a **loyalty point store** (LP and ISK), for the Triglavian and EDENCOM lines.
+- A blueprint cost per run **typed for an item**, in place of invention, for a user who buys the copies (the
+  developer, 2026-12-02).
 - Tech III. It is left out of the first version.
 - Fees from a character.
 - Past results of an analysis, to see how margins change.
@@ -292,6 +452,69 @@ regions** (an NPC order lasts 365 days):
 With "no NPC sells it" as the rule, **1** listed item showed a margin over 90%, and it used a contract price. The
 developer decided on the new rule that day. The figures above this heading are from the **earlier rule**.
 
+## Tech II blueprints
+
+Checked 2026-12-02 against the development SDE and that day's public contracts of The Forge. Published products whose
+item is in the Tech II or Structure Tech II meta group, made from a published blueprint.
+
+**Most can be invented.** Of **1,068** such products, **1,048** have a blueprint that an invention job makes from a Tech
+I blueprint (`industryActivityProducts`, activity 8). 1,065 have a market group.
+
+**Twenty cannot.** None of their blueprints is sold by an NPC corporation:
+
+| Blueprints | In contracts | Offered as |
+|---|---|---|
+| The 12 Polarized weapons | 23 to 84 contracts each | Copies only, 1 to 10 runs, all ME 0 / TE 0 |
+| Monitor, Enforcer, Pacifier, Marshal | 5 to 112 contracts each | Copies only, 1 run, ME 0 / TE 0 |
+| Chameleon, Whiptail, Hydra, Tiamat | None | |
+
+All **594** blueprints offered were copies at ME 0 / TE 0. EVE's help center says Sleeper Caches "are the only locations
+where blueprints for polarized weapons may be found" (article *Sleeper Cache*, read by the developer on 2026-12-02). The
+dev blog it links to (2014-11-11) does not say whether they drop as copies or with what runs. **The SDE does not mark
+them**: they are in the ordinary weapon groups, with meta level 9, so they are known by
+their ids. **Not checked:** where
+the eight ships' blueprints come from, and whether another day's contracts offer the four that had none.
+
+**Tech II components.** The 47 Advanced Components (Amarr, Caldari, Gallente, Minmatar, Upwell) and 43 Advanced Capital
+Components have **no meta group**, so the analysis counts them as level one. NPCs sell their blueprints, except those of
+the **3 Triglavian** capital components, which follow the Tech I rule for blueprints no NPC sells. A stored run of every
+branch held **122** construction and capital construction components.
+
+### What invention would need
+
+Looked into on 2026-12-02, before [Invention](#invention) was decided. The facts it rests on.
+
+The cost of one run of an invented copy is *(datacores + decryptor + the Tech I copy + the invention and copying job
+fees) / (chance of success × runs of the invented copy)*.
+
+| Needed | Source | Seen |
+|---|---|---|
+| The Tech I blueprint and its datacores | SDE, `industryActivityProducts` and `industryActivityMaterials`, activity 8 | Incursus → Ishkur: 2 + 2 datacores |
+| Base chance of success | SDE, `industryActivityProbabilities` | Incursus 0.30, Vexor 0.26, Damage Control I 0.34 |
+| Runs of the invented copy | SDE, the invention product's quantity | Ships 1, modules and drones 10 |
+| Skills | SDE, `industryActivitySkills`, activity 8 | Two science skills and one encryption skill |
+| Decryptors | SDE, attributes 1112, 1113, 1114 and 1124 (chance, ME, TE, runs) | 64 published. Accelerant ×1.2, +2 ME, +10 TE, +1 run |
+| Job times | SDE, `industryActivity` | Incursus: copying 4,800 s, invention 63,900 s |
+| Datacore and decryptor prices | The price snapshot | Every Jita item is in it |
+
+What is missing:
+
+- **The chance formula is not in the SDE.** The community gives *base × (1 + (science 1 + science 2) / 30 +
+  encryption / 40) × decryptor*. It has **not been checked in the game**.
+- **Copying and invention job fees** use a 2% base, not the EIV ([Costing components](costing-detail.md)), and have
+  not been read in the game. The costing builds manufacturing fees only.
+- **Each activity has its own cost index.** A facility holds one, for manufacturing.
+- **The science and encryption skills** are not among the builder's skills. They could be taken at V, as the trading
+  skills are, until a character's skills are read ([#71](https://github.com/tvogel8570/EveAssist/issues/71)).
+- **A decryptor changes ME and TE as well as the chance and runs**, so choosing the best one means costing each item
+  once without and once with each decryptor.
+- **Eight decryptors.** The SDE's *Generic Decryptor* group has 8 items on the market (Accelerant, Attainment,
+  Augmentation, Optimized Attainment, Optimized Augmentation, Parity, Process, Symmetry), with chance, runs, ME and TE
+  modifiers such as Accelerant ×1.2, +1, +2, +10. The 20 Sleeper, Takmahl, Talocan and Yan Jung items on the market in
+  other decryptor groups carry values that do not read as invention modifiers, and are left out. What they are for was
+  not checked.
+- **The Tech I copy**: the copying job and its original, or a contract price.
+
 ## How long a run takes
 
 Measured 2026-11-27 on the development computer (WSL, 32 threads, one thread used), with a throwaway program that calls
@@ -331,3 +554,5 @@ not yet cover projects either ([#70](https://github.com/tvogel8570/EveAssist/iss
 
 1. **The threshold for unusual:** how far from the median, in the item's usual variation, over how many days? To be
    decided from two weeks of [collected prices](#our-own-price-history).
+
+The questions on invention were answered on 2026-12-02 and moved into [Invention](#invention).

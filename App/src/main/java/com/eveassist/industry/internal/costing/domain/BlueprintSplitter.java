@@ -57,7 +57,23 @@ public final class BlueprintSplitter {
      */
     public static List<ProjectJob> cut(
             Recipe recipe, long runs, JobTerms terms, java.math.BigDecimal costPerRun, BlueprintKind kind, SplitPolicy policy) {
+        return cut(recipe, runs, terms, costPerRun, kind, policy, null);
+    }
+
+    /**
+     * As {@link #cut(Recipe, long, JobTerms, java.math.BigDecimal, BlueprintKind, SplitPolicy)}, with no job larger than
+     * {@code largestJob} runs when it is given: one invented copy's runs (agreed: no job larger than one invented copy).
+     * Like the 30-day limit, it fills each job and leaves the remainder last.
+     */
+    public static List<ProjectJob> cut(Recipe recipe, long runs, JobTerms terms, java.math.BigDecimal costPerRun, BlueprintKind kind,
+            SplitPolicy policy, Long largestJob) {
         long cap = JobCosting.maximumRuns(recipe.secondsPerRun(), terms);
+        if (largestJob != null) {
+            if (largestJob < 1) {
+                throw new IllegalArgumentException("The largest job is at least one run, was " + largestJob);
+            }
+            cap = Math.min(cap, largestJob);
+        }
         boolean boundLimits = false;
         if (policy.maxJobSeconds() != null) {
             long boundCap = JobCosting.maximumRunsWithin(recipe.secondsPerRun(), terms, policy.maxJobSeconds());

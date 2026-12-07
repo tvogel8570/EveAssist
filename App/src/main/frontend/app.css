@@ -18,6 +18,15 @@
   white-space: nowrap;
 }
 
+/*
+ * In a table that says wrap-headings, a number column's heading may take two lines, so that the column is as wide as its
+ * figures and the text columns get the rest (the analysis result, the developer, 2026-12-03). It has to be here: .num is
+ * outside Tailwind's layers, so no utility class can loosen it.
+ */
+table.wrap-headings th.num {
+  white-space: normal;
+}
+
 .line-changed {
   animation: line-changed 1.6s ease-out;
 }
@@ -288,3 +297,40 @@ details[open] > summary > .chevron svg,
 
 body.blueprint-drawer-open .blueprint-drawer-scrim,
 body.blueprint-drawer-open .blueprint-drawer { display: block; }
+
+/* What an analysis item shows when it is opened: its market, its build, or both, as the page's switch says (app.js,
+   data-analysis-shows on the html element). With Market, the default, an item's link shows its own build; one with no market
+   figures shows its build anyway. */
+.analysis-why .when-open { display: none; }
+.analysis-why.build-open .when-open { display: inline; }
+.analysis-why.build-open .when-closed { display: none; }
+:root:not([data-analysis-shows="build"]):not([data-analysis-shows="both"]) .analysis-why:not(.no-market):not(.build-open) .analysis-build { display: none; }
+:root[data-analysis-shows="build"] .analysis-market { display: none; }
+:root[data-analysis-shows="build"] .analysis-build-link,
+:root[data-analysis-shows="both"] .analysis-build-link { display: none; }
+.analysis-market ~ .analysis-build {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-base-300);
+}
+:root[data-analysis-shows="build"] .analysis-market ~ .analysis-build { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* The result table is wider than its scrolling box when the filters sit beside it, so an opened item would run past the box's
+   right edge. Its content takes the box's visible width instead, and stays in view when the table scrolls sideways. */
+#result-scroll { container-type: inline-size; }
+#result-scroll .analysis-why {
+  position: sticky;
+  left: 1rem;
+  width: calc(100cqw - 2rem);
+}
+
+/* A message's close button (fragments/dismiss.html) sits in its top right corner, whatever the message's own layout. */
+.alert:has(> .alert-close) {
+  position: relative;
+  padding-right: 2.75rem;
+}
+.alert > .alert-close {
+  position: absolute;
+  top: .5rem;
+  right: .5rem;
+}

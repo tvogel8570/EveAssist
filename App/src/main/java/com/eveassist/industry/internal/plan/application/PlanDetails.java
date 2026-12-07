@@ -14,6 +14,7 @@ public record PlanDetails(
         List<PlanLineCosting> parts,
         List<PlanRunLine> runs,
         BigDecimal totalCost,
+        BigDecimal inventionCredit,
         int unpricedLines,
         Instant pricesAsOf,
         String sdeVersion,

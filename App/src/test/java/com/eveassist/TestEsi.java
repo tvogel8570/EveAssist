@@ -515,6 +515,11 @@ public class TestEsi implements EsiClient {
         contractItems.put(contract.contractId(), items);
     }
 
+    /** Takes every contract off the region's list, as when they expire or are accepted. Their lines stay. */
+    public void withdrawContracts() {
+        contracts.clear();
+    }
+
     /** The contracts whose lines ESI has been asked for since the test began, in the order asked. */
     public List<Long> contractItemsAsked() {
         return List.copyOf(itemsAsked);

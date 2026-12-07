@@ -100,10 +100,17 @@ class ProjectAccountDataIT extends IntegrationTest {
         assertThat(number(row.get("structureTimePercent"))).isEqualByComparingTo("20");
         assertThat(number(row.get("rigTimePercent"))).isEqualByComparingTo("0");
         assertThat(number(row.get("structureCostPercent"))).isEqualByComparingTo("4");
-        assertThat(number(row.get("systemCostIndexPercent"))).isEqualByComparingTo("2.5");
-        assertThat(number(row.get("taxPercent"))).isEqualByComparingTo("0");
         assertThat(number(row.get("sccSurchargePercent"))).isEqualByComparingTo("4");
-        assertThat(row).containsKeys("createdAt", "updatedAt", "costIndexEnteredAt");
+        assertThat(row).containsEntry("solarSystemId", null).containsEntry("securityBand", null)
+                .containsEntry("rigTypeIds", java.util.List.of()).containsEntry("taxes", java.util.List.of());
+        // a facility with no system has its own indices, each with when it was typed
+        assertThat((java.util.List<?>) row.get("costIndices")).singleElement().satisfies(index -> {
+            var line = (java.util.Map<?, ?>) index;
+            assertThat(line.get("activity")).isEqualTo("manufacturing");
+            assertThat(number(line.get("percent"))).isEqualByComparingTo("2.5");
+            assertThat(line.get("enteredAt")).isNotNull();
+        });
+        assertThat(row).containsKeys("createdAt", "updatedAt");
     }
 
     @Test
@@ -144,6 +151,30 @@ class ProjectAccountDataIT extends IntegrationTest {
         assertThat(tritanium).containsEntry("source", "market").containsEntry("asOf", "2026-11-18T12:00:00Z");
         assertThat(number(tritanium.get("sell"))).isEqualByComparingTo("5");
         assertThat(number(tritanium.get("buy"))).isEqualByComparingTo("4");
+        assertThat(project).containsEntry("researchFacility", null).containsEntry("inventsByDefault", true);
+    }
+
+    @Test
+    void aProjectsResearchFacilityAndAnInventedItemsDecryptorAreExported() {
+        var sub = newSub();
+        var owner = viewerFor(sub);
+        var facility = haulers.azbel(owner, "2");
+        var id = haulers.project(owner, facility, "Invented hulls", null);
+        jdbc.sql("""
+                UPDATE project SET research_facility_id = (SELECT id FROM facility WHERE public_id = :facility),
+                    invents_by_default = true
+                WHERE public_id = :id""").param("facility", facility.value()).param("id", id.value()).update();
+        jdbc.sql("""
+                UPDATE project_item SET blueprint_kind = 'invented', decryptor_choice = 'chosen', decryptor_type_id = 34201
+                WHERE project_id = (SELECT id FROM project WHERE public_id = :id)""").param("id", id.value()).update();
+
+        var project = section(sub, "projects").getFirst();
+
+        assertThat(project).containsEntry("researchFacility", "Azbel")
+                .containsEntry("researchFacilityId", facility.value().toString()).containsEntry("inventsByDefault", true);
+        assertThat(list(project, "items")).singleElement().satisfies(row -> assertThat(row)
+                .containsEntry("blueprint", "invented").containsEntry("decryptor", "chosen")
+                .containsEntry("decryptorTypeId", 34201).containsKey("decryptorName"));
     }
 
     @Test

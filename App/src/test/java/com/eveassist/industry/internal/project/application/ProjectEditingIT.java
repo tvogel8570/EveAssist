@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.eveassist.IntegrationTest;
+import com.eveassist.esi.PublicContract;
+import com.eveassist.esi.PublicContractItem;
 import com.eveassist.identity.Viewer;
 import com.eveassist.industry.FacilityId;
 import com.eveassist.industry.PlanId;
@@ -25,6 +27,7 @@ import com.eveassist.industry.internal.plan.application.PlanRepository;
 import com.eveassist.industry.internal.plan.application.PlanTotal;
 import com.eveassist.industry.internal.shared.application.UnknownProductException;
 import com.eveassist.market.JitaQuote;
+import com.eveassist.market.MarketService;
 import com.eveassist.sde.TypeId;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -61,6 +64,34 @@ class ProjectEditingIT extends IntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    MarketService market;
+
+    /** The test SDE's invented Tech II freighter: from the drone's blueprint, which no NPC sells, or the hauler's, which NPCs sell. */
+    private static final TypeId FREIGHTER = new TypeId(1020);
+    private static final TypeId DRONE_BLUEPRINT = new TypeId(2022);
+    private static final TypeId HAULER_BLUEPRINT = new TypeId(2001);
+    private static final TypeId TEST_DATACORE = new TypeId(4001);
+    private static final TypeId OTHER_DATACORE = new TypeId(4002);
+    private static final TypeId ACCELERANT = new TypeId(4101);
+
+    /** The freighter's own price and its materials', and the datacores' and the decryptor's. */
+    private void inventionOrders() {
+        esi.sell(1020, "900000000.00");
+        esi.sell(34, "5.00");
+        esi.sell(4001, "100000.00");
+        esi.sell(4002, "120000.00");
+        esi.sell(4101, "2000000.00");
+    }
+
+    /** One contract offering a copy of the drone's blueprint: 5 runs at ME 0 and TE 0 for this price. */
+    private void droneCopyOffered(long contractId, String price) {
+        esi.contract(new PublicContract(contractId, "item_exchange", new BigDecimal(price), 5, Instant.now().minusSeconds(60),
+                Instant.now().plusSeconds(86400), 60003760L, 0.01),
+                java.util.List.of(new PublicContractItem(1, DRONE_BLUEPRINT.value(), 1, true, true, 0, 0, 5)));
+        market.refreshContracts(100);
+    }
 
     private static JitaQuote quote(TypeId type, String sell) {
         return new JitaQuote(type, new BigDecimal(sell), null, AS_OF);
@@ -127,6 +158,66 @@ class ProjectEditingIT extends IntegrationTest {
                 .isInstanceOf(PlanNotFoundException.class);
         assertThatThrownBy(() -> new StartProjectCommand(foreign, "   ")).isInstanceOf(InvalidProjectNameException.class);
         assertThatThrownBy(() -> new StartProjectCommand(foreign, "x".repeat(101))).isInstanceOf(InvalidProjectNameException.class);
+    }
+
+    @Test
+    void aProjectStartsFromAnalysedItemsWithNoPlanAndKeepsTheAnalysisFigures() {
+        var owner = viewerFor(newSub());
+        var offers = java.util.List.of(
+                new com.eveassist.industry.ProjectItemOffer(HAULER, 4, Set.of(COMPONENT), Set.of(),
+                        new BigDecimal("1234.50"), new BigDecimal("12.3")),
+                new com.eveassist.industry.ProjectItemOffer(SECOND_SHIP, 2, Set.of(), Set.of(),
+                        new BigDecimal("99"), null));
+
+        var started = editing.startFrom(owner, new StartProjectFromItemsCommand(" From marks ", offers),
+                Map.of(TRITANIUM, quote(TRITANIUM, "5.00")));
+
+        var project = projects.find(owner, started.project()).orElseThrow();
+        assertThat(project.name()).isEqualTo("From marks");
+        assertThat(project.draft()).isTrue();
+        assertThat(project.products()).containsExactlyInAnyOrder(new PlanProduct(HAULER, 4), new PlanProduct(SECOND_SHIP, 2));
+        assertThat(project.boughtParts()).containsExactly(COMPONENT);
+        assertThat(project.prices()).containsOnlyKeys(TRITANIUM);
+        assertThat(project.analysisFigures()).containsOnlyKeys(HAULER, SECOND_SHIP);
+        assertThat(project.analysisFigures().get(HAULER).unitCost()).isEqualByComparingTo("1234.50");
+        assertThat(project.analysisFigures().get(HAULER).marginPercent()).isEqualByComparingTo("12.3");
+        assertThat(project.analysisFigures().get(SECOND_SHIP).marginPercent()).isNull();
+        assertThat(jdbc.sql("SELECT source_plan_id FROM project WHERE public_id = :id").param("id", started.project().value())
+                .query(Long.class).optional()).isEmpty();
+
+        // the figures belong to the product: taking it out takes them too, and a product added later has none
+        var removed = projects.find(owner, started.project()).orElseThrow();
+        removed.removeProduct(SECOND_SHIP);
+        projects.save(owner, removed);
+        assertThat(projects.find(owner, started.project()).orElseThrow().analysisFigures()).containsOnlyKeys(HAULER);
+    }
+
+    @Test
+    void anItemStartedFromAnalysedItemsIsMadeAsTheAnalysisCostedItNotAtTheDefaults() {
+        var owner = viewerFor(newSub());
+        var copy = new com.eveassist.industry.ProjectItemOffer.BuildTerms(0, 0, new BigDecimal("200"));
+        var offers = java.util.List.of(new com.eveassist.industry.ProjectItemOffer(HAULER, 2, Set.of(COMPONENT), Set.of(),
+                new BigDecimal("1"), null, Map.of(HAULER, copy, COMPONENT, copy, TRITANIUM, copy)));
+
+        var started = editing.startFrom(owner, new StartProjectFromItemsCommand("Terms", offers), Map.of());
+
+        var project = projects.find(owner, started.project()).orElseThrow();
+        assertThat(project.items().get(HAULER)).extracting(ProjectItem::source, ProjectItem::me, ProjectItem::te)
+                .containsExactly(BlueprintSource.TYPED, 0, 0);
+        assertThat(project.items().get(HAULER).blueprintCostPerRun()).isEqualByComparingTo("200");
+        assertThat(project.items()).as("a part the analysis bought is not built, so has no terms").doesNotContainKey(COMPONENT);
+    }
+
+    @Test
+    void startingFromItemsRefusesAnItemThatCannotBeBuilt() {
+        var owner = viewerFor(newSub());
+        var offers = java.util.List.of(new com.eveassist.industry.ProjectItemOffer(TRITANIUM, 1, Set.of(), Set.of(), null, null));
+
+        assertThatThrownBy(() -> editing.startFrom(owner, new StartProjectFromItemsCommand("Nope", offers), Map.of()))
+                .isInstanceOf(UnknownProductException.class);
+        assertThatThrownBy(() -> new StartProjectFromItemsCommand("Nope", java.util.List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new StartProjectFromItemsCommand("  ", offers)).isInstanceOf(InvalidProjectNameException.class);
     }
 
     @Test
@@ -240,6 +331,106 @@ class ProjectEditingIT extends IntegrationTest {
     }
 
     @Test
+    void anInventedProductBringsItsDatacoresDecryptorsAndTheTechOneCopyNoNpcSells() {
+        var owner = viewerFor(newSub());
+        var id = emptyProject(owner);
+        esi.reset();
+        inventionOrders();
+        droneCopyOffered(9_800_001, "50");
+
+        entry.addProduct(owner, new AddProjectProductCommand(id, FREIGHTER, 1, 0));
+
+        var prices = projects.find(owner, id).orElseThrow().prices();
+        assertThat(prices).containsKeys(FREIGHTER, TRITANIUM, TEST_DATACORE, OTHER_DATACORE, ACCELERANT, DRONE_BLUEPRINT);
+        // a copy of the drone's blueprint at its price per run, 50 for 5 runs, on both sides
+        assertThat(prices.get(DRONE_BLUEPRINT).sell()).isEqualByComparingTo("10");
+        assertThat(prices.get(DRONE_BLUEPRINT).buy()).isEqualByComparingTo("10");
+        // the hauler's blueprint is copied from an original NPCs sell, so it has no price; Jita is never asked for a blueprint
+        assertThat(prices).doesNotContainKey(HAULER_BLUEPRINT);
+        assertThat(esi.asked()).doesNotContain(DRONE_BLUEPRINT.value(), HAULER_BLUEPRINT.value());
+
+        editing.removeProduct(owner, new RemoveProjectProductCommand(id, FREIGHTER, versionOf(owner, id)));
+        assertThat(projects.find(owner, id).orElseThrow().prices()).as("nothing needs them any more").isEmpty();
+    }
+
+    @Test
+    void startingFromAPlanFetchesOnlyWhatInventionNeedsThatThePlanHasNoPriceFor() {
+        var owner = viewerFor(newSub());
+        var planId = plans.create(owner, "Freighters");
+        var plan = plans.find(owner, planId).orElseThrow();
+        plan.addProduct(FREIGHTER, 1);
+        plan.setPrice(FREIGHTER, price("900000000.00"));
+        plan.setPrice(TRITANIUM, price("5.00"));
+        plans.save(owner, plan, new PlanTotal(new BigDecimal("1.00"), "test-sde", Instant.now()));
+        esi.reset();
+        inventionOrders();
+        droneCopyOffered(9_800_002, "50");
+
+        var started = entry.startAndCost(owner, new StartProjectCommand(planId, null));
+
+        assertThat(esi.asked()).containsExactlyInAnyOrder(4001, 4002, 4101);
+        var project = projects.find(owner, started.project()).orElseThrow();
+        assertThat(project.prices()).containsKeys(TEST_DATACORE, OTHER_DATACORE, ACCELERANT, DRONE_BLUEPRINT);
+        assertThat(project.prices().get(TRITANIUM).sell()).as("the plan's own price is kept").isEqualByComparingTo("5.00");
+    }
+
+    @Test
+    void startingFromAnalysedItemsFetchesTheirPricesCostsAndAsksNothingForAnItemThatCannotBeBuilt() {
+        var owner = viewerFor(newSub());
+        esi.reset();
+        inventionOrders();
+        droneCopyOffered(9_800_005, "50");
+        var offers = java.util.List.of(new com.eveassist.industry.ProjectItemOffer(FREIGHTER, 1, Set.of(), Set.of(FREIGHTER),
+                new BigDecimal("1000"), new BigDecimal("8.5")));
+
+        var started = entry.startFromItemsAndCost(owner, new StartProjectFromItemsCommand("From marks", offers));
+
+        assertThat(esi.asked()).contains(1020, 34, 4001, 4002, 4101);
+        var project = projects.find(owner, started.project()).orElseThrow();
+        assertThat(project.prices()).containsKeys(FREIGHTER, TRITANIUM, TEST_DATACORE, OTHER_DATACORE, ACCELERANT, DRONE_BLUEPRINT);
+        assertThat(project.analysisFigures().get(FREIGHTER).marginPercent()).isEqualByComparingTo("8.5");
+        assertThat(jdbc.sql("SELECT count(*) FROM project_costing c JOIN project p ON p.id = c.project_id WHERE p.public_id = :id")
+                .param("id", started.project().value()).query(Long.class).single()).as("it was costed").isPositive();
+
+        esi.reset();
+        var nothing = java.util.List.of(new com.eveassist.industry.ProjectItemOffer(TRITANIUM, 1, Set.of(), Set.of(), null, null));
+        assertThatThrownBy(() -> entry.startFromItemsAndCost(owner, new StartProjectFromItemsCommand("No", nothing)))
+                .isInstanceOf(UnknownProductException.class);
+        assertThat(esi.asked()).as("ESI is not asked for items that cannot be built").isEmpty();
+    }
+
+    @Test
+    void refreshingTakesTheTechOneCopyFromContractsAgain() {
+        var owner = viewerFor(newSub());
+        var id = emptyProject(owner);
+        esi.reset();
+        inventionOrders();
+        droneCopyOffered(9_800_003, "50");
+        entry.addProduct(owner, new AddProjectProductCommand(id, FREIGHTER, 1, 0));
+        esi.reset();
+        inventionOrders();
+        droneCopyOffered(9_800_004, "25");
+
+        var refreshed = entry.refreshPrices(owner, id);
+
+        assertThat(projects.find(owner, id).orElseThrow().prices().get(DRONE_BLUEPRINT).sell()).isEqualByComparingTo("5");
+        assertThat(refreshed.failedItems()).isEmpty();
+    }
+
+    @Test
+    void aDatacoresPriceCanBeTyped() {
+        var owner = viewerFor(newSub());
+        var id = emptyProject(owner);
+        esi.reset();
+        inventionOrders();
+        entry.addProduct(owner, new AddProjectProductCommand(id, FREIGHTER, 1, 0));
+
+        editing.typePrice(owner, new TypePriceCommand(id, TEST_DATACORE, new BigDecimal("90000"), versionOf(owner, id)));
+
+        assertThat(projects.find(owner, id).orElseThrow().prices().get(TEST_DATACORE).sell()).isEqualByComparingTo("90000");
+    }
+
+    @Test
     void aQuotedProjectRefusesEveryEditButStillRenamesAndArchives() {
         var owner = viewerFor(newSub());
         var started = editing.start(owner, new StartProjectCommand(planWith(owner, "Plan"), null));
@@ -321,7 +512,8 @@ class ProjectEditingIT extends IntegrationTest {
 
     private FacilityId facilityOf(Viewer viewer) {
         var id = UUID.randomUUID();
-        jdbc.sql("INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel')")
+        jdbc.sql("WITH f AS (INSERT INTO facility (public_id, owner_account_id, name) VALUES (:id, :owner, 'Azbel') RETURNING id), s AS (INSERT INTO facility_service (facility_id, service) SELECT id, 'manufacturing_plant' FROM f) "
+                + "INSERT INTO facility_index (facility_id, activity, index_percent) SELECT id, 'manufacturing', 0 FROM f")
                 .param("id", id).param("owner", viewer.accountId().value()).update();
         return new FacilityId(id);
     }

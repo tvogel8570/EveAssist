@@ -39,7 +39,8 @@ They are easy to confuse, so each has its own name in the tables and the code:
 ## Shape
 
 A **project** is an aggregate owned by one account, in one of two states: **Draft** (editable) or **Quoted** (locked). *Start project* copies a
-plan into a new Draft, and the plan is not changed afterwards. *Issue quote* freezes the Draft as a numbered **quote** and locks the project.
+plan into a new Draft, and the plan is not changed afterwards. A Draft can also start **without a plan**, from the items marked in an analysis
+(decided 2026-12-06, [Market analysis](market-analysis.md#from-a-row-of-the-result); not built). *Issue quote* freezes the Draft as a numbered **quote** and locks the project.
 *New version from this quote* copies that quote back into the project's tables and makes it a Draft again, and the earlier quote stays as sent.
 **Archived** is a separate flag and does not change the state.
 
@@ -206,7 +207,8 @@ only one in this module. A quote is deleted by `deleteQuote` or with its project
   project), tested by `ProjectEditingIT`. Removing a product drops the prices and items nothing else needs, so a re-added product is priced again at once, and adding
   one fetches only for items the project has no price for. Removing the fetch-only-missing rule, the pruning, or the quoted check makes the matching tests fail.
 - **Built** (2026-11-18): `ProjectCostings.cost`, which costs a Draft on request and writes nothing. It reads the project, each item's facility (through
-  `FacilityTermsLookup`), the SDE and the stored adjusted prices (through `AdjustedPriceService`), and hands them to `ProjectCosting`, returning a `ProjectCostResult` with the
+  `FacilityTermsLookup`; since 2026-12-03 each item's own terms through `FacilityJobTerms`, see
+  [Invention](invention.md#facilities-by-activity-and-the-research-facility)), the SDE and the stored adjusted prices (through `AdjustedPriceService`), and hands them to `ProjectCosting`, returning a `ProjectCostResult` with the
   comparison against least cost, the version it was costed for, the SDE version and the age of the oldest price. The two SDE reads this needed are built:
   `unitVolume` (packaged volume where there is one) and `timeSkillsOf` (a blueprint's required skills that carry attribute 1982), checked against the real SDE
   (the Golem has three, Multispectrum Coating II two, a Vexor is hauled at its packaged 10,000 m³). An item with no facility chosen is costed with none and the result

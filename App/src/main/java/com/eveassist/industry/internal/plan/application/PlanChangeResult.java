@@ -12,6 +12,7 @@ public record PlanChangeResult(
         List<PlanLineCosting> changedLines,
         List<PlanRunLine> runs,
         BigDecimal totalCost,
+        BigDecimal inventionCredit,
         int unpricedLines,
         Instant pricesAsOf) {
 

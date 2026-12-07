@@ -94,6 +94,70 @@ class AnalysisBrowserIT extends IntegrationTest {
         return "http://localhost:" + port + path;
     }
 
+    /** The groups section is closed once something is chosen, so it is opened first. */
+    private void checkGroup4() {
+        if (!(Boolean) page.locator("#groups-section").evaluate("details => details.open")) {
+            page.click("#groups-section > summary");
+        }
+        page.check("#branch-4");
+    }
+
+    private void saveGroup2() {
+        page.check("#branch-2");
+        page.click("#save-settings");
+        page.locator("#analysis-done").waitFor();
+    }
+
+    /** Run with the settings not saved asks first, as Cost it does on a project, and its answers do what they say (the developer, 2026-12-06). */
+    @Test
+    void runWithNothingUnsavedDoesNotAsk() {
+        saveGroup2();
+
+        page.waitForNavigation(() -> page.click("#run-analysis"));
+
+        assertThat(page.locator("#unsaved-dialog[open]").count()).isZero();
+        assertThat(page.locator("#result-table").count()).isEqualTo(1);
+    }
+
+    @Test
+    void runWithUnsavedSettingsAsksAndCancelChangesNothing() {
+        saveGroup2();
+        checkGroup4();
+
+        page.click("#run-analysis");
+
+        assertThat(page.locator("#unsaved-dialog[open]").count()).isEqualTo(1);
+        page.click("#unsaved-dialog [data-close-dialog]");
+        assertThat(page.locator("#unsaved-dialog[open]").count()).isZero();
+        assertThat(page.locator("#branch-4").isChecked()).isTrue();
+        assertThat(page.locator("[data-unsaved-note]").isVisible()).isTrue();
+    }
+
+    @Test
+    void saveAllAndRunKeepsTheSettingsAndRunsThem() {
+        saveGroup2();
+        checkGroup4();
+
+        page.click("#run-analysis");
+        page.waitForNavigation(() -> page.click("#unsaved-save"));
+
+        assertThat(page.textContent("#chosen-groups")).contains("Test Goods", "Other Goods");
+        assertThat(page.locator("form[data-dirty]").count()).isZero();
+        assertThat(page.locator("#result-table").count()).isEqualTo(1);
+    }
+
+    @Test
+    void runWithTheSavedSettingsLeavesTheChangesOut() {
+        saveGroup2();
+        checkGroup4();
+
+        page.click("#run-analysis");
+        page.waitForNavigation(() -> page.click("#unsaved-proceed"));
+
+        assertThat(page.textContent("#chosen-groups")).contains("Test Goods").doesNotContain("Other Goods");
+        assertThat(page.locator("#result-table").count()).isEqualTo(1);
+    }
+
     @Test
     void aGroupIsChosenSavedAndRunAndTheBreadcrumbLeadsBack() {
         page.check("#branch-2");
@@ -105,11 +169,123 @@ class AnalysisBrowserIT extends IntegrationTest {
         page.click("#run-analysis");
         page.locator("#result-table").waitFor();
 
-        assertThat(page.locator("#result-table tbody tr").count()).isEqualTo(2);
-        assertThat(page.textContent("#result-table tbody tr >> nth=0")).contains("Test Hauler");
+        assertThat(page.locator("#result-table tbody tr[data-expand]").count()).isEqualTo(2);
+        assertThat(page.textContent("#result-table tbody tr[data-expand] >> nth=0")).contains("Test Hauler");
+        // the item's row opens on why its figures are what they are, loaded the first time, and closes again
+        page.click("#item-1001");
+        page.locator("#why-body-1001 #market-check").waitFor();
+        assertThat(page.locator("#why-1001").isVisible()).isTrue();
+        assertThat(page.locator("#item-1001 .chevron[data-open]").count()).isEqualTo(1);
+        page.click("#item-1001");
+        assertThat(page.locator("#why-1001").isVisible()).isFalse();
         page.click("#to-analyses");
         page.locator("#analysis-name, table a").first().waitFor();
         assertThat(page.url()).endsWith("/analyses");
+    }
+
+    /** documentation/mockups/analysis-market-first.html, A and C with C the default (the developer, 2026-12-04). */
+    @Test
+    void anOpenedItemShowsItsMarketAndItsBuildOnlyWhenAskedOrChosenAndTheBrowserKeepsTheChoice() {
+        page.check("#branch-2");
+        page.click("#save-settings");
+        page.locator("#analysis-done").waitFor();
+        page.click("#run-analysis");
+        page.locator("#result-table").waitFor();
+        var market = page.locator("#why-body-1001 #market-check");
+        var build = page.locator("#why-body-1001 .analysis-build");
+        var link = page.locator("#why-body-1001 [data-toggle-build]");
+
+        // nothing kept: Market, with a link to the item's build
+        page.click("#item-1001");
+        market.waitFor();
+        assertThat(page.locator("[data-open-shows=market]").getAttribute("aria-pressed")).isEqualTo("true");
+        assertThat(build.isVisible()).isFalse();
+        link.click();
+        assertThat(build.isVisible()).isTrue();
+        assertThat(link.textContent()).contains("Hide how it is built");
+        link.click();
+        assertThat(build.isVisible()).isFalse();
+
+        // Build: the market is gone, and so is the link
+        page.click("[data-open-shows=build]");
+        assertThat(market.isVisible()).isFalse();
+        assertThat(build.isVisible()).isTrue();
+        assertThat(link.isVisible()).isFalse();
+
+        // the browser keeps it for the next load
+        page.reload();
+        page.click("#item-1001");
+        build.waitFor();
+        assertThat(market.isVisible()).isFalse();
+        assertThat(page.locator("[data-open-shows=build]").getAttribute("aria-pressed")).isEqualTo("true");
+
+        page.click("[data-open-shows=both]");
+        assertThat(market.isVisible()).isTrue();
+        assertThat(build.isVisible()).isTrue();
+        assertThat(link.isVisible()).isFalse();
+    }
+
+    /** Option C of the ways to choose items to build (the developer, 2026-12-04): documentation/requirements/market-analysis.md. */
+    @Test
+    void theStarMarksAnItemWithoutOpeningItsRowAndMarkedOnlyListsTheMarkedItems() {
+        page.check("#branch-2");
+        page.click("#save-settings");
+        page.locator("#analysis-done").waitFor();
+        page.click("#run-analysis");
+        page.locator("#result-table").waitFor();
+        assertThat(page.textContent("#panel-marked-count")).isEqualTo("0");
+
+        page.click("#mark-1001");
+
+        page.waitForFunction("() => document.querySelector('#mark-1001').textContent.trim() === '★'");
+        assertThat(page.getAttribute("#mark-1001", "aria-pressed")).isEqualTo("true");
+        assertThat(page.textContent("#panel-marked-count")).isEqualTo("1");
+        // the star's click stays with the star: the row did not open
+        assertThat(page.locator("#why-1001").isVisible()).isFalse();
+
+        // kept: a new load shows it
+        page.reload();
+        assertThat(page.textContent("#mark-1001").trim()).isEqualTo("★");
+
+        page.check("#filter-marked");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 1");
+        assertThat(page.textContent("#result-table tbody tr[data-expand]")).contains("Test Hauler");
+
+        // taken off again
+        page.click("#mark-1001");
+        page.waitForFunction("() => document.querySelector('#mark-1001').textContent.trim() === '☆'");
+        assertThat(page.textContent("#panel-marked-count")).isEqualTo("0");
+    }
+
+    /** B opening A of documentation/mockups/analysis-start-project.html (the developer, 2026-12-06). */
+    @Test
+    void theBarOffersAProjectFromTheMarkedItemsAndTheDialogStartsItAtTheQuantityTyped() {
+        page.check("#branch-2");
+        page.click("#save-settings");
+        page.locator("#analysis-done").waitFor();
+        page.click("#run-analysis");
+        page.locator("#result-table").waitFor();
+        assertThat(page.locator("#start-bar").isVisible()).as("nothing is marked").isFalse();
+
+        page.click("#mark-1001");
+        page.locator("#start-bar").waitFor();
+        assertThat(page.textContent("#start-count")).isEqualTo("1");
+        assertThat(page.locator("#start-dialog[open]").count()).isZero();
+
+        page.click("#start-project");
+        page.locator("#start-dialog[open]").waitFor();
+        assertThat(page.textContent("#start-items")).contains("Test Hauler");
+        // cancelling closes it and starts nothing
+        page.click("#start-cancel");
+        assertThat(page.locator("#start-dialog[open]").count()).as("the dialog fades out, so its open attribute says it is closed").isZero();
+
+        page.click("#start-project");
+        page.locator("#start-dialog[open]").waitFor();
+        page.fill("input[name=quantity-1001]", "3");
+        page.fill("#start-name", "Haulers for Bob");
+        page.click("#start-confirm");
+        page.waitForURL(java.util.regex.Pattern.compile(".*/projects/[0-9a-f-]{36}"));
+        assertThat(page.textContent("body")).contains("Haulers for Bob");
     }
 
     @Test
@@ -142,31 +318,37 @@ class AnalysisBrowserIT extends IntegrationTest {
 
     @Test
     void runningWithUnsavedSettingsAsksFirst() {
-        var asked = new ArrayList<String>();
-        page.onDialog(dialog -> {
-            asked.add(dialog.message());
-            dialog.dismiss();
-        });
         page.check("#branch-2");
 
         page.click("#run-analysis");
 
-        assertThat(asked).singleElement().asString().contains("unsaved");
+        assertThat(page.locator("#unsaved-dialog[open]").count()).isEqualTo(1);
+        assertThat(page.textContent("#unsaved-dialog")).contains("unsaved");
         assertThat(page.locator("#analysis-ran").count()).isZero();
     }
 
     @Test
-    void aWarningStaysInsideItsOutlineWhereTheTableIsTight() {
+    void aRowCountsItsWarningsByCategoryOnOneLineAndListsThemWhenItOpens() {
+        // option C of documentation/mockups/analysis-warnings.html (the developer, 2026-12-03), in a narrow window
         page.setViewportSize(700, 900);
         page.click("#inside-2 > summary");
         page.check("#branch-1");
         page.click("#save-settings");
         page.locator("#analysis-done").waitFor();
         page.click("#run-analysis");
-        page.locator("#result-table .badge").first().waitFor();
+        var count = page.locator("#result-table [data-category]").first();
+        count.waitFor();
 
-        assertThat(page.locator("#result-table .badge").all()).isNotEmpty().allSatisfy(badge ->
-                assertThat(badge.evaluate("badge => badge.scrollHeight <= badge.clientHeight + 1")).isEqualTo(true));
+        // a count says its warnings in its tooltip and stays on one line in its cell
+        assertThat(count.getAttribute("title")).isNotBlank();
+        assertThat(page.locator("#result-table td:has([data-category])").all()).isNotEmpty().allSatisfy(cell ->
+                assertThat(cell.evaluate("cell => cell.scrollHeight <= cell.clientHeight + 1 && cell.scrollWidth <= cell.clientWidth + 1"))
+                        .isEqualTo(true));
+        // and the row that opens lists them in full
+        var row = page.locator("#result-table tr[data-expand]:has([data-category])").first();
+        var id = row.getAttribute("data-expand");
+        row.click();
+        assertThat(page.locator("#" + id + " ul li").first().textContent()).contains(count.getAttribute("title").split(" · ")[0]);
     }
 
     @Test
@@ -179,7 +361,7 @@ class AnalysisBrowserIT extends IntegrationTest {
         page.locator("#analysis-done").waitFor();
         page.click("#run-analysis");
         page.locator("#result-table").waitFor();
-        assertThat(page.locator("#result-table tbody tr").count()).isEqualTo(1);
+        assertThat(page.locator("#result-table tbody tr[data-expand]").count()).isEqualTo(1);
         page.evaluate("() => window.notReloaded = true");
 
         // none lacks a margin, so this box hides nothing
@@ -187,13 +369,13 @@ class AnalysisBrowserIT extends IntegrationTest {
         page.fill("input[name=minDaysTraded]", "1");
         // past the days box's own delay, so that what follows can only be sent by the ISK box; its ISK still hides
         page.waitForTimeout(3000);
-        assertThat(page.locator("#result-table tbody tr").count()).isEqualTo(1);
+        assertThat(page.locator("#result-table tbody tr[data-expand]").count()).isEqualTo(1);
         // the box still has the focus: it was the pause that sent it
         assertThat(jdbc.sql("SELECT min_days_traded FROM analysis WHERE public_id = :id")
                 .param("id", UUID.fromString(page.url().substring(page.url().lastIndexOf('/') + 1).split("[?#]")[0]))
                 .query(Integer.class).single()).isEqualTo(1);
         page.fill("input[name=minIskPerDay]", "0");
-        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr').length === 2");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 2");
 
         assertThat(page.evaluate("() => window.notReloaded")).isEqualTo(true);
         assertThat(page.locator("#result-list").count()).isEqualTo(1);
@@ -206,6 +388,117 @@ class AnalysisBrowserIT extends IntegrationTest {
         assertThat(page.inputValue("input[name=minDaysTraded]")).isEqualTo("1");
         assertThat(page.inputValue("input[name=minIskPerDay]")).isEqualTo("0");
         assertThat(page.isChecked("input[name=includeNoMargin]")).isFalse();
-        assertThat(page.locator("#result-table tbody tr").count()).isEqualTo(2);
+        assertThat(page.locator("#result-table tbody tr[data-expand]").count()).isEqualTo(2);
+    }
+
+    /** The panel beside the list (option C of documentation/mockups/analysis-filtering.html, the developer, 2026-12-03). */
+    @Test
+    void thePanelFiltersTheListWithoutLoadingThePageAndClearsAgain() {
+        page.check("#branch-2");
+        page.click("#save-settings");
+        page.locator("#analysis-done").waitFor();
+        page.click("#run-analysis");
+        page.locator("#result-table").waitFor();
+        page.uncheck("input[name=includeNoMargin]");
+        page.fill("input[name=minIskPerDay]", "0");
+        page.fill("input[name=minDaysTraded]", "0");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 2");
+        page.evaluate("() => window.notReloaded = true");
+
+        // a part of the name, applied after the pause; the box keeps its text and the focus
+        page.locator("#filter-name").pressSequentially("haul");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 1");
+        assertThat(page.textContent("#result-table tbody tr[data-expand]")).contains("Test Hauler");
+        assertThat(page.inputValue("#filter-name")).isEqualTo("haul");
+        assertThat(page.evaluate("() => document.activeElement.id")).isEqualTo("filter-name");
+        assertThat(page.textContent("#result-not-matching")).contains("1 not matching");
+
+        // cleared, both are back, and the page never loaded again
+        page.click("#panel-clear");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 2");
+        assertThat(page.inputValue("#filter-name")).isEmpty();
+
+        // a group of the result, ticked, keeps what is under it: the panel says how many
+        var group = page.locator("#panel-groups input[name=group]").first();
+        assertThat(page.textContent("#panel-groups li")).contains("2");
+        group.check();
+        page.waitForFunction("() => !document.querySelector('.htmx-request')");
+        assertThat(page.locator("#result-table tbody tr[data-expand]").count()).isEqualTo(2);
+        assertThat(page.evaluate("() => window.notReloaded")).isEqualTo(true);
+    }
+
+    /** Option B as a second layout of the same filters, chosen by a switch and kept in the browser (the developer, 2026-12-03). */
+    @Test
+    void theFiltersCanBeChipsAboveTheListWhichTakeOverWhatWasChosenAndStayChosenAfterALoad() {
+        page.check("#branch-2");
+        page.click("#save-settings");
+        page.locator("#analysis-done").waitFor();
+        page.click("#run-analysis");
+        page.locator("#result-table").waitFor();
+        page.uncheck("input[name=includeNoMargin]");
+        page.fill("input[name=minIskPerDay]", "0");
+        page.fill("input[name=minDaysTraded]", "0");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 2");
+        page.locator("#filter-name").pressSequentially("haul");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 1");
+
+        page.click("[data-filter-layout=top]");
+
+        // the chips take over the name, and the panel beside the list is off, so nothing is sent twice
+        assertThat(page.locator("#result-chips").isVisible()).isTrue();
+        assertThat(page.locator("#result-panel").isVisible()).isFalse();
+        assertThat(page.inputValue("#filter-name-top")).isEqualTo("haul");
+        assertThat(page.evaluate("() => document.querySelector('#result-panel').disabled")).isEqualTo(true);
+
+        // a group's chip filters at once, as one choice
+        page.fill("#filter-name-top", "");
+        page.press("#filter-name-top", "Enter");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 2");
+        page.locator("#result-chips label:has(input[name=group])").first().click();
+        page.waitForFunction("() => !document.querySelector('.htmx-request')");
+        var id = UUID.fromString(page.url().substring(page.url().lastIndexOf('/') + 1).split("[?#]")[0]);
+        assertThat(jdbc.sql("SELECT cardinality(filter_groups) FROM analysis WHERE public_id = :id").param("id", id).query(Integer.class).single())
+                .isEqualTo(1);
+
+        // the layout is kept in this browser, and what is chosen with the analysis
+        page.reload();
+        page.locator("#result-table").waitFor();
+        assertThat(page.locator("#result-chips").isVisible()).isTrue();
+        assertThat(page.locator("#result-chips input[name=group]:checked").count()).isEqualTo(1);
+    }
+
+    /**
+     * The developer pressed Enter after typing in the name filter and was told "That did not work" (2026-12-04): Enter sent
+     * the form twice, and the first request, cancelled by the second, was taken for a failure.
+     */
+    @Test
+    void enterInTheNameFilterAppliesItOnceAndSaysNoError() {
+        page.check("#branch-2");
+        page.click("#save-settings");
+        page.locator("#analysis-done").waitFor();
+        page.click("#run-analysis");
+        page.locator("#result-table").waitFor();
+        page.fill("input[name=minIskPerDay]", "0");
+        page.fill("input[name=minDaysTraded]", "0");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 2");
+        // the volume boxes' own pauses run out before the name is typed
+        page.waitForTimeout(2500);
+        page.waitForFunction("() => !document.querySelector('.htmx-request')");
+        var sent = new java.util.concurrent.atomic.AtomicInteger();
+        page.onRequest(request -> {
+            // leaving the days box for the name box sends the days box's change, with no name yet: only the name's are counted
+            if (request.url().endsWith("/filters") && String.valueOf(request.postData()).contains("name=haul")) {
+                sent.incrementAndGet();
+            }
+        });
+
+        page.locator("#filter-name").pressSequentially("haul");
+        page.keyboard().press("Enter");
+        page.waitForFunction("() => document.querySelectorAll('#result-table tbody tr[data-expand]').length === 1");
+
+        // Enter sent it at once, as one request, and nothing failed
+        assertThat(sent.get()).isEqualTo(1);
+        page.waitForTimeout(500);
+        assertThat(page.locator("#error-toast").isVisible()).isFalse();
     }
 }

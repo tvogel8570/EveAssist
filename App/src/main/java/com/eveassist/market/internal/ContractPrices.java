@@ -39,14 +39,17 @@ public class ContractPrices {
     public static final int THE_FORGE = 10000002;
 
     private final ContractRepository contracts;
+    private final LastBpcPriceRepository lastPrices;
     private final OrderRepository orders;
     private final EsiClient esi;
     private final SdeService sde;
     private final Clock clock;
 
-    ContractPrices(ContractRepository contracts, OrderRepository orders, EsiClient esi, SdeService sde, Clock clock) {
+    ContractPrices(ContractRepository contracts, LastBpcPriceRepository lastPrices, OrderRepository orders, EsiClient esi,
+                   SdeService sde, Clock clock) {
         this.sde = sde;
         this.contracts = contracts;
+        this.lastPrices = lastPrices;
         this.orders = orders;
         this.esi = esi;
         this.clock = clock;
@@ -68,7 +71,33 @@ public class ContractPrices {
         if (!done.problems().isEmpty()) {
             log.warn("{}", EsiResult.failureLine("public contracts", done.problems().getFirst()));
         }
+        recordLastPrices(regionId);
         return done;
+    }
+
+    /** The ME and TE whose last prices are kept: those an analysis asks for. */
+    static final int KEPT_ME = 0;
+    static final int KEPT_TE = 0;
+
+    /**
+     * Keeps the price of every blueprint copy the region's stored contracts offer now, at ME 0 / TE 0, so that it can be
+     * used after its contracts have gone. A blueprint they no longer offer keeps the price it had.
+     *
+     * @return how many blueprints were priced
+     */
+    public int recordLastPrices(int regionId) {
+        var started = System.nanoTime();
+        var quotes = bpcPrices(regionId, contracts.copyTypes(regionId, clock.instant()).stream().map(TypeId::new).toList(),
+                KEPT_ME, KEPT_TE);
+        lastPrices.record(regionId, quotes.values());
+        log.info("Kept the last contract price of {} blueprint copies in {} ms", quotes.size(),
+                (System.nanoTime() - started) / 1_000_000);
+        return quotes.size();
+    }
+
+    /** The last price kept for each blueprint at this ME and TE, however old. A blueprint never priced has no entry. */
+    public Map<TypeId, BpcQuote> lastBpcPrices(int regionId, Collection<TypeId> blueprints, int me, int te) {
+        return lastPrices.read(regionId, blueprints, me, te);
     }
 
     /**
