@@ -67,7 +67,8 @@ class ResultFiltering {
         if (!filters.groups().isEmpty() && filters.groups().stream().noneMatch(facts.groups()::contains)) {
             return false;
         }
-        if (!filters.techLevels().isEmpty() && !filters.techLevels().contains(facts.techLevel())) {
+        // an item the SDE gives no tech level (ItemFacts.UNKNOWN) matches no tech level, and an immutable set's contains(null) throws
+        if (!filters.techLevels().isEmpty() && (facts.techLevel() == null || !filters.techLevels().contains(facts.techLevel()))) {
             return false;
         }
         if (filters.onlyInvented() && !facts.invented()) {

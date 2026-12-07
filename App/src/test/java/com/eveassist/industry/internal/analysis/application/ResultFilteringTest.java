@@ -110,6 +110,16 @@ class ResultFilteringTest {
     }
 
     @Test
+    void aTechLevelFilterDoesNotMatchAnItemTheSdeGivesNoTechLevel() {
+        // ItemFacts.UNKNOWN has a null tech level, and the filter holds an immutable set, whose contains(null) throws
+        var list = new ResultFiltering().apply(items, new ResultFilters(0, BigDecimal.ZERO, true, true, "", java.util.Set.of(),
+                java.util.Set.of(com.eveassist.sde.TechLevel.TWO), false, false), type -> ItemFacts.UNKNOWN);
+
+        assertThat(list.rows()).isEmpty();
+        assertThat(list.notMatching()).isEqualTo(4);
+    }
+
+    @Test
     void whatThePanelHidesIsNotCountedAgainByTheFiltersAfterIt() {
         var list = new ResultFiltering().apply(rows, new ResultFilters(10, new BigDecimal("10000000"), false, true, "", java.util.Set.of(4),
                 java.util.Set.of(), false, false), type -> ItemFacts.UNKNOWN);
