@@ -94,7 +94,10 @@ Without its `--document-name` part, a session starts in plain `sh`, where a mult
 
 `prodsql` runs a script file with `psql` through the support tunnel, as a **support role** ([Support access](support-access.md): what the
 roles can and cannot do). It logs in with a 15 minute IAM token that it makes itself and does not store. There is no `prodsql` for the
-master or owner user: a schema or data change that the support roles cannot make goes through a migration.
+master or owner user: a schema or data change that the support roles cannot make goes through a migration. The one exception is
+`Infrastructure/prod/support-roles.sql`, which alters the support roles themselves: run through `prodsql` it stops at its first `ALTER ROLE` with
+`must have admin option on role "rds_iam"`, and changes nothing. Run it as the master user, as step 3 of
+[Support database setup](support-database-setup.md) describes.
 
 It needs the tunnel, so first run `dbtunnel` in another terminal ("Daily use" in Support access) and leave it running.
 
