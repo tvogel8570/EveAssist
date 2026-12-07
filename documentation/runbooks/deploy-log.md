@@ -403,3 +403,35 @@ No build or deploy. These changes followed a review of the CloudWatch monitoring
   identical. #101 was missing from GitHub's pull request list for a while, although it was open; the direct link worked.
 - **Still to do:** delete the snapshot `pre-v0-5-0` once the release is accepted, by 2026-12-09. Check the vault after the first weekly
   backup on the new schedule, 2026-12-06.
+
+## 2026-12-07: release v0.6.0 (build 2aa2535)
+
+- **What was built:** commit `2aa2535`, the merge of pull request #115, the tip of `development`. `./mvnw clean verify` passed on it before the build
+  (section 2, step 1). Tag `0.6.0-2aa2535`:
+  - App: `$EVEASSIST_ACCOUNT_ID.dkr.ecr.us-west-2.amazonaws.com/eveassist-app:0.6.0-2aa2535`, digest
+    `sha256:e3fc09a2e19bfd0e5931ff9b6b581f340e8b249b910630c0619a8b46895d4075` (read back from ECR).
+  - Keycloak: **unchanged**, still `0.2.0-3ec2628` (digest `sha256:c20bd8558f0a46b7ab3eb0dc86b087676e50420b274dd6d776be8e722f77002e`). Its three
+    files did not change since `3ec2628`.
+- **What changed compared with v0.5.0:** market analyses gained marks (items to come back to or to build), a panel that filters the result, and a
+  market view of each item with the sell depth kept for every price; a project can be started from an analysis's marked items; invented items are
+  costed in plans and projects, with a research facility and a decryptor choice; facilities are described by activity (solar system, cost indices,
+  rigs, services and taxes, and a structure chosen from the SDE); the last price per run of a blueprint copy is kept after its contracts are gone;
+  every message can be closed with an x; the project page keeps its typed fields and asks before costing with unsaved changes. A tech-level filter on
+  an analysis no longer fails for an item the SDE gives no tech level (#115). **13 migrations** (49 in all, was 36); `V20261203_0322` moves each
+  facility's cost index and tax into per-activity tables. No new ESI scope. Pull requests #100, #102, #108 and #110 to #115.
+- **Reviews of the range** (`main` to `development`): the `privacy-review` skill asked for two additions to the statement, the items a user marks and
+  the facility details, made in #115 (Last updated 2026-12-06). A security review found nothing. A code review gave eight leads, of which one was
+  reproduced and fixed in #115; the others were not reproduced. One of them, that the migration `V20261206_2040` would fail on a quoted costing
+  carrying the old warning, cannot apply to prod: `invention_estimated` never existed on `main`.
+- **Snapshot and rehearsal:** snapshot `pre-v0-6-0`, taken 2026-12-07 02:29 UTC (tagged `delete-by-2026-12-13`), about 18 minutes before the deploy. Rehearsal on a copy of prod as expected (section 4).
+- **Host files:** none changed (`compose.yaml`, `Caddyfile` and the realm are as in v0.5.0).
+- **Deploy:** section 5 at about 02:47 UTC on 2026-12-07 (21:47 US Eastern on the 6th).
+- **Checked after the deploy:** all of section 6, reported verified by the developer.
+- **Support roles:** `support-roles.sql` was run after the deploy, as the master user, which adds the `bpc_price_last` grant. A first try through
+  `prodsql` as `support_rw` stopped at its first `ALTER ROLE` with `must have admin option on role "rds_iam"` and changed nothing: the script alters
+  the roles, which a support role may not do. "Common commands" now says so, and "Support database setup" has the exact command (pull request #116).
+- **Tag:** `v0.6.0` on `2aa2535`, pushed. The first local tag had its first letter missing and the Keycloak digest replaced by text; it was deleted
+  before any push and made again.
+- **Release to main:** pull request #117 (`development` to `main`, merge commit `a2c3539`) and #118 (back, merge commit `4870365`); the trees are
+  identical.
+- **Snapshot `pre-v0-6-0`** is deleted, as the developer reported once the release was accepted. Nothing is left to do for this release.
