@@ -329,16 +329,17 @@ class AnalysisController {
         return "redirect:/analyses/" + id.value();
     }
 
+    /** What each branch is called where it is listed alone: with its parent in front ("Recon Ships-Gallente"), since "Gallente" alone is in many groups. */
     private static Map<Integer, String> names(List<BranchNode> tree) {
         var names = new HashMap<Integer, String>();
-        collect(tree, names);
+        collect(tree, null, names);
         return names;
     }
 
-    private static void collect(List<BranchNode> nodes, Map<Integer, String> names) {
+    private static void collect(List<BranchNode> nodes, String parent, Map<Integer, String> names) {
         nodes.forEach(node -> {
-            names.put(node.id(), node.name());
-            collect(node.children(), names);
+            names.put(node.id(), parent == null ? node.name() : parent + "-" + node.name());
+            collect(node.children(), node.name(), names);
         });
     }
 

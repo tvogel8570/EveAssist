@@ -118,7 +118,10 @@ class PlanPagesIT extends IntegrationTest {
     void listWithNoPlans() throws Exception {
         rendered(mvc.perform(get("/plans").with(signedIn(newSub()))))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("id=\"no-plans\"")));
+                .andExpect(content().string(containsString("id=\"no-plans\"")))
+                // like the other list pages, a line under the title says what the page is about
+                .andExpect(content().string(containsString("id=\"plans-intro\"")))
+                .andExpect(content().string(containsString("A plan is the list of items you want to build")));
     }
 
     @Test

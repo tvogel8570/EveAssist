@@ -487,7 +487,7 @@
                 const response = await fetch(form.action, {method: 'POST', credentials: 'same-origin', body: new URLSearchParams(new FormData(form))});
                 // a refused change is drawn on the page it redirects to, which is the answer here
                 const answer = new DOMParser().parseFromString(await response.text(), 'text/html');
-                const refused = answer.getElementById('error');
+                const refused = answer.querySelector('#error, #analysis-error');
                 const version = answer.querySelector('input[name=expectedVersion]')?.value;
                 if (!response.ok || refused || !version) {
                     return refused?.querySelector('span')?.textContent ?? dialog.dataset.failed;

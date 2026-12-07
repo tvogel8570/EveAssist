@@ -514,18 +514,7 @@
         </div>
     </div>
 <!--/* what Cost it asks when part of the page is not saved; app.js opens it (data-asks-unsaved) */-->
-<dialog id="unsaved-dialog" class="modal" th:if="${!locked}" th:attr="data-failed=#{project.unsavedAsk.failed}">
-    <div class="modal-box">
-        <h2 class="text-lg font-semibold" th:text="#{project.unsavedAsk.title}">Unsaved changes</h2>
-        <p class="py-2 text-sm" th:text="#{project.unsavedAsk.text}">Some changes are not saved.</p>
-        <p class="text-sm text-error" data-unsaved-problem hidden></p>
-        <div class="modal-action">
-            <button type="button" class="btn btn-sm" data-close-dialog th:text="#{project.unsavedAsk.cancel}">Cancel</button>
-            <button type="button" class="btn btn-sm btn-outline" data-unsaved-choice="proceed" id="unsaved-proceed" th:text="#{project.unsavedAsk.proceed}">Cost the saved values</button>
-            <button type="button" class="btn btn-sm btn-primary" data-unsaved-choice="save" id="unsaved-save" th:text="#{project.unsavedAsk.save}">Save all and cost</button>
-        </div>
-    </div>
-</dialog>
+<th:block th:if="${!locked}"><th:block th:replace="~{fragments/unsaved-dialog :: dialog(#{project.unsavedAsk.text}, #{project.unsavedAsk.save}, #{project.unsavedAsk.proceed})}"></th:block></th:block>
 </main>
 </body>
 </html>

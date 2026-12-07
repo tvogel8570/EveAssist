@@ -94,6 +94,70 @@ class AnalysisBrowserIT extends IntegrationTest {
         return "http://localhost:" + port + path;
     }
 
+    /** The groups section is closed once something is chosen, so it is opened first. */
+    private void checkGroup4() {
+        if (!(Boolean) page.locator("#groups-section").evaluate("details => details.open")) {
+            page.click("#groups-section > summary");
+        }
+        page.check("#branch-4");
+    }
+
+    private void saveGroup2() {
+        page.check("#branch-2");
+        page.click("#save-settings");
+        page.locator("#analysis-done").waitFor();
+    }
+
+    /** Run with the settings not saved asks first, as Cost it does on a project, and its answers do what they say (the developer, 2026-12-06). */
+    @Test
+    void runWithNothingUnsavedDoesNotAsk() {
+        saveGroup2();
+
+        page.waitForNavigation(() -> page.click("#run-analysis"));
+
+        assertThat(page.locator("#unsaved-dialog[open]").count()).isZero();
+        assertThat(page.locator("#result-table").count()).isEqualTo(1);
+    }
+
+    @Test
+    void runWithUnsavedSettingsAsksAndCancelChangesNothing() {
+        saveGroup2();
+        checkGroup4();
+
+        page.click("#run-analysis");
+
+        assertThat(page.locator("#unsaved-dialog[open]").count()).isEqualTo(1);
+        page.click("#unsaved-dialog [data-close-dialog]");
+        assertThat(page.locator("#unsaved-dialog[open]").count()).isZero();
+        assertThat(page.locator("#branch-4").isChecked()).isTrue();
+        assertThat(page.locator("[data-unsaved-note]").isVisible()).isTrue();
+    }
+
+    @Test
+    void saveAllAndRunKeepsTheSettingsAndRunsThem() {
+        saveGroup2();
+        checkGroup4();
+
+        page.click("#run-analysis");
+        page.waitForNavigation(() -> page.click("#unsaved-save"));
+
+        assertThat(page.textContent("#chosen-groups")).contains("Test Goods", "Other Goods");
+        assertThat(page.locator("form[data-dirty]").count()).isZero();
+        assertThat(page.locator("#result-table").count()).isEqualTo(1);
+    }
+
+    @Test
+    void runWithTheSavedSettingsLeavesTheChangesOut() {
+        saveGroup2();
+        checkGroup4();
+
+        page.click("#run-analysis");
+        page.waitForNavigation(() -> page.click("#unsaved-proceed"));
+
+        assertThat(page.textContent("#chosen-groups")).contains("Test Goods").doesNotContain("Other Goods");
+        assertThat(page.locator("#result-table").count()).isEqualTo(1);
+    }
+
     @Test
     void aGroupIsChosenSavedAndRunAndTheBreadcrumbLeadsBack() {
         page.check("#branch-2");
@@ -254,16 +318,12 @@ class AnalysisBrowserIT extends IntegrationTest {
 
     @Test
     void runningWithUnsavedSettingsAsksFirst() {
-        var asked = new ArrayList<String>();
-        page.onDialog(dialog -> {
-            asked.add(dialog.message());
-            dialog.dismiss();
-        });
         page.check("#branch-2");
 
         page.click("#run-analysis");
 
-        assertThat(asked).singleElement().asString().contains("unsaved");
+        assertThat(page.locator("#unsaved-dialog[open]").count()).isEqualTo(1);
+        assertThat(page.textContent("#unsaved-dialog")).contains("unsaved");
         assertThat(page.locator("#analysis-ran").count()).isZero();
     }
 

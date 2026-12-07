@@ -491,6 +491,21 @@ class AnalysisPagesIT extends IntegrationTest {
         assertThat(queries.get(owner, id).lastRun()).isNull();
     }
 
+    /** "Gallente" alone told nothing: a group is named with its parent, as in the market tree (the developer, 2026-12-06). */
+    @Test
+    void aChosenGroupIsNamedWithItsParentOnTheListAndOnThePage() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        // the fixture's "Test Branch" is in "Test Goods", which is a top group: that one is named alone
+        var inside = analysisOf(viewer, 1);
+        var top = analysisOf(viewer, 4);
+
+        assertThat(page(sub, "/analyses")).contains("Test Goods-Test Branch", "Other Goods");
+        assertThat(page(sub, "/analyses")).doesNotContainPattern("(?<!-)>Test Branch<");
+        assertThat(page(sub, address(inside))).contains("Test Goods-Test Branch");
+        assertThat(page(sub, address(top))).contains("Other Goods").doesNotContain("-Other Goods");
+    }
+
     @Test
     void aVisitorIsAskedToSignIn() throws Exception {
         mvc.perform(get("/analyses")).andExpect(status().is3xxRedirection());
