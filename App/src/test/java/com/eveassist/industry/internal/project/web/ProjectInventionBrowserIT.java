@@ -84,20 +84,51 @@ class ProjectInventionBrowserIT extends IntegrationTest {
         return page.locator("#item-form-1020 [data-unsaved-note]").first().isVisible();
     }
 
+    /** The row shows the cells of the choice at once, before it is saved: the developer could not type values after pressing Typed (2026-12-06). */
     @Test
-    void pressingTypedMarksTheRowAndSavingItShowsTheTypedFields() {
+    void pressingTypedShowsTheTypedFieldsAtOnceAndInventedBringsTheCopyBack() {
         assertThat(page.locator("#blueprint-1020 input[value=invented]").isChecked()).isTrue();
-        assertThat(page.locator("tr#item-1020 input[name=me]").count()).isZero();
+        assertThat(page.locator("tr#item-1020 input[name=me]").isVisible()).isFalse();
+        assertThat(page.locator("tr#item-1020 input[name=blueprintCostPerRun]").isVisible()).isFalse();
+        assertThat(page.locator("#decryptor-1020").isVisible()).isTrue();
         assertThat(noteShown()).isFalse();
 
         page.locator("#blueprint-1020 input[value=typed]").click();
 
+        // before any save: the typed fields can be reached, the copy's figures and the decryptor are gone
         assertThat(noteShown()).isTrue();
+        assertThat(page.locator("tr#item-1020 input[name=me]").isVisible()).isTrue();
+        assertThat(page.locator("tr#item-1020 input[name=te]").isVisible()).isTrue();
+        assertThat(page.locator("tr#item-1020 input[name=blueprintCostPerRun]").isVisible()).isTrue();
+        assertThat(page.locator("#decryptor-1020").isVisible()).isFalse();
+        // they start from a copy invented with no decryptor (ME 2, TE 4), not from the plan's 10 and 20
+        assertThat(page.inputValue("tr#item-1020 input[name=me]")).isEqualTo("2");
+        assertThat(page.inputValue("tr#item-1020 input[name=te]")).isEqualTo("4");
+        page.fill("tr#item-1020 input[name=me]", "9");
+        page.fill("tr#item-1020 input[name=blueprintCostPerRun]", "123");
+
+        // and back: the copy's cells return, with the decryptor
+        page.locator("#blueprint-1020 input[value=invented]").click();
+        assertThat(page.locator("tr#item-1020 input[name=me]").isVisible()).isFalse();
+        assertThat(page.locator("#decryptor-1020").isVisible()).isTrue();
+
+        // typed again, and saved: what was typed is kept, and the page is drawn as typed
+        page.locator("#blueprint-1020 input[value=typed]").click();
         page.click("#save-item-1020");
         page.waitForLoadState();
         assertThat(page.locator("#blueprint-1020 input[value=typed]").isChecked()).isTrue();
-        assertThat(page.locator("tr#item-1020 input[name=me]").isVisible()).isTrue();
-        assertThat(page.locator("#decryptor-1020").count()).isZero();
+        assertThat(page.inputValue("tr#item-1020 input[name=me]")).isEqualTo("9");
+        assertThat(page.inputValue("tr#item-1020 input[name=blueprintCostPerRun]")).isEqualTo("123");
+        assertThat(page.locator("#decryptor-1020").isVisible()).isFalse();
+
+        // switching back to invented before saving shows the copy again, and saving it keeps the typed values for next time
+        page.locator("#blueprint-1020 input[value=invented]").click();
+        assertThat(page.locator("#decryptor-1020").isVisible()).isTrue();
+        page.click("#save-item-1020");
+        page.waitForLoadState();
+        assertThat(page.locator("#blueprint-1020 input[value=invented]").isChecked()).isTrue();
+        page.locator("#blueprint-1020 input[value=typed]").click();
+        assertThat(page.inputValue("tr#item-1020 input[name=me]")).isEqualTo("9");
     }
 
     @Test

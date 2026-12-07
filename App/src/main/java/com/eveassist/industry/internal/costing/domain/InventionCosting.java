@@ -34,8 +34,9 @@ public final class InventionCosting {
 
     /** The share of the estimated item value that copying and invention jobs are charged on. */
     public static final BigDecimal JOB_COST_BASE = new BigDecimal("0.02");
-    private static final int BASE_ME = 2;
-    private static final int BASE_TE = 4;
+    /** The ME and TE of a copy invented with no decryptor, which a decryptor then changes. */
+    public static final int BASE_ME = 2;
+    public static final int BASE_TE = 4;
     private static final MathContext PRECISION = MathContext.DECIMAL64;
 
     /**

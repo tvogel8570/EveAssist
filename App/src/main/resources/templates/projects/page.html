@@ -178,7 +178,7 @@
                         <tbody>
                         <th:block th:each="item : ${project.items}"
                                 th:with="isInvented=${item.blueprintSource == 'invented'}, copy=${invented.get(item.type)}, formId=${'item-form-' + item.type}">
-                            <tr th:id="'item-' + ${item.type}">
+                            <tr class="group/bp" th:id="'item-' + ${item.type}">
                                 <td class="min-w-44"><span th:text="${item.name}">Item</span>
                                     <span class="block text-xs opacity-70" th:text="${item.group} + ' · ' + (${item.product} ? #{project.product} : #{project.part})">group</span></td>
                                 <td>
@@ -191,30 +191,32 @@
                                         <input class="join-item btn btn-xs" type="radio" name="blueprintSource" value="invented" th:form="${formId}" th:checked="${isInvented}"
                                                th:aria-label="#{project.blueprint.invented}" th:disabled="${locked}">
                                     </div></td>
-                                <!--/* an invented item builds at its copy's ME and TE, from the last costing; its typed ones are kept for when it goes back to typed */-->
-                                <th:block th:if="${isInvented}">
-                                <td class="num opacity-60" th:text="${copy != null} ? ${copy.me} : '–'">2</td>
-                                <td class="num opacity-60" th:text="${copy != null} ? ${copy.te} : '–'">4</td>
-                                <td><select class="select select-xs w-full min-w-40" name="decryptor" th:id="'decryptor-' + ${item.type}" th:form="${formId}" th:disabled="${locked}">
-                                    <option value="cheapest" th:selected="${item.decryptor.kind.name() == 'CHEAPEST'}"
+                                <!--/* An item that can be invented has both sets of cells, and the Typed / Invented switch above shows one of them at once, before it is
+                                     saved (group/bp is the row). An invented item builds at its copy's ME and TE, from the last costing; its typed ones are kept for
+                                     when it goes back to typed. */-->
+                                <th:block th:if="${item.inventable}">
+                                <td class="num opacity-60" th:classappend="'group-has-[input[name=blueprintSource][value=typed]:checked]/bp:hidden'" th:text="${copy != null} ? ${copy.me} : '–'">2</td>
+                                <td class="num opacity-60" th:classappend="'group-has-[input[name=blueprintSource][value=typed]:checked]/bp:hidden'" th:text="${copy != null} ? ${copy.te} : '–'">4</td>
+                                <td th:classappend="'group-has-[input[name=blueprintSource][value=typed]:checked]/bp:hidden'"><select class="select select-xs w-full min-w-40" name="decryptor" th:id="'decryptor-' + ${item.type}" th:form="${formId}" th:disabled="${locked}">
+                                    <option value="cheapest" th:selected="${item.decryptor == null or item.decryptor.kind.name() == 'CHEAPEST'}"
                                             th:text="${copy != null} ? #{project.decryptor.cheapestChose(${copy.decryptor != null} ? ${project.warningTypeNames.getOrDefault(copy.decryptor, '#' + copy.decryptor)} : #{project.decryptor.none})} : #{project.decryptor.cheapest}">Cheapest</option>
-                                    <option value="none" th:selected="${item.decryptor.kind.name() == 'NONE'}" th:text="#{project.decryptor.none}">No decryptor</option>
+                                    <option value="none" th:selected="${item.decryptor != null and item.decryptor.kind.name() == 'NONE'}" th:text="#{project.decryptor.none}">No decryptor</option>
                                     <option th:each="decryptor : ${project.decryptors}" th:value="${decryptor.type}" th:text="${decryptor.name}"
-                                            th:selected="${item.decryptor.decryptor != null and item.decryptor.decryptor.value == decryptor.type}">Decryptor</option>
+                                            th:selected="${item.decryptor != null and item.decryptor.decryptor != null and item.decryptor.decryptor.value == decryptor.type}">Decryptor</option>
                                 </select></td>
                                 </th:block>
-                                <th:block th:unless="${isInvented}">
-                                <td class="num"><input class="input input-xs w-16 text-right" type="number" min="0" max="10" name="me" th:value="${item.me}" th:form="${formId}" th:disabled="${locked}"></td>
-                                <td class="num"><input class="input input-xs w-16 text-right" type="number" min="0" max="20" name="te" th:value="${item.te}" th:form="${formId}" th:disabled="${locked}"></td>
-                                <td class="opacity-60">–</td>
+                                <th:block>
+                                <td class="num" th:classappend="${item.inventable} ? 'hidden group-has-[input[name=blueprintSource][value=typed]:checked]/bp:table-cell'"><input class="input input-xs w-16 text-right" type="number" min="0" max="10" name="me" th:value="${item.me}" th:form="${formId}" th:disabled="${locked}"></td>
+                                <td class="num" th:classappend="${item.inventable} ? 'hidden group-has-[input[name=blueprintSource][value=typed]:checked]/bp:table-cell'"><input class="input input-xs w-16 text-right" type="number" min="0" max="20" name="te" th:value="${item.te}" th:form="${formId}" th:disabled="${locked}"></td>
+                                <td class="opacity-60" th:classappend="${item.inventable} ? 'hidden group-has-[input[name=blueprintSource][value=typed]:checked]/bp:table-cell'">–</td>
                                 </th:block>
                                 <td><select class="select select-xs w-full min-w-40" name="facility" th:form="'item-form-' + ${item.type}" th:disabled="${locked}">
                                     <option value="" th:text="#{project.useDefault}">Default</option>
                                     <option th:each="facility : ${project.facilities}" th:value="${facility.id.value}" th:text="${facility.name}"
                                             th:selected="${item.facility != null and item.facility.value == facility.id.value}">Facility</option>
                                 </select></td>
-                                <td class="num opacity-60" th:if="${isInvented}" th:text="${copy != null} ? ${#numbers.formatDecimal(copy.perRun, 1, 'COMMA', 0, 'POINT')} : '–'">1</td>
-                                <td class="num" th:unless="${isInvented}"><input class="input input-xs w-28 text-right" type="number" step="any" min="0" name="blueprintCostPerRun"
+                                <td class="num opacity-60" th:if="${item.inventable}" th:classappend="'group-has-[input[name=blueprintSource][value=typed]:checked]/bp:hidden'" th:text="${copy != null} ? ${#numbers.formatDecimal(copy.perRun, 1, 'COMMA', 0, 'POINT')} : '–'">1</td>
+                                <td class="num" th:classappend="${item.inventable} ? 'hidden group-has-[input[name=blueprintSource][value=typed]:checked]/bp:table-cell'"><input class="input input-xs w-28 text-right" type="number" step="any" min="0" name="blueprintCostPerRun"
                                         th:value="${item.blueprintCostPerRun.stripTrailingZeros().toPlainString()}" th:form="${formId}" th:disabled="${locked}"></td>
                                 <td class="text-right">
                                     <form class="group" data-track-unsaved th:id="'item-form-' + ${item.type}" method="post" th:action="@{/projects/{id}/items/{type}(id=${project.id.value}, type=${item.type})}">

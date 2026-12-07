@@ -289,8 +289,8 @@ class ProjectPagesIT extends IntegrationTest {
                 .andExpect(content().string(containsString("Zeta Drone Blueprint (contract copy)")))
                 .andExpect(content().string(containsString("id=\"invention-time\"")))
                 .andExpect(content().string(not(containsString("Nothing chosen"))))
-                .andExpect(content().string(not(containsString("name=\"me\""))))
-                .andExpect(content().string(not(containsString("name=\"blueprintCostPerRun\""))));
+                // the typed fields are in the row too, hidden while the item is invented, so that pressing Typed can show them at once
+                .andExpect(content().string(containsString("class=\"num hidden group-has-[input[name=blueprintSource][value=typed]:checked]/bp:table-cell\"")));
     }
 
     /** The Blueprint column turns an invented item typed and back, and the decryptor is chosen in its row. */
