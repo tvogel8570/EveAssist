@@ -453,6 +453,80 @@
         }
     }, true);
 
+    // A form that says data-asks-unsaved (the project's Cost it button) costs what is saved, so edits made elsewhere on the page and not saved
+    // would be left out and then thrown away when the page is drawn again. It asks first, in #unsaved-dialog: save them all and cost, cost the
+    // saved values, or cancel. Saving goes through each unsaved form in turn, because each save changes the project's version, which the next
+    // one must send; it stops at the first the server refuses and says why. This is registered before the busy marking, like the one above.
+    let askedForm = null;
+    let proceeding = null;
+
+    document.addEventListener('submit', event => {
+        const form = event.target;
+        const dialog = document.getElementById('unsaved-dialog');
+        if (!form.hasAttribute('data-asks-unsaved') || form === proceeding || !dialog || !document.querySelector('form[data-dirty]')) {
+            return;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        askedForm = form;
+        showUnsavedProblem(dialog, '');
+        dialog.showModal();
+    }, true);
+
+    function showUnsavedProblem(dialog, text) {
+        const problem = dialog.querySelector('[data-unsaved-problem]');
+        problem.textContent = text;
+        problem.hidden = text === '';
+    }
+
+    /** Saves each unsaved form; the text of what went wrong, or null when all are saved. */
+    async function saveUnsavedForms(dialog) {
+        const forms = [...document.querySelectorAll('form[data-dirty]')];
+        for (const [index, form] of forms.entries()) {
+            try {
+                const response = await fetch(form.action, {method: 'POST', credentials: 'same-origin', body: new URLSearchParams(new FormData(form))});
+                // a refused change is drawn on the page it redirects to, which is the answer here
+                const answer = new DOMParser().parseFromString(await response.text(), 'text/html');
+                const refused = answer.querySelector('#error, #analysis-error');
+                const version = answer.querySelector('input[name=expectedVersion]')?.value;
+                if (!response.ok || refused || !version) {
+                    return refused?.querySelector('span')?.textContent ?? dialog.dataset.failed;
+                }
+                forms.slice(index + 1).forEach(next => {
+                    const sent = next.querySelector('input[name=expectedVersion]');
+                    if (sent) {
+                        sent.value = version;
+                    }
+                });
+            } catch (failure) {
+                return dialog.dataset.failed;
+            }
+        }
+        return null;
+    }
+
+    document.addEventListener('click', async event => {
+        const choice = event.target.closest?.('[data-unsaved-choice]');
+        const dialog = document.getElementById('unsaved-dialog');
+        if (!choice || !askedForm || !dialog) {
+            return;
+        }
+        const buttons = dialog.querySelectorAll('button');
+        if (choice.dataset.unsavedChoice === 'save') {
+            buttons.forEach(button => button.disabled = true);
+            const problem = await saveUnsavedForms(dialog);
+            buttons.forEach(button => button.disabled = false);
+            if (problem !== null) {
+                showUnsavedProblem(dialog, problem);
+                return;
+            }
+        }
+        dialog.close();
+        proceeding = askedForm;
+        askedForm.requestSubmit();
+        proceeding = null;
+    });
+
     // A form that says data-busy waits visibly once it is submitted: the cursor says so, the buttons of its data-busy-group (or its own) are
     // disabled, the chosen one shows a spinner, and a further submit of any such form is dropped, so that one choice is not sent twice. An htmx
     // form is released when its request is over. A form that leaves the page stays as it is until the next page is there; the browser shows a

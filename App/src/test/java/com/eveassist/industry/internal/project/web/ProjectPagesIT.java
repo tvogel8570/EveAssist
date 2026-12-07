@@ -136,6 +136,7 @@ class ProjectPagesIT extends IntegrationTest {
                 // no facility was chosen, so the costing warns and the quote cannot be issued
                 .andExpect(content().string(containsString("id=\"warnings\"")))
                 .andExpect(content().string(containsString("id=\"cannot-issue\"")))
+                .andExpect(content().string(containsString("id=\"defaults-hint-no_facility-")))
                 // no facility yet: the way to make one is the last entry of the Default facility dropdown, which leads to the Facilities page
                 .andExpect(content().string(containsString("value=\"__new\"")))
                 .andExpect(content().string(containsString("data-goto=\"/facilities?project=" + id + "\"")))
@@ -219,7 +220,11 @@ class ProjectPagesIT extends IntegrationTest {
         var id = UUID.fromString(location.substring("/projects/".length()));
 
         page(sub, id).andExpect(content().string(not(containsString("whose cost is an expectation"))))
-                .andExpect(content().string(containsString("No research facility for Zeta Freighter")));
+                .andExpect(content().string(containsString("No research facility for Zeta Freighter")))
+                // the warning says where new projects get theirs: a project keeps the values it started with
+                .andExpect(content().string(containsString("id=\"defaults-hint-no_research_facility-1020\"")))
+                .andExpect(content().string(containsString("New projects start from your")))
+                .andExpect(content().string(containsString("href=\"/project-defaults\"")));
 
         mvc.perform(post("/projects/" + id + "/items/" + freighter.value()).param("expectedVersion", String.valueOf(versionOf(id)))
                         .param("me", "8").param("te", "16").with(signedIn(sub)).with(csrf()))
@@ -289,8 +294,8 @@ class ProjectPagesIT extends IntegrationTest {
                 .andExpect(content().string(containsString("Zeta Drone Blueprint (contract copy)")))
                 .andExpect(content().string(containsString("id=\"invention-time\"")))
                 .andExpect(content().string(not(containsString("Nothing chosen"))))
-                .andExpect(content().string(not(containsString("name=\"me\""))))
-                .andExpect(content().string(not(containsString("name=\"blueprintCostPerRun\""))));
+                // the typed fields are in the row too, hidden while the item is invented, so that pressing Typed can show them at once
+                .andExpect(content().string(containsString("class=\"num hidden group-has-[input[name=blueprintSource][value=typed]:checked]/bp:table-cell\"")));
     }
 
     /** The Blueprint column turns an invented item typed and back, and the decryptor is chosen in its row. */

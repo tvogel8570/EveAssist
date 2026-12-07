@@ -284,6 +284,9 @@ class ProjectTest {
         var none = DecryptorChoice.NONE;
 
         assertThat(ProjectItem.invented(SHIP).decryptor()).isEqualTo(DecryptorChoice.CHEAPEST);
+        // the typed values it keeps for going back to typed are those of a copy invented with no decryptor
+        assertThat(ProjectItem.invented(SHIP)).extracting(ProjectItem::me, ProjectItem::te).containsExactly(2, 4);
+        assertThat(ProjectItem.typed(SHIP)).extracting(ProjectItem::me, ProjectItem::te).containsExactly(10, 20);
         assertThat(ProjectItem.typed(SHIP).decryptor()).isNull();
         assertThatThrownBy(() -> new ProjectItem(SHIP, BlueprintSource.INVENTED, 10, 20, BigDecimal.ZERO, null, null))
                 .isInstanceOf(IllegalArgumentException.class);

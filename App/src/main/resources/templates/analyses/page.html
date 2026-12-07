@@ -15,7 +15,7 @@
                th:text="#{analysis.resultOf(${@utcTime.format(run.ranAt)}, ${@utcTime.format(run.pricesAsOf)})}">Result of</p>
             <p id="never-run" class="text-sm opacity-70" th:if="${run == null}" th:text="#{analysis.notRun}">Not run</p>
         </div>
-        <form id="run-form" method="post" data-busy th:attr="data-reloads-page=#{analysis.runAsks}" th:action="@{/analyses/{id}/run(id=${analysis.id.value})}">
+        <form id="run-form" method="post" data-busy data-asks-unsaved th:action="@{/analyses/{id}/run(id=${analysis.id.value})}">
             <button id="run-analysis" class="btn btn-sm btn-primary" type="submit" th:text="${run == null} ? #{analysis.run} : #{analysis.runAgain}">Run</button>
         </form>
         <details id="rename-analysis" class="dropdown dropdown-end" data-autoclose>
@@ -321,6 +321,8 @@
          while items are marked, and a dialog the bar's button fills in with the review. */-->
     <th:block th:if="${panel != null}"><div th:replace="~{analyses/page :: startBar(${analysis.id.value}, ${panel.marked}, false)}"></div></th:block>
     <dialog id="start-dialog" class="modal"><div id="start-dialog-body" class="modal-box max-w-3xl"></div></dialog>
+<!--/* what Run asks when the settings are not saved; app.js opens it (data-asks-unsaved) */-->
+<th:block th:replace="~{fragments/unsaved-dialog :: dialog(#{analysis.unsavedAsk.text}, #{analysis.unsavedAsk.save}, #{analysis.unsavedAsk.proceed})}"></th:block>
 </main>
 <!--/* The bar that offers a project from the marked items; hidden while none is marked, drawn again out of band when a mark changes. */-->
 <div th:fragment="startBar(analysisId, count, oob)" id="start-bar" th:attr="hx-swap-oob=${oob} ? 'true' : null"

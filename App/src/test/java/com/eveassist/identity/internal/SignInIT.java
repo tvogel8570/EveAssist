@@ -48,6 +48,12 @@ class SignInIT extends IntegrationTest {
         for (var n = 1; n <= 6; n++) {
             assertThat(page).contains("id=\"step-" + n + "\"");
         }
+        // the questions are sections that open and close like the others, one for each group, and the groups include each item of the top menu
+        for (var group : new String[] {"start", "safety", "plans", "projects", "analysis", "facilities", "bpc", "inventory", "blueprints", "characters"}) {
+            assertThat(page).contains("id=\"faq-" + group + "\"", "data-section=\"home-faq-" + group + "\"");
+        }
+        // Permissions and privacy points to the source on GitHub
+        assertThat(page).contains("href=\"https://github.com/tvogel8570/EveAssist\"");
         assertThat(page).contains("What is EveAssist?", "Can EveAssist change anything in the game?",
                 "What are item types, stacks and units?", "What is a plan?");
         assertThat(page).contains("href=\"/characters\"");

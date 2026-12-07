@@ -2,6 +2,7 @@ package com.eveassist.industry.internal.project.domain;
 
 import com.eveassist.industry.FacilityId;
 import com.eveassist.industry.internal.costing.domain.Costing;
+import com.eveassist.industry.internal.costing.domain.InventionCosting;
 import com.eveassist.industry.internal.costing.domain.SplitPolicy;
 import com.eveassist.sde.TypeId;
 import java.math.BigDecimal;
@@ -59,9 +60,13 @@ public record ProjectItem(
         return new ProjectItem(type, BlueprintSource.TYPED, Costing.ME, Costing.TE, BigDecimal.ZERO, null, null);
     }
 
-    /** An item built from invented copies with the cheapest decryptor, in the project's default facility. */
+    /**
+     * An item built from invented copies with the cheapest decryptor, in the project's default facility. Its typed values, which are
+     * kept for when it goes to typed, start at those of a copy invented with no decryptor and not at the plan's 10 and 20 (the developer,
+     * 2026-12-06), so that switching to typed starts from what the invention would have given.
+     */
     public static ProjectItem invented(TypeId type) {
-        return new ProjectItem(type, BlueprintSource.INVENTED, Costing.ME, Costing.TE, BigDecimal.ZERO, null, null,
-                DecryptorChoice.CHEAPEST);
+        return new ProjectItem(type, BlueprintSource.INVENTED, InventionCosting.BASE_ME, InventionCosting.BASE_TE, BigDecimal.ZERO,
+                null, null, DecryptorChoice.CHEAPEST);
     }
 }

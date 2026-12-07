@@ -717,9 +717,11 @@ class ProjectCostingsIT extends IntegrationTest {
 
         var result = costings.cost(owner, id);
 
-        // ME 10: 20 x 0.9 x 0.99 = 17.82, so 18 Tritanium at 5 ISK; the install cost on 20 x 4 = 80 ISK at 0.0592
-        assertThat(termsOfTheOnlyJob(result).me()).isEqualTo(10);
-        assertThat(result.cost().deliveredCost()).isEqualByComparingTo("10094.736");
+        // the typed values it falls back to are a copy invented with no decryptor, ME 2 and TE 4 (the developer, 2026-12-06):
+        // 20 x 0.98 x 0.99 = 19.40, so 20 Tritanium at 5 ISK; the install cost on 20 x 4 = 80 ISK at 0.0592
+        assertThat(termsOfTheOnlyJob(result).me()).isEqualTo(2);
+        assertThat(termsOfTheOnlyJob(result).te()).isEqualTo(4);
+        assertThat(result.cost().deliveredCost()).isEqualByComparingTo("10104.736");
         assertThat(result.warnings()).containsExactlyInAnyOrder(
                 new ProjectWarning(Kind.NO_RESEARCH_FACILITY, INTERCEPTOR), new ProjectWarning(Kind.UNOBTAINABLE_BLUEPRINT, INTERCEPTOR));
         assertThat(result.quotable()).isFalse();
