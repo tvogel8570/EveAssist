@@ -3,7 +3,8 @@
 <body>
 <!--/* The inside of the dialog that starts a project from the marked items (documentation/mockups/analysis-start-project.html, B opening A).
      It is loaded into #start-dialog-body when the bar's button is pressed. The form is an ordinary post, which opens the project, and
-     says data-busy so that a second click does not start a second project. */-->
+     says data-busy so that a second click does not start a second project. A quantity of 0 leaves the item out: app.js dims its row and
+     counts what is left on the button, with the wordings the button carries ("#" stands for the number). */-->
 <th:block th:fragment="body">
     <form method="post" data-busy th:action="@{/analyses/{id}/start-project(id=${analysisId})}">
         <h2 class="text-lg font-semibold" th:text="#{analysis.start.title(${#lists.size(offers)})}">Start a project from 3 marked items</h2>
@@ -25,7 +26,7 @@
                 <tbody>
                 <tr th:each="item : ${offers}">
                     <td th:text="${item.name}">Arazu</td>
-                    <td class="text-right"><input th:name="'quantity-' + ${item.typeId}" type="number" min="1" th:max="${maxQuantity}" step="1" required
+                    <td class="text-right"><input th:name="'quantity-' + ${item.typeId}" type="number" min="0" th:max="${maxQuantity}" step="1" required
                            class="input input-sm w-28 text-right" th:value="${item.quantity}" th:aria-label="#{analysis.start.quantityOf(${item.name})}"></td>
                     <td class="text-right num" th:text="${item.unitCost == null} ? '—' : ${#numbers.formatDecimal(item.unitCost, 1, 'COMMA', 2, 'POINT')}">1</td>
                     <td class="text-right num" th:text="${item.marginPercent == null} ? '—' : ${#numbers.formatDecimal(item.marginPercent, 1, 'COMMA', 1, 'POINT')} + '%'">1%</td>
@@ -37,7 +38,9 @@
         <p class="text-xs opacity-70 mt-2" th:text="#{analysis.start.note}">A part is bought only when every item that uses it bought it.</p>
         <div class="flex justify-end gap-2 mt-4">
             <button id="start-cancel" class="btn btn-sm" type="button" data-close-dialog th:text="#{analysis.start.cancel}">Cancel</button>
-            <button id="start-confirm" class="btn btn-sm btn-primary" type="submit" th:text="#{analysis.start.confirm}">Create and cost</button>
+            <button id="start-confirm" class="btn btn-sm btn-primary" type="submit" th:disabled="${#lists.isEmpty(offers)}"
+                    th:data-none="#{analysis.start.confirm}" th:data-one="#{analysis.start.confirmOne}" th:data-many="#{analysis.start.confirmMany('#')}"
+                    th:text="${#lists.size(offers) == 0} ? #{analysis.start.confirm} : (${#lists.size(offers) == 1} ? #{analysis.start.confirmOne} : #{analysis.start.confirmMany(${#lists.size(offers)})})">Create and cost 3 items</button>
         </div>
     </form>
 </th:block>

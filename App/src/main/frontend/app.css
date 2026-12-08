@@ -185,6 +185,9 @@ details[open] > summary > .chevron svg,
 .seg-23 { fill: hsl(283 62% 58%); }
 .seg-rest { fill: var(--color-base-300); }
 
+/* An item left out of the project to be started (its quantity is 0): dimmed, except the box that brings it back. */
+#start-items tr[data-left-out] > td:not(:has(input)) { opacity: 0.45; }
+
 /*
  * A long list (data-list-page: inventory, blueprints). On a wide window its filter, the count with its actions, and the column headings stay
  * in view, one under the other; app.js tells their heights. The headings can only stay where the table fits (data-fits), because a box that
