@@ -154,7 +154,7 @@ class AnalysisPagesIT extends IntegrationTest {
         assertThat(queries.marks(viewer, id)).containsOnlyKeys(HAULER.value());
 
         // a quantity out of range or a blank name starts nothing, and says why on the analysis's page
-        mvc.perform(posting(sub, address(id) + "/start-project").param("name", "x").param("quantity-" + HAULER.value(), "0"))
+        mvc.perform(posting(sub, address(id) + "/start-project").param("name", "x").param("quantity-" + HAULER.value(), "-1"))
                 .andExpect(redirectedUrl(address(id))).andExpect(flash().attribute("error", "quantity"));
         mvc.perform(posting(sub, address(id) + "/start-project").param("name", " ").param("quantity-" + HAULER.value(), "1"))
                 .andExpect(redirectedUrl(address(id))).andExpect(flash().attribute("error", "projectName"));
@@ -165,6 +165,38 @@ class AnalysisPagesIT extends IntegrationTest {
         // with nothing marked there is nothing to start
         mvc.perform(posting(sub, address(id) + "/items/" + HAULER.value() + "/mark").param("marked", "false"));
         mvc.perform(posting(sub, address(id) + "/start-project").param("name", "x")).andExpect(flash().attribute("error", "invalid"));
+        assertThat(projectsOf(viewer)).isEqualTo(1);
+    }
+
+    /** A quantity of 0 leaves the item out, and a left-out item has no say in what the others buy (the developer, 2026-12-08). */
+    @Test
+    void aQuantityOfZeroLeavesTheItemOutOfTheProject() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var id = analysisOf(viewer, 2);
+        // the component is cheaper bought than built, so the hauler's analysis buys it
+        prices(Map.of(TRITANIUM, price("5"), PILOTS_MINERAL, price("10"), COMPONENT, price("1"), HAULER, price("5000")));
+        mvc.perform(posting(sub, address(id) + "/run"));
+        for (var type : new TypeId[] {HAULER, COMPONENT}) {
+            mvc.perform(posting(sub, address(id) + "/items/" + type.value() + "/mark").param("marked", "true"));
+        }
+
+        var location = mvc.perform(posting(sub, address(id) + "/start-project").param("name", "Haulers only")
+                        .param("quantity-" + HAULER.value(), "3").param("quantity-" + COMPONENT.value(), "0"))
+                .andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
+
+        assertThat(location).startsWith("/projects/");
+        var project = projects.find(viewer, new com.eveassist.industry.ProjectId(UUID.fromString(location.substring("/projects/".length()))))
+                .orElseThrow();
+        assertThat(project.products()).containsExactly(new com.eveassist.industry.internal.costing.domain.PlanProduct(HAULER, 3));
+        assertThat(project.analysisFigures()).containsOnlyKeys(HAULER);
+        // had the component been a product, it would have been built; left out, it stays bought as the hauler's analysis had it
+        assertThat(project.boughtParts()).contains(COMPONENT);
+        assertThat(queries.marks(viewer, id)).containsOnlyKeys(HAULER.value(), COMPONENT.value());
+
+        mvc.perform(posting(sub, address(id) + "/start-project").param("name", "Nothing")
+                        .param("quantity-" + HAULER.value(), "0").param("quantity-" + COMPONENT.value(), "0"))
+                .andExpect(redirectedUrl(address(id))).andExpect(flash().attribute("error", "noItems"));
         assertThat(projectsOf(viewer)).isEqualTo(1);
     }
 

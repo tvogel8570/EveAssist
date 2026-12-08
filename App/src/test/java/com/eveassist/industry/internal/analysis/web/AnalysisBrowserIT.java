@@ -288,6 +288,45 @@ class AnalysisBrowserIT extends IntegrationTest {
         assertThat(page.textContent("body")).contains("Haulers for Bob");
     }
 
+    /** A quantity of 0 leaves an item out, and the dialog shows it as it is typed (the developer, 2026-12-08). */
+    @Test
+    void aQuantityOfZeroDimsTheRowAndTheButtonCountsWhatIsLeft() {
+        saveGroup2();
+        page.click("#run-analysis");
+        page.locator("#result-table").waitFor();
+        page.click("#mark-1001");
+        page.locator("#start-bar").waitFor();
+        page.click("#mark-1002");
+        page.waitForFunction("() => document.querySelector('#start-count').textContent === '2'");
+        page.click("#start-project");
+        page.locator("#start-dialog[open]").waitFor();
+        var confirm = page.locator("#start-confirm");
+        var hauler = page.locator("#start-items tr", new Page.LocatorOptions().setHas(page.locator("input[name=quantity-1001]")));
+        assertThat(confirm.textContent()).isEqualTo("Create and cost 2 items");
+
+        page.fill("input[name=quantity-1001]", "0");
+
+        assertThat(hauler.getAttribute("data-left-out")).isNotNull();
+        assertThat(hauler.locator("td").first().evaluate("cell => getComputedStyle(cell).opacity")).isEqualTo("0.45");
+        assertThat(confirm.textContent()).isEqualTo("Create and cost 1 item");
+        assertThat(confirm.isEnabled()).isTrue();
+
+        // an emptied box is not a 0: the browser asks for a value when the form is sent
+        page.fill("input[name=quantity-1001]", "");
+        assertThat(hauler.getAttribute("data-left-out")).isNull();
+        assertThat(confirm.textContent()).isEqualTo("Create and cost 2 items");
+
+        page.fill("input[name=quantity-1001]", "0");
+        page.fill("input[name=quantity-1002]", "0");
+        assertThat(confirm.textContent()).isEqualTo("Create and cost");
+        assertThat(confirm.isDisabled()).isTrue();
+
+        page.fill("input[name=quantity-1002]", "2");
+        page.click("#start-confirm");
+        page.waitForURL(java.util.regex.Pattern.compile(".*/projects/[0-9a-f-]{36}"));
+        assertThat(page.textContent("body")).contains("Test Component").doesNotContain("Test Hauler");
+    }
+
     @Test
     void choosingASellingBasisFillsInItsFeesAndTheyCanBeOverwritten() {
         page.click("#costing-section > summary");
