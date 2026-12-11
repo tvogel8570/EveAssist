@@ -20,13 +20,15 @@ import java.util.function.Function;
  * @param limit          how many item types to list. The page offers more.
  */
 public record BrowseFilter(String search, Set<Integer> categories, Set<Integer> groups, Set<UUID> characters, Set<Long> places,
-        Set<Integer> regions, Set<Held> held, long minTotal, Sort sort, boolean showCharacters, int limit) {
+        Set<Integer> regions, Set<Held> held, Set<Packaging> packaging, long minTotal, Sort sort, boolean showCharacters,
+        int limit) {
 
     public enum Sort { TOTAL, NAME, CATEGORY }
 
     /** A column that can be filtered. The name is the query parameter. */
     public enum Dimension {
-        CATEGORY("category"), GROUP("group"), CHARACTER("character"), PLACE("place"), REGION("region"), HOW("how");
+        CATEGORY("category"), GROUP("group"), CHARACTER("character"), PLACE("place"), REGION("region"), HOW("how"),
+        PACKAGING("packaging");
 
         public final String parameter;
 
@@ -44,6 +46,9 @@ public record BrowseFilter(String search, Set<Integer> categories, Set<Integer> 
         }
     }
 
+    /** The SDE category of ships. */
+    static final int SHIP_CATEGORY = 6;
+
     public static final int FIRST_PAGE = 100;
     static final int MOST_ITEMS = 1_000;
     private static final int MOST_VALUES = 200;
@@ -60,13 +65,14 @@ public record BrowseFilter(String search, Set<Integer> categories, Set<Integer> 
         places = Set.copyOf(places);
         regions = Set.copyOf(regions);
         held = Set.copyOf(held);
+        packaging = Set.copyOf(packaging);
         minTotal = Math.max(0, minTotal);
         limit = Math.min(MOST_ITEMS, Math.max(1, limit));
     }
 
     public static BrowseFilter none() {
-        return new BrowseFilter("", Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), 0, Sort.TOTAL, true,
-                FIRST_PAGE);
+        return new BrowseFilter("", Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), 0, Sort.TOTAL,
+                true, FIRST_PAGE);
     }
 
     /** Reads the request's parameters. Anything that does not parse is ignored. */
@@ -92,6 +98,7 @@ public record BrowseFilter(String search, Set<Integer> categories, Set<Integer> 
                 parseAll(values.apply("place"), Long::valueOf),
                 parseAll(values.apply("region"), Integer::valueOf),
                 parseAll(values.apply("how"), text -> Held.valueOf(text.toUpperCase(java.util.Locale.ROOT))),
+                parseAll(values.apply("packaging"), text -> Packaging.valueOf(text.toUpperCase(java.util.Locale.ROOT))),
                 values.apply("min").stream().findFirst().map(BrowseFilter::longOrZero).orElse(0L),
                 sort,
                 !formSent || !values.apply("chars").isEmpty(),
@@ -122,7 +129,7 @@ public record BrowseFilter(String search, Set<Integer> categories, Set<Integer> 
     /** True when nothing narrows the list. */
     public boolean unfiltered() {
         return search.isEmpty() && categories.isEmpty() && groups.isEmpty() && characters.isEmpty() && places.isEmpty()
-                && regions.isEmpty() && held.isEmpty() && minTotal == 0;
+                && regions.isEmpty() && held.isEmpty() && packaging.isEmpty() && minTotal == 0;
     }
 
     public BrowseFilter without(Dimension dimension) {
@@ -138,6 +145,7 @@ public record BrowseFilter(String search, Set<Integer> categories, Set<Integer> 
                 dimension == Dimension.PLACE ? (Set<Long>) values : places,
                 dimension == Dimension.REGION ? (Set<Integer>) values : regions,
                 dimension == Dimension.HOW ? (Set<Held>) values : held,
+                dimension == Dimension.PACKAGING ? (Set<Packaging>) values : packaging,
                 minTotal, sort, showCharacters, limit);
     }
 
@@ -147,18 +155,23 @@ public record BrowseFilter(String search, Set<Integer> categories, Set<Integer> 
                 Held.IMPOUNDED));
     }
 
+    /** Only ships that have been assembled, wherever they are. */
+    public BrowseFilter assembledShips() {
+        return with(Dimension.CATEGORY, Set.of(SHIP_CATEGORY)).with(Dimension.PACKAGING, Set.of(Packaging.ASSEMBLED));
+    }
+
     public BrowseFilter withMinimum(long minimum) {
-        return new BrowseFilter(search, categories, groups, characters, places, regions, held, minimum, sort,
+        return new BrowseFilter(search, categories, groups, characters, places, regions, held, packaging, minimum, sort,
                 showCharacters, limit);
     }
 
     BrowseFilter withoutMinimum() {
-        return new BrowseFilter(search, categories, groups, characters, places, regions, held, 0, sort, showCharacters,
-                limit);
+        return new BrowseFilter(search, categories, groups, characters, places, regions, held, packaging, 0, sort,
+                showCharacters, limit);
     }
 
     public BrowseFilter withLimit(int newLimit) {
-        return new BrowseFilter(search, categories, groups, characters, places, regions, held, minTotal, sort,
+        return new BrowseFilter(search, categories, groups, characters, places, regions, held, packaging, minTotal, sort,
                 showCharacters, newLimit);
     }
 
@@ -171,8 +184,9 @@ public record BrowseFilter(String search, Set<Integer> categories, Set<Integer> 
             case PLACE -> places;
             case REGION -> regions;
             case HOW -> held;
+            case PACKAGING -> packaging;
         };
-        return new TreeSet<>(chosen.stream().map(value -> value instanceof Held h ? h.name() : value.toString())
+        return new TreeSet<>(chosen.stream().map(value -> value instanceof Enum<?> e ? e.name() : value.toString())
                 .toList()).stream().toList();
     }
 

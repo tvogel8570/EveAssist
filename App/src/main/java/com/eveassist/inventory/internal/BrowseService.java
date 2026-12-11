@@ -107,7 +107,8 @@ public class BrowseService {
     private static String none(BrowseFilter filter) {
         var cleared = BrowseFilter.none();
         return new BrowseFilter("", cleared.categories(), cleared.groups(), cleared.characters(), cleared.places(),
-                cleared.regions(), cleared.held(), 0, filter.sort(), filter.showCharacters(), BrowseFilter.FIRST_PAGE)
+                cleared.regions(), cleared.held(), cleared.packaging(), 0, filter.sort(), filter.showCharacters(),
+                BrowseFilter.FIRST_PAGE)
                 .toQuery();
     }
 
@@ -144,6 +145,8 @@ public class BrowseService {
                         BrowseView.CharacterRef::name));
                 case HOW -> values.stream().collect(Collectors.toMap(Function.identity(),
                         value -> text("inventory.held." + value)));
+                case PACKAGING -> values.stream().collect(Collectors.toMap(Function.identity(),
+                        value -> text("inventory.packaging." + value)));
                 default -> queries.labels(ids, dimension, values);
             };
             var worded = values.stream().map(value -> names.getOrDefault(value, unknown(dimension, value))).toList();
@@ -276,6 +279,7 @@ public class BrowseService {
                     yield character == null ? facet.value() : character.name();
                 }
                 case HOW -> text("inventory.held." + facet.value());
+                case PACKAGING -> text("inventory.packaging." + facet.value());
                 case PLACE -> placeName(facet.label(), facet.value());
                 case REGION -> "0".equals(facet.value()) ? text("inventory.region.unknown") : facet.label();
                 default -> facet.label();
@@ -283,7 +287,8 @@ public class BrowseService {
             return new Choice(facet.value(), label, facet.itemTypes(), chosen.contains(facet.value()));
         }).filter(choice -> needle.isEmpty() || choice.label().toLowerCase(Locale.ROOT).contains(needle))
                 .sorted(Comparator.comparing(Choice::label, String.CASE_INSENSITIVE_ORDER)).toList();
-        return new FacetView(dimension.parameter, title, choices, dimension != Dimension.HOW,
+        return new FacetView(dimension.parameter, title, choices,
+                dimension != Dimension.HOW && dimension != Dimension.PACKAGING,
                 found.size() >= BrowseQueries.MOST_FACET_VALUES);
     }
 
