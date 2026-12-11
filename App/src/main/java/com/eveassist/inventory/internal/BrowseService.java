@@ -54,7 +54,7 @@ public class BrowseService {
      * their colours, and then the corporations by name, when the account has the Corporation assets feature on. The
      * name of the method is older than the corporations: it holds both, and the page says "holder" where it must.
      */
-    private Map<UUID, BrowseView.CharacterRef> characters(Viewer viewer) {
+    Map<UUID, BrowseView.CharacterRef> characters(Viewer viewer) {
         var sorted = linked.of(viewer).stream()
                 .sorted(Comparator.comparing(LinkedCharacter::linkedAt).thenComparingLong(LinkedCharacter::eveCharacterId))
                 .toList();
@@ -193,7 +193,7 @@ public class BrowseService {
         return dimension == Dimension.REGION && "0".equals(value) ? text("inventory.region.unknown") : value;
     }
 
-    private String placeName(String name, String id) {
+    String placeName(String name, String id) {
         if (name != null && !name.isBlank()) {
             return name;
         }
@@ -213,7 +213,9 @@ public class BrowseService {
         }
         var hangars = corporations.divisionNames(characters.values().stream().filter(BrowseView.CharacterRef::corporation)
                 .map(BrowseView.CharacterRef::id).toList());
-        return queries.where(characters.keySet().toArray(UUID[]::new), filter, typeId).stream().map(row -> {
+        var holders = characters.keySet().toArray(UUID[]::new);
+        var typeName = queries.typeName(typeId);
+        return queries.where(holders, filter, typeId).stream().map(row -> {
             var who = row.byCharacter().entrySet().stream().filter(e -> characters.containsKey(e.getKey()))
                     .sorted((a, b) -> Long.compare(b.getValue(), a.getValue()))
                     .map(e -> characters.get(e.getKey()).name() + " " + String.format(Locale.ROOT, "%,d", e.getValue()))
@@ -223,8 +225,26 @@ public class BrowseService {
             var place = placeName(row.placeName(), String.valueOf(row.locationId()));
             return new WhereLine(place, row.placeName() == null, row.regionName() == null ? "" : row.regionName(),
                     howHeld(row), row.held().name(), hangar(row.division(), row.byCharacter().keySet(), hangars), shown,
-                    row.total());
+                    row.total(), ships(row, typeName));
         }).toList();
+    }
+
+    /**
+     * The ships a line leads to: the assembled ships among its items, or else the ship that its items are fitted to or
+     * carried in. A ship without a name goes by its type.
+     */
+    private List<BrowseView.ShipLink> ships(BrowseQueries.WhereRow row, String typeName) {
+        if (!row.assembled().isEmpty()) {
+            return row.assembled().stream()
+                    .map(ship -> new BrowseView.ShipLink(ship.itemId(), ship.name().isEmpty() ? typeName : ship.name()))
+                    .toList();
+        }
+        if (row.inShip() && row.containerId() != null) {
+            var name = row.containerName();
+            return List.of(new BrowseView.ShipLink(row.containerId(),
+                    name == null || name.isEmpty() ? row.containerType() : name));
+        }
+        return List.of();
     }
 
     /**

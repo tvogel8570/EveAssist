@@ -10,8 +10,9 @@ enum Held {
     private static final Set<String> DELIVERY_FLAGS = Set.of("Deliveries", "CorpDeliveries", "CapsuleerDeliveries",
             "CorporationGoalDeliveries");
     private static final Set<String> SHIP_HOLDS = Set.of("Cargo", "DroneBay", "FighterBay", "FleetHangar", "ShipHangar",
-            "InfrastructureHangar", "FrigateEscapeBay");
-    private static final String[] FITTED_PREFIXES = {"HiSlot", "MedSlot", "LoSlot", "RigSlot", "SubSystem", "ServiceSlot"};
+            "InfrastructureHangar", "FrigateEscapeBay", "SubSystemBay");
+    /** {@code SubSystemSlot}, not {@code SubSystem}: a T3 cruiser's {@code SubSystemBay} holds spares, which are not fitted. */
+    private static final String[] FITTED_PREFIXES = {"HiSlot", "MedSlot", "LoSlot", "RigSlot", "SubSystemSlot", "ServiceSlot"};
 
     /**
      * Worked out from the item's location flag and how deep it is. Asset safety and deliveries are decided by the

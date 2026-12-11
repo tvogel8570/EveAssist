@@ -156,6 +156,9 @@
                       th:classappend="${line.heldCode == 'DELIVERIES'} ? 'text-warning font-semibold' : (${line.heldCode == 'ASSET_SAFETY' or line.heldCode == 'IMPOUNDED'} ? 'text-error font-semibold')"
                       th:text="${line.held}">in a hangar</span>
                 <span class="badge badge-sm badge-outline whitespace-pre" th:if="${!#strings.isEmpty(line.hangar)}" th:text="${line.hangar}">Production</span>
+                <!-- each assembled ship has a page: its fitting and what it carries -->
+                <a class="link whitespace-pre mr-2" data-ship-link th:each="ship : ${line.ships}"
+                   th:href="@{/inventory/ship/{id}(id=${ship.itemId})}" th:text="${ship.name}">Ship</a>
             </td>
             <td class="text-xs hidden md:table-cell" th:if="${showCharacters}" th:text="${line.characters}">Characters</td>
             <td class="num" th:text="${#numbers.formatInteger(line.total, 1, 'COMMA')}">1</td>

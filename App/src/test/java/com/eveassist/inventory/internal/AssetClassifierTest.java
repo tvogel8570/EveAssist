@@ -79,6 +79,23 @@ class AssetClassifierTest {
     }
 
     @Test
+    void aSpareSubsystemInTheBayIsInTheShipNotFitted() {
+        // as the real data has it: a Legion with its four subsystems fitted and a spare one in its subsystem bay
+        var assets = List.of(
+                item(10, 29986, STATION, "station", "Hangar"),
+                item(11, 45586, 10, "item", "SubSystemSlot0"),
+                item(12, 45590, 10, "item", "SubSystemSlot1"),
+                item(13, 45594, 10, "item", "SubSystemSlot2"),
+                item(14, 45598, 10, "item", "SubSystemSlot3"),
+                item(15, 45587, 10, "item", "SubSystemBay"));
+
+        for (long id = 11; id <= 14; id++) {
+            assertThat(placed(assets, id).held()).as("item %d", id).isEqualTo(Held.FITTED);
+        }
+        assertThat(placed(assets, 15).held()).isEqualTo(Held.IN_SHIP);
+    }
+
+    @Test
     void shipHoldsCountAsInAShip() {
         var assets = List.of(
                 item(10, 587, STATION, "station", "Hangar"),

@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One assembled ship: fitting and cargo</title>
+<style>
+:root{--bg:#1d232a;--panel:#232a33;--panel2:#2a323d;--line:#38424f;--text:#e6ebf2;--dim:#9aa7b8;--pri:#6d78f0;--ok:#35c28d;--warn:#e8b64a;--err:#ee6b7e;--r:8px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+.bar{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:#3a2f12;border-bottom:1px solid #6b5518;color:#f3d98a}
+.bar button{background:#2a2410;color:#f3d98a;border:1px solid #6b5518;border-radius:6px;padding:4px 10px;cursor:pointer}
+.bar button.on{background:#f3d98a;color:#2a2410}
+main{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 2px;white-space:pre}h3{font-size:15px;margin:0 0 6px}
+.dim{color:var(--dim)}.small{font-size:12px}
+.link{color:#aab2ff;cursor:pointer}
+.head{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;margin-bottom:12px}.head .grow{flex:1;min-width:14rem}
+.btn{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 12px;cursor:pointer;font:inherit}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;width:4.5rem}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:0 8px;font-size:12px;color:var(--dim);white-space:pre}
+.sec{display:flex;align-items:baseline;gap:8px;margin:0 0 6px}
+.sec h3{margin:0}
+.slots{font-size:12px;color:var(--dim)}
+.empty{color:var(--dim);font-style:italic}
+.charge{font-size:12px;color:var(--dim)}
+.charge b{color:#c9d3e0;font-weight:500}
+.sub{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding-top:10px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:800px){.cols{grid-template-columns:1fr}}
+.secrow td{background:var(--panel2);font-weight:600}
+.layout{display:none}.layout.on{display:block}
+.eft{white-space:pre;font:12px/1.5 ui-monospace,monospace;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;display:none}
+.where{background:#1a2027;border:1px solid var(--line);border-radius:var(--r);padding:10px;margin-bottom:14px}
+.where table{font-size:13px}
+.about{max-width:1100px;margin:0 auto;padding:0 16px 28px}
+.about h3{margin-top:14px}.about li{margin-bottom:4px}
+.about table td{vertical-align:top}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Mockup, fake data</b>
+  <span style="width:14px"></span><span>Layout:</span>
+  <button data-v="a">A One column, like the fitting window</button>
+  <button data-v="b">B Fitting | holds side by side (chosen)</button>
+  <button data-v="c">C One table, section rows</button>
+  <span style="width:14px"></span>
+  <label><input type="checkbox" id="layout-changed"> example: a ship fitted beyond its slots</label>
+</div>
+
+<main>
+  <p class="small dim" style="margin:0 0 6px">How the page is reached: the Inventory's place drill-down, opened on <b>Vexor Navy Issue</b></p>
+  <div class="where">
+    <table>
+      <thead><tr><th>Where</th><th>Region</th><th>How</th><th>Characters</th><th class="n">Units</th></tr></thead>
+      <tbody>
+        <tr><td>Jita IV - Moon 4 - Caldari Navy Assembly Plant</td><td class="dim">The Forge</td>
+          <td><span class="chip">assembled</span> <span class="link">  Ratting VNI</span>, <span class="link">VNI (no name)</span></td><td class="small">Ava Tenroth</td><td class="n">2</td></tr>
+        <tr><td>Amarr VIII (Oris) - Emperor Family Academy</td><td class="dim">Domain</td>
+          <td><span class="chip">in a hangar</span></td><td class="small">Ava Tenroth</td><td class="n">1</td></tr>
+      </tbody>
+    </table>
+    <p class="small dim" style="margin:6px 0 0">Each assembled ship is named in its line and links to its page. A packaged ship has no page: it holds nothing. Items fitted to or carried in a ship would link the same way from their own drill-down ("fitted to <span class="link">  Ratting VNI</span>").</p>
+  </div>
+
+  <p class="small dim" style="margin:0 0 6px"><span class="link">← Inventory</span> › Jita IV - Moon 4 - Caldari Navy Assembly Plant</p>
+  <div class="head">
+    <div class="grow"><span class="dim small">ASSEMBLED SHIP</span><br><h1>  Ratting VNI</h1>
+      <p class="dim small" style="margin:0">Vexor Navy Issue · Cruiser · Ava Tenroth · Jita IV - Moon 4 - Caldari Navy Assembly Plant, in a hangar</p>
+      <p class="dim small" style="margin:0">Assets as of 2026-12-11 09:42 UTC</p></div>
+    <button class="btn" id="copy-eft">Copy as EFT text</button>
+  </div>
+  <div class="eft" id="eft"></div>
+
+  <div class="layout" id="v-a"></div>
+  <div class="layout" id="v-b"></div>
+  <div class="layout" id="v-c"></div>
+</main>
+
+<div class="about">
+  <h3>What each layout means</h3>
+  <table>
+    <tr><td style="width:15rem"><b>A One column</b></td><td>The sections one under another in the game's order: High, Medium, Low, Rig, Subsystem, then Drones, the other holds and Cargo. Reads like the fitting window and like an EFT paste. Cargo is grouped by category with small headings. Simplest to build and works the same on a phone. A ship with a big cargo pushes the cargo far down, below the fitting.</td></tr>
+    <tr><td><b>B Side by side</b><br><span class="small" style="color:var(--ok)">chosen by the developer</span></td><td>Fitting on the left, everything the ship carries on the right, so both are in view on a wide screen. Same sections as A. On a narrow screen it falls back to A. The two columns are often very unequal in height (a hauler has five modules and forty cargo lines).</td></tr>
+    <tr><td><b>C One table</b></td><td>One table like the inventory list, with a shaded row per section and a Category column. Densest, and the same look as the Inventory page. Charges are their own lines under the module rather than a note beside it. Less like the game.</td></tr>
+  </table>
+  <h3>The same in every layout</h3>
+  <ul>
+    <li>Same-type modules in a section merge ("2x"). A module with a loaded charge merges only with the same module holding the same charge; ESI gives the charge the same slot flag as its launcher, so the two are told apart by category.</li>
+    <li><b>Holds show the volume they hold, not their capacity</b> (decided by the developer). The SDE has each hull's base
+      capacity, but the game's real capacity also depends on the pilot's skills, cargo modules and rigs, and for T3 cruisers on
+      their subsystems: in the real data some holds held more than the base. Packaged items count their packaged volume.
+      <b>To consider:</b> whether to add capacity once EveAssist reads a character's skills (#71) and can apply the
+      fitted modules, so that "used / capacity" would be right rather than a hull figure.</li>
+    <li><b>Slot counts and empty slots</b> (decided by the developer): each rack shows "fitted / slots" and a line for its empty slots. The slots
+      are the hull's from the SDE (<code>hiSlots</code>, <code>medSlots</code>, <code>lowSlots</code>, <code>rigSlots</code>); for a T3 cruiser
+      the fitted subsystems' <code>hiSlotModifier</code>, <code>medSlotModifier</code> and <code>lowSlotModifier</code> are added. Skills and
+      modules do not change slot counts.</li>
+    <li><b>When the counts do not hold</b>, the ship shows only what is fitted, with a note (the checkbox in the bar shows this). In the real
+      data 17 of 456 assembled ships, one of them a Tengu, have more modules in a rack than the SDE's slots, e.g. a Rifter with 4 highs and
+      3 lows where the SDE says 3 and 4. Most likely their fits are older than a slot rebalance; not yet checked in game.</li>
+    <li>Tactical destroyer modes (flag <code>HiddenModifiers</code>) and the spare subsystems in a <code>SubSystemBay</code> are in the real data (not on this Vexor). Modes are hidden (decided by the developer). Spare subsystems in the bay are a hold like Drones, in the right column.</li>
+    <li>Containers in the cargo show their contents under the container's name, one level deep.</li>
+    <li><b>Copy as EFT text</b> is not part of #125: it is issue #128, built after this page. It gives the fitting as the text Pyfa and the game import.</li>
+    <li>An empty ship with no name in ESI shows its type as the heading ("Vexor Navy Issue"), unless the name lookup is widened.</li>
+  </ul>
+</div>
+
+<script>
+// Fake data, as the server would hand it over: sections in the game's order, modules already merged.
+const FIT = [
+  {key:'high', title:'High power', slots:4, rows:[
+    {q:3, name:'Heavy Neutron Blaster II', charge:'Caldari Navy Antimatter Charge M', chargeQ:3, cat:'Module'},
+    {q:1, name:'Small Energy Neutralizer II', cat:'Module'}]},
+  {key:'med', title:'Medium power', slots:4, rows:[
+    {q:1, name:'50MN Y-T8 Compact Microwarpdrive', cat:'Module'},
+    {q:1, name:'Large Cap Battery II', cat:'Module'},
+    {q:1, name:'Sensor Booster II', charge:'Targeting Range Script', chargeQ:1, cat:'Module'}]},
+  {key:'low', title:'Low power', slots:5, rows:[
+    {q:2, name:'Drone Damage Amplifier II', cat:'Module'},
+    {q:1, name:'Damage Control II', cat:'Module'},
+    {q:2, name:'1600mm Steel Plates II', cat:'Module'}]},
+  {key:'rig', title:'Rig slot', slots:3, rows:[
+    {q:2, name:'Medium Trimark Armor Pump I', cat:'Module'},
+    {q:1, name:'Medium Auxiliary Nano Pump I', cat:'Module'}]},
+];
+const HOLDS = [
+  {key:'drones', title:'Drones', m3:85, groups:[{cat:null, rows:[
+    {q:5, name:'Hammerhead II', cat:'Drone'},
+    {q:5, name:'Hobgoblin II', cat:'Drone'},
+    {q:2, name:'Salvage Drone I', cat:'Drone'}]}]},
+  {key:'cargo', title:'Cargo', m3:251.3, groups:[
+    {cat:'Charges', rows:[
+      {q:4000, name:'Caldari Navy Antimatter Charge M', cat:'Charge'},
+      {q:2000, name:'Void M', cat:'Charge'},
+      {q:1, name:'Scan Resolution Script', cat:'Charge'}]},
+    {cat:'Modules', rows:[
+      {q:1, name:'Medium Armor Repairer II', cat:'Module'}]},
+    {cat:'Deployables', rows:[
+      {q:1, name:'Mobile Tractor Unit', cat:'Deployable'}]},
+    {cat:'Filaments', rows:[
+      {q:3, name:'Calm Exotic Filament', cat:'Celestial'}]},
+    {cat:'Containers', rows:[
+      {q:1, name:'  Loot', cat:'Container', contents:[
+        {q:12, name:'Metal Scraps', cat:'Commodity'},
+        {q:2, name:'Heavy Neutron Blaster I', cat:'Module'}]}]},
+  ]},
+];
+const SHIP = {name:'  Ratting VNI', type:'Vexor Navy Issue'};
+
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const qty = q => q.toLocaleString('en-US');
+const showEmpty = () => !document.getElementById('layout-changed').checked;
+const slotNote = () => showEmpty() ? '' : `<p class="small" style="margin:0 0 10px;color:var(--warn)">Slot counts are not shown for this ship: it has more modules in a rack than the hull has slots in the SDE, probably because the ship's slots changed in a game update after it was fitted.</p>`;
+const fitted = s => s.rows.reduce((a, r) => a + r.q, 0);
+
+function chargeNote(r){ return r.charge ? `<div class="charge">loaded: <b>${esc(r.charge)}</b>${r.chargeQ > 1 ? ' in each' : ''}</div>` : ''; }
+function rowsTable(rows, withCharge){
+  return `<table>${rows.map(r => `<tr><td class="n">${qty(r.q)}x</td><td style="white-space:pre">${esc(r.name)}${withCharge ? chargeNote(r) : ''}${
+    r.contents ? `<table style="margin-top:4px">${r.contents.map(c => `<tr><td class="n">${qty(c.q)}x</td><td>${esc(c.name)}</td></tr>`).join('')}</table>` : ''}</td></tr>`).join('')}</table>`;
+}
+function emptyRows(s){
+  const free = s.slots - fitted(s);
+  return showEmpty() && free > 0 ? `<table><tr><td class="n"></td><td class="empty">${free} empty</td></tr></table>` : '';
+}
+function fitSection(s){
+  return `<div class="card"><div class="sec"><h3>${s.title}</h3>${showEmpty() ? `<span class="slots">${fitted(s)} / ${s.slots}</span>` : ''}</div>${rowsTable(s.rows, true)}${emptyRows(s)}</div>`;
+}
+const DISCLAIMER = 'Volume of what the hold contains. Skills and fitted modules are not considered, so the hold\'s capacity is not shown.';
+const volume = h => `<span class="slots" title="${DISCLAIMER}" style="cursor:help;border-bottom:1px dotted var(--dim)">${h.m3.toLocaleString('en-US')} m³ used</span>`;
+const note = `<p class="small dim" style="margin:-4px 0 12px">m³ used is the volume of what each hold contains. Skills and fitted modules are not considered, so capacity is not shown.</p>`;
+function holdSection(h){
+  return `<div class="card"><div class="sec"><h3>${h.title}</h3>${volume(h)}</div>${h.groups.map(g =>
+    (g.cat ? `<div class="sub">${g.cat}</div>` : '') + rowsTable(g.rows, false)).join('')}</div>`;
+}
+
+function renderA(){ return slotNote() + FIT.map(fitSection).join('') + HOLDS.map(holdSection).join('') + note; }
+function renderB(){ return slotNote() + `<div class="cols"><div>${FIT.map(fitSection).join('')}</div><div>${HOLDS.map(holdSection).join('')}${note}</div></div>`; }
+function renderC(){
+  let body = '';
+  for (const s of FIT){
+    body += `<tr class="secrow"><td colspan="3">${s.title} ${showEmpty() ? `<span class="slots">${fitted(s)} / ${s.slots}</span>` : ''}</td></tr>`;
+    for (const r of s.rows){
+      body += `<tr><td class="n">${qty(r.q)}</td><td>${esc(r.name)}</td><td class="dim">${r.cat}</td></tr>`;
+      if (r.charge) body += `<tr><td class="n dim">${qty(r.chargeQ)}</td><td class="dim" style="padding-left:24px">↳ ${esc(r.charge)}</td><td class="dim">Charge</td></tr>`;
+    }
+    const free = s.slots - fitted(s);
+    if (showEmpty() && free > 0) body += `<tr><td></td><td class="empty">${free} empty</td><td></td></tr>`;
+  }
+  for (const h of HOLDS){
+    body += `<tr class="secrow"><td colspan="3">${h.title} ${volume(h)}</td></tr>`;
+    for (const g of h.groups) for (const r of g.rows){
+      body += `<tr><td class="n">${qty(r.q)}</td><td style="white-space:pre">${esc(r.name)}</td><td class="dim">${r.cat}</td></tr>`;
+      for (const c of r.contents || []) body += `<tr><td class="n dim">${qty(c.q)}</td><td class="dim" style="padding-left:24px">↳ ${esc(c.name)}</td><td class="dim">${c.cat}</td></tr>`;
+    }
+  }
+  return slotNote() + `<div class="card" style="padding:0"><table><thead><tr><th class="n">Qty</th><th>Item</th><th>Category</th></tr></thead><tbody>${body}</tbody></table></div>${note}`;
+}
+
+function eft(){
+  const lines = [`[${SHIP.type}, ${SHIP.name.trim()}]`];
+  for (const key of ['low','med','high','rig']){
+    const s = FIT.find(x => x.key === key);
+    for (const r of s.rows) for (let i = 0; i < r.q; i++) lines.push(r.charge ? `${r.name}, ${r.charge}` : r.name);
+    lines.push('');
+  }
+  for (const r of HOLDS[0].groups[0].rows) lines.push(`${r.name} x${r.q}`);
+  return lines.join('\n');
+}
+
+let current = 'a';
+function show(v){
+  current = v;
+  document.querySelectorAll('.bar button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  for (const x of ['a','b','c']){
+    const el = document.getElementById('v-' + x);
+    el.classList.toggle('on', x === v);
+    el.innerHTML = x === v ? {a:renderA, b:renderB, c:renderC}[x]() : '';
+  }
+}
+document.querySelectorAll('.bar button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+document.getElementById('layout-changed').addEventListener('change', () => show(current));
+document.getElementById('copy-eft').addEventListener('click', () => {
+  const box = document.getElementById('eft');
+  box.textContent = eft();
+  box.style.display = box.style.display === 'block' ? 'none' : 'block';
+});
+show('b');
+</script>
+</body>
+</html>
