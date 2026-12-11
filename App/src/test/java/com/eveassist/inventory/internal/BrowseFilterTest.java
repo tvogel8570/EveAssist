@@ -35,7 +35,7 @@ class BrowseFilterTest {
         var one = UUID.randomUUID();
         var filter = BrowseFilter.parse(params("category", "6", "category", "7", "group", "25", "character", one.toString(),
                 "place", "60003760", "region", "10000002", "how", "fitted", "how", "IN_SHIP", "min", "1000",
-                "q", " tritanium ", "sort", "name", "ui", "1", "chars", "1"));
+                "packaging", "assembled", "q", " tritanium ", "sort", "name", "ui", "1", "chars", "1"));
 
         assertThat(filter.categories()).containsExactlyInAnyOrder(6, 7);
         assertThat(filter.groups()).containsExactly(25);
@@ -43,6 +43,7 @@ class BrowseFilterTest {
         assertThat(filter.places()).containsExactly(60003760L);
         assertThat(filter.regions()).containsExactly(10000002);
         assertThat(filter.held()).containsExactlyInAnyOrder(Held.FITTED, Held.IN_SHIP);
+        assertThat(filter.packaging()).containsExactly(Packaging.ASSEMBLED);
         assertThat(filter.minTotal()).isEqualTo(1000);
         assertThat(filter.search()).isEqualTo("tritanium");
         assertThat(filter.sort()).isEqualTo(BrowseFilter.Sort.NAME);
@@ -52,12 +53,13 @@ class BrowseFilterTest {
     @Test
     void valuesThatDoNotParseAreDroppedAndNothingFails() {
         var filter = BrowseFilter.parse(params("category", "x", "category", "6", "character", "not-a-uuid", "place", "",
-                "how", "nonsense", "min", "-5", "sort", "bogus", "limit", "abc"));
+                "how", "nonsense", "packaging", "boxed", "min", "-5", "sort", "bogus", "limit", "abc"));
 
         assertThat(filter.categories()).containsExactly(6);
         assertThat(filter.characters()).isEmpty();
         assertThat(filter.places()).isEmpty();
         assertThat(filter.held()).isEmpty();
+        assertThat(filter.packaging()).isEmpty();
         assertThat(filter.minTotal()).isZero();
         assertThat(filter.sort()).isEqualTo(BrowseFilter.Sort.TOTAL);
         assertThat(filter.limit()).isEqualTo(BrowseFilter.FIRST_PAGE);
@@ -92,12 +94,13 @@ class BrowseFilterTest {
     void theQueryStringRoundTripsAndIsSteady() {
         var one = UUID.fromString("11111111-1111-1111-1111-111111111111");
         var filter = BrowseFilter.parse(params("category", "7", "category", "6", "character", one.toString(),
-                "how", "fitted", "q", "a&b c", "min", "5", "sort", "category", "ui", "1", "chars", "1"));
+                "how", "fitted", "packaging", "packaged", "q", "a&b c", "min", "5", "sort", "category", "ui", "1",
+                "chars", "1"));
 
         var query = filter.toQuery();
 
-        assertThat(query).isEqualTo("ui=1&q=a%26b+c&category=6&category=7&character=" + one + "&how=FITTED&min=5"
-                + "&sort=category&chars=1");
+        assertThat(query).isEqualTo("ui=1&q=a%26b+c&category=6&category=7&character=" + one + "&how=FITTED"
+                + "&packaging=PACKAGED&min=5&sort=category&chars=1");
         assertThat(roundTrip(query)).isEqualTo(query);
     }
 
@@ -124,5 +127,17 @@ class BrowseFilterTest {
         assertThat(filter.withoutMinimum().minTotal()).isZero();
         assertThat(filter.withoutMinimum().search()).isEqualTo("ore");
         assertThat(filter.with(Dimension.GROUP, Set.of(1, 2)).groups()).containsExactlyInAnyOrder(1, 2);
+    }
+
+    @Test
+    void theAssembledShipsShortcutChoosesShipsThatAreAssembledAndKeepsTheRest() {
+        var filter = BrowseFilter.parse(params("category", "4", "region", "10000002", "q", "raven"));
+
+        var ships = filter.assembledShips();
+
+        assertThat(ships.categories()).containsExactly(BrowseFilter.SHIP_CATEGORY);
+        assertThat(ships.packaging()).containsExactly(Packaging.ASSEMBLED);
+        assertThat(ships.regions()).containsExactly(10000002);
+        assertThat(ships.search()).isEqualTo("raven");
     }
 }

@@ -77,6 +77,9 @@ class BrowseQueries {
             LEFT JOIN sde."invTypes" cty ON cty."typeID" = a.container_type_id
             """;
 
+    /** An item's {@link Packaging}, by name. */
+    private static final String PACKAGING = "CASE WHEN a.is_singleton THEN 'ASSEMBLED' ELSE 'PACKAGED' END";
+
     private final JdbcClient jdbc;
 
     BrowseQueries(JdbcClient jdbc) {
@@ -120,6 +123,10 @@ class BrowseQueries {
         if (skip != Dimension.HOW && !filter.held().isEmpty()) {
             conditions.add("a.held = ANY(:held)");
             params.put("held", filter.held().stream().map(Enum::name).toArray(String[]::new));
+        }
+        if (skip != Dimension.PACKAGING && filter.packaging().size() == 1) {
+            // both values chosen is the same as none
+            conditions.add(filter.packaging().contains(Packaging.ASSEMBLED) ? "a.is_singleton" : "NOT a.is_singleton");
         }
         return new Where(" WHERE " + String.join(" AND ", conditions), params);
     }
@@ -239,8 +246,8 @@ class BrowseQueries {
     static final int MOST_FACET_VALUES = 500;
 
     /**
-     * With a search, only values whose name contains it are returned. The names of characters and ways of holding are
-     * not in the database, so the caller searches those.
+     * With a search, only values whose name contains it are returned. The names of characters, ways of holding and
+     * packaging are not in the database, so the caller searches those.
      */
     List<Facet> facet(UUID[] characters, Dimension dimension, BrowseFilter filter, String search) {
         var where = where(characters, filter, dimension);
@@ -262,8 +269,10 @@ class BrowseQueries {
             case PLACE -> new String[] {"a.root_location_id::text", "COALESCE(" + PLACE_NAME + ", '')"};
             case REGION -> new String[] {REGION_ID + "::text", "COALESCE(rg.\"regionName\", '')"};
             case HOW -> new String[] {"a.held", "a.held"};
+            case PACKAGING -> new String[] {PACKAGING, PACKAGING};
         };
-        var named = dimension != Dimension.CHARACTER && dimension != Dimension.HOW;
+        var named = dimension != Dimension.CHARACTER && dimension != Dimension.HOW
+                && dimension != Dimension.PACKAGING;
         var having = "";
         if (named && search != null && !search.isBlank()) {
             having = " HAVING min(" + columns[1] + ") ILIKE :search";
@@ -303,7 +312,7 @@ class BrowseQueries {
                     .param("ids", values.toArray(String[]::new))
                     .query((rs, row) -> labels.put(rs.getString("id"), rs.getString("label"))).list();
             default -> {
-                // characters and ways of holding are named by the caller
+                // characters, ways of holding and packaging are named by the caller
             }
         }
         return labels;
