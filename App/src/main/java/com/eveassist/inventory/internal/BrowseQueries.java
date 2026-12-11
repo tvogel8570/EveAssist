@@ -1,6 +1,8 @@
 package com.eveassist.inventory.internal;
 
 import com.eveassist.inventory.internal.BrowseFilter.Dimension;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -30,9 +32,16 @@ class BrowseQueries {
 
     /** One place an item type is held, how, and by whom. */
     record WhereRow(long locationId, String placeName, String placeKind, String regionName, Held held,
-            Integer division, Long containerId, String containerName, String containerType,
-            Map<UUID, Long> byCharacter, long total) {
+            Integer division, Long containerId, String containerName, String containerType, boolean inShip,
+            Map<UUID, Long> byCharacter, long total, List<Assembled> assembled) {
     }
+
+    /** One assembled ship among a line's items; {@code name} is empty when the player gave it none. */
+    record Assembled(long itemId, String name) {
+    }
+
+    /** True for a row that is an assembled ship. */
+    private static final String ASSEMBLED_SHIP = "cat.\"categoryID\" = 6 AND a.is_singleton";
 
     /** One value of a column that can be filtered, and how many item types it would leave. */
     record Facet(String value, String label, int itemTypes) {
@@ -199,6 +208,12 @@ class BrowseQueries {
                 .single();
     }
 
+    /** The SDE's name of a type, empty when it has none. */
+    String typeName(int typeId) {
+        return jdbc.sql("SELECT \"typeName\" FROM sde.\"invTypes\" WHERE \"typeID\" = :type")
+                .param("type", typeId).query(String.class).optional().orElse("");
+    }
+
     /** Where one item type is, within the filter: one row for each place and way of holding. */
     List<WhereRow> where(UUID[] characters, BrowseFilter filter, int typeId) {
         var where = where(characters, filter, null);
@@ -207,7 +222,13 @@ class BrowseQueries {
         var rows = jdbc.sql("SELECT a.root_location_id, " + PLACE_NAME + " AS place_name, " + PLACE_KIND
                         + " AS place_kind, rg.\"regionName\" AS region_name, a.held, a.division, a.holder_id, "
                         + "a.container_id, ct.name AS container_name, cty.\"typeName\" AS container_type, "
-                        + "sum(a.quantity) AS quantity " + FROM + CONTAINER_JOINS + where.sql()
+                        + "sum(a.quantity) AS quantity, "
+                        + "array_agg(a.item_id ORDER BY a.name, a.item_id) FILTER (WHERE " + ASSEMBLED_SHIP + ") AS ships, "
+                        + "array_agg(COALESCE(a.name, '') ORDER BY a.name, a.item_id) FILTER (WHERE " + ASSEMBLED_SHIP
+                        + ") AS ship_names, "
+                        + "EXISTS (SELECT 1 FROM sde.\"invGroups\" cg WHERE cg.\"groupID\" = min(cty.\"groupID\") "
+                        + "AND cg.\"categoryID\" = 6) AS in_ship "
+                        + FROM + CONTAINER_JOINS + where.sql()
                         + " AND a.type_id = :type "
                         + "GROUP BY a.root_location_id, place_name, place_kind, region_name, a.held, a.division, "
                         + "a.holder_id, a.container_id, ct.name, cty.\"typeName\"")
@@ -216,7 +237,8 @@ class BrowseQueries {
                         rs.getString("place_kind"), rs.getString("region_name"), Held.valueOf(rs.getString("held")),
                         rs.getObject("holder_id", UUID.class), rs.getLong("quantity"),
                         (Integer) rs.getObject("division"), (Long) rs.getObject("container_id"),
-                        rs.getString("container_name"), rs.getString("container_type")})
+                        rs.getString("container_name"), rs.getString("container_type"), rs.getBoolean("in_ship"),
+                        assembled(rs)})
                 .list();
         var grouped = new LinkedHashMap<String, WhereRow>();
         for (var r : rows) {
@@ -226,11 +248,30 @@ class BrowseQueries {
             var existing = grouped.get(key);
             var by = existing == null ? new LinkedHashMap<UUID, Long>() : new LinkedHashMap<>(existing.byCharacter());
             by.merge((UUID) r[5], (Long) r[6], Long::sum);
+            var assembled = new ArrayList<Assembled>(existing == null ? List.of() : existing.assembled());
+            @SuppressWarnings("unchecked")
+            var found = (List<Assembled>) r[12];
+            assembled.addAll(found);
             grouped.put(key, new WhereRow((Long) r[0], (String) r[1], (String) r[2], (String) r[3], (Held) r[4],
-                    (Integer) r[7], (Long) r[8], (String) r[9], (String) r[10], by,
-                    by.values().stream().mapToLong(Long::longValue).sum()));
+                    (Integer) r[7], (Long) r[8], (String) r[9], (String) r[10], (Boolean) r[11], by,
+                    by.values().stream().mapToLong(Long::longValue).sum(), assembled));
         }
         return grouped.values().stream().sorted((x, y) -> Long.compare(y.total(), x.total())).toList();
+    }
+
+    /** The two arrays of {@link #where}, null when a line has no assembled ship, as a list. */
+    private static List<Assembled> assembled(ResultSet rs) throws SQLException {
+        var ids = rs.getArray("ships");
+        if (ids == null) {
+            return List.of();
+        }
+        var items = (Long[]) ids.getArray();
+        var names = (String[]) rs.getArray("ship_names").getArray();
+        var ships = new ArrayList<Assembled>(items.length);
+        for (int i = 0; i < items.length; i++) {
+            ships.add(new Assembled(items[i], names[i]));
+        }
+        return ships;
     }
 
     /**

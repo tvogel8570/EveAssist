@@ -278,3 +278,20 @@ INSERT INTO sde."dgmTypeAttributes" VALUES
 INSERT INTO sde."dgmTypeAttributes" VALUES
     (35825, 1547, NULL, 2), (35826, 1547, NULL, 3), (35827, 1547, NULL, 4), (35832, 1547, NULL, 2), (35835, 1547, NULL, 2),
     (35836, 1547, NULL, 3), (43729, 1547, NULL, 3), (46496, 1547, NULL, 3), (45640, 1547, NULL, 2), (47883, 1547, NULL, 3);
+
+-- The page for one ship: its categories, a strategic cruiser, and a module, a charge, a drone, a subsystem and a
+-- container to put in a ship. Test Hauler (1001) has two high, one medium and one low slot. All are unpublished, so
+-- that no list of what can be built or sold changes.
+INSERT INTO sde."invCategories" VALUES (2, 'Celestial'), (7, 'Module'), (8, 'Charge'), (18, 'Drone'), (32, 'Subsystem');
+INSERT INTO sde."invGroups" VALUES (99001, 7, 'Hybrid Weapon'), (99002, 8, 'Hybrid Charge'), (99003, 18, 'Combat Drone'),
+    (99004, 32, 'Offensive Systems'), (99005, 2, 'Cargo Container'), (99006, 6, 'Strategic Cruiser');
+INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published, volume, "packagedVolume") VALUES
+    (990001, 99001, 'Test Blaster', false, 10, 5),
+    (990002, 99002, 'Test Antimatter', false, 0.5, 0.5),
+    (990003, 99003, 'Test Drone', false, 25, 10),
+    (990004, 99004, 'Test Offensive Subsystem', false, 40, 40),
+    (990005, 99005, 'Test Container', false, 1000, 10),
+    (990010, 99006, 'Test Strategic Cruiser', false, 92000, 5000);
+INSERT INTO sde."dgmTypeAttributes" VALUES
+    (1001, 14, 2, NULL), (1001, 13, 1, NULL), (1001, 12, NULL, 1.0),
+    (990010, 1137, 3, NULL), (990004, 1374, NULL, 7.0);
