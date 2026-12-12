@@ -281,6 +281,10 @@ class InventoryController {
         model.addAttribute("needAttentionNames", namesIn(statuses, AssetFetcher.Phase.NEEDS_REAUTHORIZATION,
                 AssetFetcher.Phase.MISSING_SCOPE));
         model.addAttribute("running", fetcher.anyRunning(viewer) || corporationFetcher.anyRunning(viewer));
+        // when a Refresh can first find new character assets: the earliest of the characters, not one line each
+        var next = fetcher.nextDataAt(viewer);
+        model.addAttribute("nextDataAt", next.map(UTC::format).orElse(null));
+        model.addAttribute("dataDue", next.isPresent() && !next.get().isAfter(java.time.Instant.now()));
         var corporations = corporationFetcher.status(viewer);
         model.addAttribute("corporationsOn", corporationFetcher.enabled(viewer));
         model.addAttribute("corporationRows", corporations.stream()

@@ -292,6 +292,11 @@ class HttpEsiClient implements EsiClient {
     }
 
     @Override
+    public Optional<Instant> characterAssetsExpire(long eveCharacterId) {
+        return cache.find("characters/%d/assets".formatted(eveCharacterId)).map(EsiCache.Entry::expires);
+    }
+
+    @Override
     public void forgetCharacter(long eveCharacterId) {
         // the trailing slash keeps characters/123/ from matching characters/1234/
         cache.forgetPrefix("characters/%d/".formatted(eveCharacterId));

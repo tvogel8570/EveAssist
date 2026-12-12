@@ -96,6 +96,40 @@ class InventoryPageIT extends IntegrationTest {
     }
 
     @Test
+    void saysWhenEveWillNextHaveNewAssetsAsTheEarliestOfTheCharacters() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var later = link(viewer, "Later One", "ACTIVE", ASSETS);
+        var sooner = link(viewer, "Sooner One", "ACTIVE", ASSETS);
+        var first = java.time.Instant.now().plusSeconds(1800).truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        esi.assetsOf(later, List.of());
+        esi.assetsExpireAt(later, first.plusSeconds(1800));
+        esi.assetsOf(sooner, List.of());
+        esi.assetsExpireAt(sooner, first);
+        mvc.perform(get("/inventory/status").param("start", "1").with(signedInAs(sub)));
+        awaitIdle(viewer);
+
+        var page = mvc.perform(get("/inventory/status").with(signedInAs(sub)))
+                .andReturn().getResponse().getContentAsString();
+        var shown = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+                .withZone(java.time.ZoneOffset.UTC).format(first);
+        assertThat(page).contains("id=\"next-data\"", "until " + shown + " UTC").doesNotContain("??");
+
+        esi.assetsExpireAt(sooner, java.time.Instant.now().minusSeconds(5));
+        mvc.perform(get("/inventory/status").with(signedInAs(sub)))
+                .andExpect(content().string(containsString("EVE may have newer assets now")));
+    }
+
+    @Test
+    void saysNothingAboutTheNextTimeWhenNoCharacterCanBeFetched() throws Exception {
+        var sub = newSub();
+        link(viewerFor(sub), "Refused One", "NEEDS_REAUTHORIZATION", ASSETS);
+
+        mvc.perform(get("/inventory/status").with(signedInAs(sub)))
+                .andExpect(content().string(not(containsString("next-data"))));
+    }
+
+    @Test
     void saysHowManyStructuresHaveANameOnlyWhenThereAreStructures() throws Exception {
         var sub = newSub();
         var viewer = viewerFor(sub);
