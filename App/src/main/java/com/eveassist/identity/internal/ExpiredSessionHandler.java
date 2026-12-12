@@ -14,7 +14,8 @@ import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 
 /**
  * Sends a signed-out request to sign-in. An htmx request is told to go there, so the sign-in page is not swapped into a
- * fragment. An ended session usually shows up as a refused CSRF token, before the request is seen as signed out.
+ * fragment. An ended session usually shows up as a refused CSRF token, before the request is seen as signed out, and that goes to
+ * sign-in too, whether it came from htmx or from a plain form.
  */
 class ExpiredSessionHandler implements AuthenticationEntryPoint, AccessDeniedHandler {
 
@@ -44,8 +45,9 @@ class ExpiredSessionHandler implements AuthenticationEntryPoint, AccessDeniedHan
             throws IOException, ServletException {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         boolean signedOut = authentication == null || authentication instanceof AnonymousAuthenticationToken;
-        if (isHtmxRequest(request) && signedOut) {
-            redirect(response);
+        if (signedOut) {
+            // a plain form post too, such as the Refresh button: its page sat open while the session ended
+            commence(request, response, null);
         } else {
             otherwise.handle(request, response, e);
         }
