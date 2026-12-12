@@ -64,6 +64,15 @@ class InventoryPageIT extends IntegrationTest {
     }
 
     @Test
+    void aSignedOutRefreshFormPostGoesToSignInAndNotToAnErrorPage() throws Exception {
+        // the session ended while the page sat open: the form still carries its old token, and the browser sends no htmx header
+        mvc.perform(post("/inventory/refresh").param("_csrf", "a-token-of-the-ended-session"))
+                .andExpect(status().isFound())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .redirectedUrl("/oauth2/authorization/keycloak"));
+    }
+
+    @Test
     void showsAnEmptyStateWithNoCharacters() throws Exception {
         var sub = newSub();
         viewerFor(sub);
