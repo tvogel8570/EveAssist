@@ -96,7 +96,12 @@ server:
   port: 7444
   servlet:
     session:
+      # Signed in until the user signs out, as other EVE tools do, so a session lasts 30 days from the last
+      # request, and the cookie outlives the browser. Spring Session reads the same timeout. Keycloak's own clock does not
+      # end this session: the app keeps no Keycloak token (see identity-and-tokens.md, Sessions).
+      timeout: 30d
       cookie:
+        max-age: 30d
         http-only: true
         secure: true
         same-site: lax

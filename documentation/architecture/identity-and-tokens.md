@@ -47,6 +47,12 @@ Status: **agreed** (follows from the requirements).
 - The browser holds one session cookie: `HttpOnly`, `Secure`, `SameSite=Lax`. This is an essential cookie, so no
   consent banner is needed. CSRF protection is Spring Security's default. The one exception is `/try/**`, the plan for a visitor without an account: it
   is open to everyone and stores nothing that belongs to anyone, so it has no token to protect and is not asked for one.
+- A session lasts 30 days from the last request, and the cookie has the same `Max-Age`, so a user stays signed in until
+  they sign out, as in other EVE tools (the developer decided on 2026-12-11; it was 30 minutes with a browser-session
+  cookie). Keycloak's own SSO lifetimes (30 minutes idle, 10 hours) do not end it, because the app keeps no Keycloak
+  token. They only matter when a new sign-in is needed. Known consequences: a stolen cookie works for up to 30 days, and
+  an account disabled in Keycloak stays signed in until its session ends or the app deletes the session. No hard maximum
+  lifetime and no re-login before sensitive actions yet.
 - Sessions are stored in Postgres with Spring Session JDBC. Sessions then survive a restart, a second instance can be
   added later without sticky sessions, and the fetch coordinator can tell which users are signed in.
 - Sign-out ends the Keycloak session (RP-initiated logout), deletes the app session, drops that user's access tokens
