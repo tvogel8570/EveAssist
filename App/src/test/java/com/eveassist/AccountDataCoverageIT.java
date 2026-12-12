@@ -58,6 +58,7 @@ class AccountDataCoverageIT extends IntegrationTest {
         LEFT_OUT.put("plan_price", "the prices a plan was costed with (decided with the plans export)");
         LEFT_OUT.put("project_costing", "worked out from the project; a quote's delivered cost is in the quotes (2026-11-29)");
         LEFT_OUT.put("project_trace", "left out as the developer decided (requirements/projects.md, Costing trace)");
+        LEFT_OUT.put("holder_color", "a display colour, given again when a character or corporation is next shown");
         LEFT_OUT.put("analysis_result", "worked out again by running the analysis");
     }
 
