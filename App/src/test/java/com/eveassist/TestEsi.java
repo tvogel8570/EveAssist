@@ -211,6 +211,18 @@ public class TestEsi implements EsiClient {
         assets.put(eveCharacterId, EsiResult.unchanged(Instant.now().plusSeconds(3600)));
     }
 
+    /** Changes when ESI's copy of the character's assets is said to expire, keeping the list given before. */
+    public void assetsExpireAt(long eveCharacterId, Instant expires) {
+        var now = assets.get(eveCharacterId);
+        assets.put(eveCharacterId, EsiResult.updated(now == null ? List.of() : now.data(), expires));
+    }
+
+    @Override
+    public java.util.Optional<Instant> characterAssetsExpire(long eveCharacterId) {
+        var result = assets.get(eveCharacterId);
+        return result == null ? java.util.Optional.empty() : java.util.Optional.ofNullable(result.expires());
+    }
+
     @Override
     public void forgetCharacter(long eveCharacterId) {
         forgottenCharacters.add(eveCharacterId);

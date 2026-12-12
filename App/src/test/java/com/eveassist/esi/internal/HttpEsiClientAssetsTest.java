@@ -200,6 +200,19 @@ class HttpEsiClientAssetsTest {
     }
 
     @Test
+    void saysWhenTheStoredCopyExpiresWithoutAskingEsi() {
+        assertThat(client.characterAssetsExpire(90000001L)).isEmpty();
+        esi.expect(requestTo(PAGE_1)).andRespond(page(ASSETS, "\"a1\"", "Sun, 08 Nov 2026 21:05:00 GMT"));
+        client.characterAssets(90000001L);
+        esi.verify();
+        esi.reset();
+
+        assertThat(client.characterAssetsExpire(90000001L)).contains(java.time.Instant.parse("2026-11-08T21:05:00Z"));
+        client.forgetCharacter(90000001L);
+        assertThat(client.characterAssetsExpire(90000001L)).isEmpty();
+    }
+
+    @Test
     void aForgottenCharacterIsAskedForInFullAndNotWithTheOldETag() {
         esi.expect(requestTo(PAGE_1)).andRespond(page(ASSETS, "\"a1\"", "Sun, 08 Nov 2026 21:05:00 GMT"));
         client.characterAssets(90000001L);

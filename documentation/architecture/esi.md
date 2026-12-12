@@ -273,6 +273,9 @@ Status: **proposed** (added 2026-11-09 with the asset fetch).
   fetched, on virtual threads. ESI's cache time decides whether ESI is asked at all, so opening the page again costs
   nothing while its copy is current. A character already being fetched is skipped (an in-memory flag per character). The
   page shows stored data at once and polls a status block every two seconds while a task runs.
+  The status block also says when ESI's copy changes next: the earliest `Expires` of the viewer's fetchable characters, read
+  from the client's cache with `EsiClient.characterAssetsExpire` (no call to ESI). A time already past reads "may have newer
+  assets now". Corporations are not part of it.
 - **The list is fetched again only when it changed** (the developer decided on 2026-11-18, for mobile data). When the last
   poll says the tasks are done, the list used to be fetched again every time, so the same table was sent twice on a
   visit, 128 KB for 100 blueprints before compression. Now the list on the page carries a fingerprint of the rows it
