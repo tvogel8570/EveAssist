@@ -27,3 +27,5 @@ eveassist:
       background: false
     history:
       background: false
+  watch:
+    background: false

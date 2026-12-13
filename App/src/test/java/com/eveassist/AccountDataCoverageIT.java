@@ -55,6 +55,8 @@ class AccountDataCoverageIT extends IntegrationTest {
         EXPORTED.put("analysis_mark", "analyses");
 
         LEFT_OUT.put("character_token", "a token is never in the export");
+        LEFT_OUT.put("watch_character_state", "when the next poll is due");
+        LEFT_OUT.put("watch_delivery", "EVE notifications waiting to be sent, and which were sent");
         for (var table : new String[] {"character_asset", "character_blueprint", "character_structure", "character_corporation",
                 "character_fetch", "corporation", "corporation_asset", "corporation_blueprint", "corporation_division",
                 "corporation_fetch"}) {

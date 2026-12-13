@@ -91,6 +91,19 @@ final class ArchitectureRules {
                 .allowEmptyShould(true);
     }
 
+    /**
+     * Reading a user's data with nobody signed in is allowed to the attack watch's background tasks alone (see
+     * code-structure.md, Work with no signed-in person). The characters module implements its own side of it.
+     */
+    ArchRule readsWithNoViewerStayInTheBackground() {
+        return noClasses().that().resideOutsideOfPackages(base + ".watch.internal.background..",
+                        base + ".characters.internal..")
+                .should().dependOnClassesThat().haveFullyQualifiedName(
+                        base + ".watch.internal.background.WatchBackgroundRepository")
+                .orShould().dependOnClassesThat().haveFullyQualifiedName(base + ".characters.CharactersInBackground")
+                .allowEmptyShould(true);
+    }
+
     /** Catches a facade called from inside its own module, which Modulith does not notice. */
     ArchRule moduleInternalsUseOnlyDataFromTheirBasePackage() {
         return classes().that().resideInAPackage(base + ".*.internal..")

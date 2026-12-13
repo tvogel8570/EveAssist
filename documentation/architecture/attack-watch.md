@@ -63,7 +63,7 @@ All tables cascade from the character row, so removing a character or deleting a
 | `watch_destination_setting` | Destination, name, secret or not, and the value: plain, or ciphertext, nonce and key id |
 | `watch_rule` | Character, types, ping, channel, state (active or stopped), `queued_up_to`, `failing_since`, last error |
 | `watch_rule_link` | Rule, position, label and URL of a link template |
-| `watch_character_state` | Character, next poll time, newest notification seen |
+| `watch_character_state` | Character, next poll time, whether a read is under way (and so may not have been kept) |
 | `watch_delivery` | Rule, notification id, type, time, text, state (waiting or sent), attempts, next attempt. Unique on rule and notification id |
 
 The text of a notification is kept only while its delivery waits, and is cleared once Slack accepts it. No page shows it.
@@ -74,10 +74,11 @@ The text of a notification is kept only while its delivery waits, and is cleared
   [Background tasks](code-structure.md#background-tasks). It takes the characters with consent, at least one rule with a
   destination, a usable token and a due poll time.
 - The next poll time is the response's `Expires`. A 429 sets it from `Retry-After`.
-- In **one transaction**: for each rule, insert a delivery for every matching notification newer than the rule's
-  `queued_up_to`, then advance `queued_up_to`. If it fails, the stored `ETag` for that character's notifications is forgotten,
-  or the next poll would answer "unchanged" and the notifications would be skipped.
-- A new rule starts with `queued_up_to` at the newest notification, so history is not alerted on.
+- In **one transaction**: for each rule, insert a delivery for every matching notification it has not seen, then advance
+  `queued_up_to`. A read is marked as under way first. If it was not kept (the transaction failed, or the app stopped), the
+  next poll forgets the stored `ETag`, or ESI would answer "unchanged" and the notifications would be skipped.
+- A rule that has seen nothing yet takes the notifications newer than itself, so history is not alerted on.
+- A character is read only when it has a rule and a saved token.
 - Notification ids are compared as increasing with time. In the two responses read on 2026-12-12, 500 notifications each,
   they were.
 - **Gap**: when the response holds 500 notifications and the oldest is newer than `queued_up_to`, some were missed. It is
