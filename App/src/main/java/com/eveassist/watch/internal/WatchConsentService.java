@@ -25,7 +25,11 @@ public class WatchConsentService {
     private final WatchRepository watch;
     private final SecretCipher cipher;
 
-    WatchConsentService(LinkedCharacters characters, WatchRepository watch, SecretCipher cipher) {
+    private final RuleRepository rules;
+
+    WatchConsentService(LinkedCharacters characters, WatchRepository watch, SecretCipher cipher,
+            RuleRepository rules) {
+        this.rules = rules;
         this.characters = characters;
         this.watch = watch;
         this.cipher = cipher;
@@ -71,6 +75,8 @@ public class WatchConsentService {
         }
         watch.saveDestination(characterId, ServiceType.SLACK);
         watch.saveSecret(characterId, "token", cipher.encrypt(context(characterId, "token"), value));
+        // a new token may be the cure for a stopped rule
+        rules.startAgainForCharacter(characterId);
         return Result.DONE;
     }
 

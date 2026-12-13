@@ -55,8 +55,21 @@ public class RuleRepository {
 
     /** Lets a stopped rule send again. Its waiting alerts are kept and go out. */
     public void startAgain(UUID ruleId) {
-        jdbc.sql("UPDATE watch_rule SET state = 'ACTIVE', failing_since = NULL, last_error = NULL WHERE public_id = ?")
-                .param(ruleId).update();
+        start("public_id = ?", ruleId);
+    }
+
+    /** The same for every rule of a character, for when its user saved a new token. */
+    public void startAgainForCharacter(UUID characterId) {
+        start("character_id = ?", characterId);
+    }
+
+    private void start(String where, UUID id) {
+        jdbc.sql("""
+                UPDATE watch_delivery SET next_attempt_at = now(), attempts = 0
+                WHERE state = 'WAITING' AND rule_id IN (SELECT id FROM watch_rule WHERE %s)""".formatted(where))
+                .param(id).update();
+        jdbc.sql("UPDATE watch_rule SET state = 'ACTIVE', failing_since = NULL, last_error = NULL WHERE " + where)
+                .param(id).update();
     }
 
     public Optional<Rule> find(UUID ruleId) {

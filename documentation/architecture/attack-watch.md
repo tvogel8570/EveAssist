@@ -89,7 +89,9 @@ The text of a notification is kept only while its delivery waits, and is cleared
 ## Sending
 
 - A second task takes waiting deliveries, oldest first for each rule, and stops at a rule's first failure so that order holds.
-- One interface per service type: validate the settings, render the ping, send. Only `SlackDestination` exists.
+- One interface per service type, `DestinationSender`: how a message is written (ping, link, escaping) and how it is sent. Only
+  `SlackSender` exists. It is the one class outside `esi`, `characters` and the Keycloak admin client that uses an HTTP client.
+- A run sends at most 10 alerts per rule, so that a backlog does not run into Slack's rate limit at once.
 - Slack is called with `POST https://slack.com/api/chat.postMessage`, the token in the `Authorization` header and the message
   in a JSON body (Pekka puts it in the query string). Slack answers **200 with `"ok": false`** for many failures, so the body
   decides, not the status. A 429 waits for `Retry-After`.

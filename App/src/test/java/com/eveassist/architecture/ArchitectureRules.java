@@ -54,7 +54,9 @@ final class ArchitectureRules {
      */
     ArchRule onlyEsiCharactersAndKeycloakAdminUseAnHttpClient() {
         return noClasses().that().resideInAPackage(base + "..")
-                .and().resideOutsideOfPackages(base + ".esi..", base + ".characters..")
+                // the attack watch posts to Slack (see attack-watch.md)
+                .and().resideOutsideOfPackages(base + ".esi..", base + ".characters..",
+                        base + ".watch.internal.slack..")
                 .and().haveNameNotMatching(base.replace(".", "\\.") + "\\.identity\\.internal\\.KeycloakAdmin(\\$.*)?")
                 .should().dependOnClassesThat().resideInAnyPackage(
                         "org.springframework.web.client..", "org.springframework.web.reactive.function.client..",

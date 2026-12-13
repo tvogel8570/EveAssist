@@ -81,6 +81,8 @@ eveassist:
       client-id: ${EVE_LINK_CLIENT_ID:}
       client-secret: ${EVE_LINK_CLIENT_SECRET:}
       redirect-uri: ${APP_BASE_URL:https://dev.eveassist.com:7444}/characters/link/callback
+  # the one meaning of "late" in the application: an attack alert sent longer than this after its event says so
+  late-after: PT30M
   esi:
     contact-email: ${ESI_CONTACT_EMAIL:}
   keycloak-admin:
