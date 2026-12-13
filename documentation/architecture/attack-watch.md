@@ -4,6 +4,12 @@ Status: **proposed**, with the points below marked **agreed** by the developer o
 modules, admin pages for rules in `watch`, a minimal admin area and audit log as part of this work, and the background
 repository that reads with no viewer. This is the design for [Attack watch](../requirements/attack-watch.md).
 
+**Changing:** the developer decided on 2026-12-13 that users set up their own rules, that destinations
+belong to the account, and that a rule has an intro line and a full or short layout (see the
+[requirements](../requirements/attack-watch.md)). The code, and the parts below about admins, the audit log and tokens held
+per character, still follow the earlier decisions until the code is changed to match
+[the chosen mockup](../mockups/attack-watch-chosen.html).
+
 ## Overview
 
 ```mermaid

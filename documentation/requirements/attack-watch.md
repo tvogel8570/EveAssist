@@ -22,7 +22,7 @@ keep and not a design to copy.
 ## Terms
 
 - An **alert rule** says: for this character, when a notification of these types arrives, send to this destination with this
-  ping and these links. A character can have several rules (for example, POCO attacks to one channel and structure attacks to
+  ping. A character can have several rules (for example, POCO attacks to one channel and structure attacks to
   another).
 - A **destination** is where a rule's alerts are sent: a service type (for now only Slack) and the named settings that service
   needs.
@@ -32,18 +32,17 @@ keep and not a design to copy.
 
 ### Who is watched, and who configures it
 
-- Any user's character can be watched, not only an admin's (the developer decided). A character is watched only when an admin
-  creates an alert rule for it. A user cannot create, change or remove a rule for themselves; the one thing they enter is their
-  Slack token.
-- **The user must agree** before their character is watched (the developer decided). They agree by giving the admin the
-  information the rule needs (other than the token) and turning on **notification alert** for that character on their
-  Characters page. Consent is per character. While it is off, the character is not polled for attack alerts and nothing is sent.
-- **Turning the switch off deletes** that character's alert rules, waiting alerts and Slack token (the developer decided).
-  Turning it on again starts from nothing, as for a new rule.
-- Alert rules belong to the user whose character it is. Their contents are kept per rule and per user (see
-  [Alert rule contents](#alert-rule-contents)).
-- An admin sees the rule's settings, but never the credentials once saved, and never the notifications themselves. This keeps the
-  rule in [Users, accounts and roles](users.md#admin) that admins cannot see a user's EVE data.
+- Any user's character can be watched, and **the user sets it up themselves** (the developer decided on 2026-12-13,
+  replacing an earlier decision that an admin creates the rules). A user creates, changes and removes the rules of their own
+  characters. No admin is involved, and no admin sees a character's rules, token or notifications.
+- A character is watched only while its **notification alert** switch is on. Consent is per character. While it is off, the
+  character is not polled for attack alerts and nothing is sent.
+- **Turning the switch off deletes** that character's alert rules and waiting alerts (the developer decided). Its button is
+  red. Turning it on again starts with no rules. The account's [destinations](#destinations) stay, because other characters
+  may use them.
+- A new rule starts with customs office attacked and reinforced and a ping to everyone. The user can send a **test
+  message**, which pings nobody, to check the token and channel. Saving does not depend on it.
+- The user is told on the character's page when EVE no longer lets the notifications be read, and can give permission again.
 - Watching needs the notifications scope (`esi-characters.read_notifications.v1`). A character without it is marked as
   missing the scope, as described in [ESI access and tokens](esi-access.md#failures).
 - A rule also asks for the structure scope (`esi-universe.read_structures.v1`), used only to show structure names. It is
@@ -54,8 +53,6 @@ keep and not a design to copy.
 - This is an exception to the rule in [ESI access and tokens](esi-access.md#when-character-data-is-fetched) that nothing is
   fetched for signed-out users: watched characters are polled whether or not anyone is signed in, using the stored refresh
   token. Nothing else about those characters is fetched while signed out.
-- Creating, changing and removing a rule is written to the admin audit log (see [Users, accounts and roles](users.md#admin)).
-
 ### Alert rule contents
 
 Each rule stores, per user (the developer decided):
@@ -63,13 +60,31 @@ Each rule stores, per user (the developer decided):
 - the character it watches;
 - the notification types it matches;
 - its destination (see [Destinations](#destinations));
-- the ping: everyone, those active or none (it is set on each rule, including for POCO alerts). For Slack these are
-  `@channel`, `@here` and no mention;
-- the link templates to put in the message (zKillboard, map, wiki, or others), with the host of each;
+- an optional **intro line** of the user's own, and a **full or short** layout (the developer decided on 2026-12-13). The
+  rest of the message comes from a [template](#message-templates);
+- the ping: everyone, those active or none. For Slack these are `@channel`, `@here` and no mention;
 - any other setting the rule needs.
+
+A rule stores **no links** of its own (the developer decided on 2026-12-13, replacing link templates on each rule). Links come
+from the message templates (see [Message templates](#message-templates)).
 
 Credentials are encrypted at rest, never shown again after saving, never logged and never committed. Pekka's seed code holds a
 token in source, and none of that is carried over.
+
+### Message templates
+
+Decided on 2026-12-13, so that the developer's group keeps its own links while pilots outside it use the feature:
+
+- A message is made from a **template**. EveAssist has two built in, full and short, which a rule chooses between. Their
+  only links are to zKillboard: a character's, corporation's or alliance's name is the link, and the system's name is
+  followed by one.
+- A deployment can add **one group template** (full and short), kept in files on the server and **never in this repository**.
+  It applies to watched characters in the corporations or alliances the deployment lists. The developer's group uses it for
+  its Tripwire and wiki links, which Pekka added and users find very useful. A character who leaves those corporations gets
+  the built-in message from the next alert.
+- A template's links and bold text are written in a neutral form, not in one service's own, so that the same template works
+  for another service later.
+- Users writing their own templates is later work. Placeholder names are a promise to users from then on, not before.
 
 ### Destinations
 
@@ -78,12 +93,14 @@ shape from the start (the developer decided). This is deliberately limited:
 
 - A destination is a **service type and a set of named settings**. Each setting is marked secret or not, and the secret ones
   are encrypted at rest.
-- A destination's secret settings belong to the **character** and are shared by its rules. Its other settings, such as the
-  channel, belong to the **rule**, so that two rules can post to two channels.
-- **Only Slack is built.** Its settings are the token (secret) and the channel. They are the **user's own** Slack workspace and
+- A destination belongs to the **account** and has a name. The user manages them on their **own page**, and any rule of any
+  of their characters can pick one (the developer decided on 2026-12-13, replacing one token for each character).
+- Settings of the service as a whole, such as a Slack workspace token, belong to the destination. Where in it an alert goes,
+  such as a Slack channel, belongs to the **rule**.
+- **Only Slack is built.** A destination holds its token (secret), and a rule holds its channel. They are the **user's own** Slack workspace and
   token, not the operator's (the developer decided).
-- **The user enters the token themselves, on the character's page, one for each character, and no admin ever sees it.** A rule
-  without a token sends nothing.
+- **The user enters the token themselves, and no admin ever sees it.**
+- A destination is removed when the user deletes it or their account. One that rules still use cannot be deleted.
 - Sending goes through one small interface per service type. Each service type validates its own settings and translates the
   rule's ping.
 - Retry, the 2-hour stop, waiting alerts and the failing mark work the same for every service type.
@@ -93,7 +110,8 @@ shape from the start (the developer decided). This is deliberately limited:
 
 - The privacy statement says what this feature stores (rules, destination settings including the Slack token, notification positions and
   waiting alerts), that watched characters are polled while nobody is signed in, that alert contents are sent to the user's Slack workspace, and that
-  turning "notification alert" off deletes the rules, waiting alerts and token.
+  turning "notification alert" off deletes the rules and waiting alerts, while a destination and its token stay until the
+  user deletes it or their account.
 - The export of a user's data (see [Users, accounts and roles](users.md#exporting-an-accounts-data)) includes the alert rules
   but **no tokens, credentials or other secrets** (the developer decided).
 
@@ -145,8 +163,8 @@ Seen in real responses on 2026-12-12 (two characters):
   one's rules send their own alert. Copies of an event are not merged.
 - The message has the content Pekka gives for POCOs. For the other types it gives the time, the watched character, the
   structure or starbase (type and system, and the moon for a starbase) and what the text holds: the attacker and the remaining
-  shield, armor and hull for an attack, the time the reinforcement ends, or the fuel listed. The links come from the rule's link templates, so the personal map and wiki hosts
-  that Pekka has built in are no longer built in.
+  shield, armor and hull for an attack, the time the reinforcement ends, or the fuel listed. The links come from the template, so the personal map and wiki hosts that Pekka has
+  built in are no longer built in.
 - Alerts are not added to the app's alert list (the developer decided).
 - **An alert is kept until Slack accepts it** (the developer decided). It is retried with a growing delay, honouring Slack's
   `Retry-After`. An alert counts as handled only when Slack has accepted it. A failing rule does not hold back other rules.
@@ -185,11 +203,11 @@ Seen in real responses on 2026-12-12 (two characters):
 
 - A failure of Slack, ESI or a token is logged.
 - A revoked token marks the character as needing re-authorization, as in [Users, accounts and roles](users.md#eve-characters).
-- A rule whose delivery has failed for **2 hours** (for example because its token or channel became invalid) is stopped, and an
-  admin is alerted (the developer decided). The rule is shown to admins as failing, with the last error and the number of alerts
-  waiting. A stopped rule makes no further Slack calls. Its waiting alerts are **kept until the rule is fixed**, however long
-  that takes, and are then sent, oldest first, marked as late when they are (see [Delivery](#delivery)).
-- The failing mark in the admin area is how the admin is alerted for now. Email to the admin is to be added later.
+- A rule whose delivery has failed for **2 hours** (for example because its token or channel became invalid) is stopped
+  (the developer decided). Its user is shown it as failing, with the last error and the number of alerts waiting. A stopped
+  rule makes no further Slack calls. Its waiting alerts are **kept until the rule is fixed**, however long that takes, and are
+  then sent, oldest first, marked as late when they are (see [Delivery](#delivery)).
+- The failing mark on the user's page is how the user is alerted for now. Email may be added later.
 
 ### Names in messages
 
@@ -207,10 +225,17 @@ Seen in real responses on 2026-12-12 (two characters):
 
 ## Out of scope
 
-- Other channels for alerts (Discord, email), email to admins about failing rules, and self-service rule setup by users. Later
-  work may add them.
+- Other channels for alerts (Discord, email) and email about failing rules. Later work may add them.
+- Admin pages for attack alerts.
 - Reading or showing a notification to anyone except in the Slack alert.
 
 ## Open questions
 
-None at present. The sample notifications still missing are listed under [What is watched](#what-is-watched).
+- The layout is decided (2026-12-13): a page for each character with its setup top to bottom, and a page for the account's
+  destinations. See [the mockup](../mockups/attack-watch-chosen.html).
+- Turning alerts off asks for confirmation, naming what is deleted, as in the mockup.
+- Is a limit needed on rules per character and on test messages, before pilots outside the group use it? Suggested: yes.
+- Is Discord, whose setup is one pasted address, wanted in the first release or after Pekka is retired?
+- Are the records of sent alerts (number, type, time) deleted after 30 days? Suggested: yes.
+
+The sample notifications still missing are listed under [What is watched](#what-is-watched).
