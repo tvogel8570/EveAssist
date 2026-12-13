@@ -96,7 +96,7 @@
                 <p class="text-sm" th:if="${character.status.name() == 'REAUTHORIZE'}" th:text="#{characters.refused}">Refused.</p>
                 <div class="card-actions justify-end items-center">
                     <a class="btn btn-primary btn-sm" th:if="${character.status.name() != 'ACTIVE' and anyFeatureOn}"
-                       th:href="@{/characters/link}" th:text="#{characters.reauthorize}">Re-authorize</a>
+                       th:href="@{/characters/link(character=${character.id})}" th:text="#{characters.reauthorize}">Re-authorize</a>
                     <details data-autoclose class="dropdown dropdown-end" th:unless="${#lists.isEmpty(character.unused)}">
                         <summary class="btn btn-outline btn-sm" th:text="#{characters.drop}">Drop unused permissions</summary>
                         <form method="post" class="dropdown-content card bg-base-300 shadow z-10 w-72 p-3 gap-2"

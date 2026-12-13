@@ -86,7 +86,7 @@ class CharactersController {
     String dropAccess(Viewer viewer, @PathVariable UUID id) {
         return switch (characters.dropAccess(viewer, id)) {
             case NOT_FOUND -> "redirect:/characters";
-            case DONE -> "redirect:/characters/link";
+            case DONE -> "redirect:/characters/link?character=" + id;
             case DONE_NOT_REVOKED -> "redirect:/characters?dropped=unrevoked";
         };
     }

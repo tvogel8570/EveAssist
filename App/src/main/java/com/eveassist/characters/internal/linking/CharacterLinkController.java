@@ -1,5 +1,6 @@
 package com.eveassist.characters.internal.linking;
 
+import java.util.UUID;
 import com.eveassist.identity.Viewer;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,8 +22,9 @@ class CharacterLinkController {
     }
 
     @GetMapping("/characters/link")
-    String start(Viewer viewer, HttpSession session) {
-        var start = linking.start(viewer);
+    String start(Viewer viewer, @RequestParam(name = "character", required = false) UUID character,
+            HttpSession session) {
+        var start = linking.start(viewer, character);
         if (start.isEmpty()) {
             return "redirect:/characters?linking=no-feature";
         }

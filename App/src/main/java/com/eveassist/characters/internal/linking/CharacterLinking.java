@@ -1,6 +1,9 @@
 package com.eveassist.characters.internal.linking;
 
+import com.eveassist.characters.CharacterScopeSource;
 import com.eveassist.characters.Feature;
+import java.util.List;
+import java.util.UUID;
 import com.eveassist.characters.internal.sso.EveSso;
 import com.eveassist.characters.internal.tokens.CharacterAccessTokens;
 import com.eveassist.characters.internal.tokens.TokenCipher;
@@ -38,13 +41,15 @@ public class CharacterLinking {
     private final EveSso sso;
     private final FeatureRepository features;
     private final CharacterRepository characters;
+    private final List<CharacterScopeSource> extraScopes;
     private final TokenCipher cipher;
     private final PortraitSource portraits;
     private final CharacterAccessTokens accessTokens;
     private final SecureRandom random = new SecureRandom();
 
     CharacterLinking(EveSso sso, FeatureRepository features, CharacterRepository characters, TokenCipher cipher,
-            PortraitSource portraits, CharacterAccessTokens accessTokens) {
+            PortraitSource portraits, CharacterAccessTokens accessTokens, List<CharacterScopeSource> extraScopes) {
+        this.extraScopes = extraScopes;
         this.accessTokens = accessTokens;
         this.sso = sso;
         this.features = features;
@@ -53,10 +58,17 @@ public class CharacterLinking {
         this.portraits = portraits;
     }
 
-    /** Asks for the scopes of the turned-on features and nothing else. Empty when no feature is on. */
-    public Optional<Start> start(Viewer viewer) {
+    /**
+     * Asks for the scopes of the turned-on features, and for a character named by {@code characterId} also for those
+     * chosen for that character alone. Nothing else is asked for. Empty when that is nothing. A character of another
+     * account adds nothing.
+     */
+    public Optional<Start> start(Viewer viewer, UUID characterId) {
         Set<String> scopes = new TreeSet<>();
         features.turnedOn(viewer.accountId()).forEach(feature -> scopes.addAll(feature.scopes()));
+        if (characterId != null && characters.findOwnedEveId(viewer.accountId(), characterId).isPresent()) {
+            extraScopes.forEach(source -> scopes.addAll(source.extraScopes(characterId)));
+        }
         if (scopes.isEmpty()) {
             return Optional.empty();
         }
