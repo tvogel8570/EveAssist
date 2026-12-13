@@ -1,4 +1,4 @@
-package com.eveassist.characters.internal.tokens;
+package com.eveassist.secrets.internal;
 
 import java.util.Base64;
 import javax.crypto.SecretKey;

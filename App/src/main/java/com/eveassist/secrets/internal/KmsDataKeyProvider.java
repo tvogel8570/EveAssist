@@ -1,4 +1,4 @@
-package com.eveassist.characters.internal.tokens;
+package com.eveassist.secrets.internal;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
