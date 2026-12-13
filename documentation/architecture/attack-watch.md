@@ -119,6 +119,9 @@ accounts' characters is names and ids only (`characters`' `CharacterNames`).
 - **Export and deletion**: `watch` implements `AccountDataSource` for rules without secrets. Deletion is by cascade.
 - **Privacy statement**: updated in the same change as the feature.
 
+The layouts are not decided. [The mockup](../mockups/attack-watch.html) has three designs for the user's and the admin's
+pages and two for the audit log.
+
 ## Work with no signed-in person
 
 Polling and sending read users' rows with no viewer, which
