@@ -24,7 +24,8 @@ identity provider used to sign in) are separate and are covered in [Users, accou
 ## When character data is fetched
 
 - Character data (jobs, blueprints, wallet, skills, implants, orders and the rest) is fetched only while the user is
-  signed in. Nothing is fetched for signed-out users, and their refresh tokens are not used.
+  signed in. Nothing is fetched for signed-out users, and their refresh tokens are not used. The one exception is the
+  notifications of a character whose user turned on attack alerts for it (see [Attack watch](attack-watch.md)).
 - By default, all of a user's characters are fetched right after sign-in, within ESI cache times. The user can turn
   this off, for example to sign in faster with many characters. With it off, data is fetched when a page needs it or
   the user asks for a refresh.

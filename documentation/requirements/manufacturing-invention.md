@@ -302,7 +302,8 @@ Quoting a project (blueprints, facility, builder, fees, delivered cost and the p
 - Alerts are raised when a job finishes and when a project is blocked (its next job cannot start because materials or a
   BPC are missing). Contract alerts are described in [Market and logistics](market-logistics.md#contracts).
 - Alerts are shown in the web app, on a dashboard and in a notification list.
-- Email, Discord and other channels are not needed for now.
+- Email, Discord and other channels are not needed for now. Attack alerts are the exception: they go to Slack (see
+  [Attack watch](attack-watch.md)).
 
 ## Prices and fees
 

@@ -24,6 +24,7 @@ questions, and nothing depends on them.
 - [Market analysis](market-analysis.md): market data loaders, the analysis run, its tables, page and build order (partly agreed, not built)
 - [Invention](invention.md): costing invented Tech II copies, the decryptor choice, research facilities and its build order (proposed, steps 1 to 6 built)
 - [Invention in plans and projects](invention-in-plans-and-projects.md): costing invented items in plans and projects as the analysis does, before marked items go to a project or a plan (proposed, steps 1 to 8 built)
+- [Attack watch](attack-watch.md): polling character notifications and sending attack alerts to Slack (proposed, not built)
 - [External REST API](api.md): the API for outside clients and automation, designed now and built later
 - [Deployment and operations](deployment.md): dev, prod in AWS, backups, secrets and monitoring
 - [Automating the deployment](deployment-pipeline.md): options for a deployment pipeline, **potential** (not proposed, nothing depends on them)
@@ -111,6 +112,8 @@ Module boundaries inside the application are enforced (with Spring Modulith, see
 | `industry` | Blueprints, facilities, plans, costing, projects, invention and job tracking |
 | `market` | Prices, orders, wallet transactions, contracts, shopping lists and volumes |
 | `alerts` | Stored alerts, the SSE stream, job-finish and contract timers |
+| `watch` | Attack alerts to Slack: consent, rules, destinations, polling and sending (see [Attack watch](attack-watch.md), added 2026-12-13) |
+| `secrets` | The data key and the cipher for stored secrets (added 2026-12-13) |
 | `groups` | Phase 2: groups, membership, group roles and sharing |
 | `api` | Later: the external REST API's controllers, tokens and rate limits (see [External REST API](api.md)) |
 

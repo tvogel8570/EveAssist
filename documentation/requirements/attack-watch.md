@@ -149,9 +149,10 @@ Seen in real responses on 2026-12-12 (two characters):
   that Pekka has built in are no longer built in.
 - Alerts are not added to the app's alert list (the developer decided).
 - **An alert is kept until Slack accepts it** (the developer decided). It is retried with a growing delay, honouring Slack's
-  `Retry-After`. Position in the stream moves forward only after Slack has accepted the message. A failing rule does not hold
-  back other rules.
-- An alert that is delivered after its notification time is marked as late in the message.
+  `Retry-After`. An alert counts as handled only when Slack has accepted it. A failing rule does not hold back other rules.
+- An alert is marked as **late** in the message when it is sent more than a set time after its notification's time. EveAssist
+  has one definition of late for the whole application (the developer decided), a configuration setting that defaults to
+  30 minutes, because every alert arrives some minutes after its event through ESI's cache.
 
 ### Timing and state
 
@@ -170,11 +171,12 @@ Seen in real responses on 2026-12-12 (two characters):
   - These values come from one response and from the response headers, not from the documentation (the OpenAPI spec states no
     cache time), so the service reads `Expires` and the rate-limit headers from each response and does not hard-code them.
 - For each watched character, the newest notification handled is stored (id and time), and for each rule the delivery state of
-  each notification is stored, so that an alert is never sent twice and never lost in a restart. The state is kept in the
+  each notification is stored, so that an alert is never lost in a restart and is not repeated, except when the app stops
+  after Slack has accepted a message and before that is recorded (the developer accepted this). The state is kept in the
   database, not in memory.
 - When a rule is first created, history is ignored and only new notifications are alerted on.
 - **After downtime, nothing is skipped** (the developer decided). When the service starts again, every notification that ESI
-  still returns and that has not yet been handled is alerted on, oldest first, marked as late. ESI returns at most the newest
+  still returns and that has not yet been handled is alerted on, oldest first, marked as late when they are (see [Delivery](#delivery)). ESI returns at most the newest
   500 notifications of a character, so a downtime during which more than 500 newer notifications arrived cannot be fully
   caught up. The service notices this when the oldest notification in the response is newer than the stored position, and
   says so in the log and in the first alert after the gap.
@@ -186,7 +188,7 @@ Seen in real responses on 2026-12-12 (two characters):
 - A rule whose delivery has failed for **2 hours** (for example because its token or channel became invalid) is stopped, and an
   admin is alerted (the developer decided). The rule is shown to admins as failing, with the last error and the number of alerts
   waiting. A stopped rule makes no further Slack calls. Its waiting alerts are **kept until the rule is fixed**, however long
-  that takes, and are then sent, oldest first, marked as late.
+  that takes, and are then sent, oldest first, marked as late when they are (see [Delivery](#delivery)).
 - The failing mark in the admin area is how the admin is alerted for now. Email to the admin is to be added later.
 
 ### Names in messages

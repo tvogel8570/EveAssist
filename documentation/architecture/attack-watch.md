@@ -1,0 +1,131 @@
+# Attack Watch
+
+Status: **proposed**, with the points below marked **agreed** by the developer on 2026-12-13: the `watch` and `secrets`
+modules, admin pages for rules in `watch`, a minimal admin area and audit log as part of this work, and the background
+repository that reads with no viewer. This is the design for [Attack watch](../requirements/attack-watch.md).
+
+## Overview
+
+```mermaid
+flowchart LR
+    timer[Timer, every minute] --> poll[Poll the due characters]
+    poll -->|notifications| esi[esi module]
+    esi --> ccp[ESI]
+    poll -->|one transaction| db[(Postgres<br/>watch tables)]
+    send[Send what is queued] --> db
+    send --> dest{{Destination sender}}
+    dest --> slack[Slack]
+    admin[Admin pages<br/>rules] --> db
+    user[Character's page<br/>switch and token] --> db
+```
+
+Polling and sending are separate. A poll turns new notifications into **queued deliveries** in the database. Sending works
+through the queue. A Slack outage therefore never loses or blocks a poll, and a restart loses nothing.
+
+## Module
+
+A new module, `watch`, depending on `identity`, `characters`, `esi`, `sde` and `logging`. It is a thin module (controller,
+service, repository, as in [Code structure](code-structure.md#inside-a-module)).
+
+It is not part of the planned `alerts` module, because these alerts do not appear in the app's alert list and share nothing
+with it: no SSE, no read state.
+
+## What it needs from other modules
+
+| Module | Addition |
+|---|---|
+| `esi` | `characterNotifications(characterId)`, returning id, type, sender, time and text. The **type is a string**, not an enum, so that a new CCP type cannot break the whole answer |
+| `esi` | Public name lookups that are missing (character, alliance, planet, moon). The structure name uses the existing `structure` call |
+| `characters` | The notification and structure scopes, asked for one character that has the switch on |
+| `characters` | A narrow read, without a viewer, of a watched character's name, account, state and granted scopes |
+| new `secrets` | The data key and AES-256-GCM, moved out of `characters`, so both modules encrypt the same way |
+
+**Scopes per character.** `Feature` is turned on per account. The switch here is per character, so it is not a `Feature`.
+The link request for a character asks for the union of the account's feature scopes and that character's watch scopes. Turning
+the switch on marks the character as needing the scopes, and the existing re-authorization flow does the rest. The EVE
+developer application must list `esi-characters.read_notifications.v1`.
+
+**Encryption.** Destination secrets use the same data key and algorithm as refresh tokens. The associated data is the
+character id, the setting's name and the key id, so a ciphertext does not decrypt in another row or as another setting. The
+stored format of refresh tokens does not change.
+
+## Data
+
+All tables cascade from the character row, so removing a character or deleting an account removes them.
+
+| Table | Holds |
+|---|---|
+| `watch_consent` | Character, when the switch was turned on. Turning it off deletes this row and everything below |
+| `watch_destination` | Character, service type (`slack`) |
+| `watch_destination_setting` | Destination, name, secret or not, and the value: plain, or ciphertext, nonce and key id |
+| `watch_rule` | Character, types, ping, channel, link templates, state (active or stopped), `queued_up_to`, `failing_since`, last error |
+| `watch_character_state` | Character, next poll time, newest notification seen |
+| `watch_delivery` | Rule, notification id, type, time, text, state (waiting or sent), attempts, next attempt. Unique on rule and notification id |
+
+The text of a notification is kept only while its delivery waits, and is cleared once Slack accepts it. No page shows it.
+
+## Polling
+
+- A `@Scheduled` method starts a virtual thread, one run at a time, as in
+  [Background tasks](code-structure.md#background-tasks). It takes the characters with consent, at least one rule with a
+  destination, a usable token and a due poll time.
+- The next poll time is the response's `Expires`. A 429 sets it from `Retry-After`.
+- In **one transaction**: for each rule, insert a delivery for every matching notification newer than the rule's
+  `queued_up_to`, then advance `queued_up_to`. If it fails, the stored `ETag` for that character's notifications is forgotten,
+  or the next poll would answer "unchanged" and the notifications would be skipped.
+- A new rule starts with `queued_up_to` at the newest notification, so history is not alerted on.
+- Notification ids are compared as increasing with time. In the two responses read on 2026-12-12, 500 notifications each,
+  they were.
+- **Gap**: when the response holds 500 notifications and the oldest is newer than `queued_up_to`, some were missed. It is
+  logged, and the rule's next message says so.
+- The text is read with SnakeYAML's `SafeConstructor`, with its alias limit. A text that cannot be read still gives an alert,
+  with the type, time and character.
+
+## Sending
+
+- A second task takes waiting deliveries, oldest first for each rule, and stops at a rule's first failure so that order holds.
+- One interface per service type: validate the settings, render the ping, send. Only `SlackDestination` exists.
+- Slack is called with `POST https://slack.com/api/chat.postMessage`, the token in the `Authorization` header and the message
+  in a JSON body (Pekka puts it in the query string). Slack answers **200 with `"ok": false`** for many failures, so the body
+  decides, not the status. A 429 waits for `Retry-After`.
+- Failures retry with a growing delay, up to 5 minutes. `failing_since` is set at the first failure and cleared by a success.
+  After 2 hours the rule is stopped. An admin's **Start again**, or a new token from the user, resumes it.
+- **Late** is one application-wide setting, `eveassist.late-after` (default 30 minutes): a message sent longer than that
+  after its notification's time says it is late. Anything else in the app that needs to say "late" uses the same setting.
+- **Names are escaped** (`&`, `<`, `>`) before they go into a message. Corporation and structure names are written by players,
+  and could otherwise add a `<!channel>` ping or a disguised link.
+- Link templates must be `https` with a fixed set of placeholders (character, corporation, alliance, system, system name).
+  The app only writes them into messages and never fetches them.
+
+## Pages
+
+- **Character's page**: the "notification alert" switch, what it means, the Slack token (write only: shown as set or not set,
+  with replace) and the scopes it needs.
+- **Admin pages**: for an account's characters that have consented, the rules (types, channel, ping, links), their state,
+  last error and number waiting. Never the token or a notification.
+- **Export and deletion**: `watch` implements `AccountDataSource` for rules without secrets. Deletion is by cascade.
+- **Privacy statement**: updated in the same change as the feature.
+
+## Work with no signed-in person
+
+Polling and sending read users' rows with no viewer, which
+[Work with no signed-in person](code-structure.md#work-with-no-signed-in-person) avoids. As that section proposes for this
+case, those reads live in a separate, clearly named class and repository (`WatchBackgroundRepository`), and an ArchUnit rule
+allows only the two tasks to use it. Page code keeps the viewer rules.
+
+## Build order
+
+1. `secrets` module, moved from `characters` with no change in behaviour.
+2. `esi`: the notifications call, checked against real responses.
+3. `watch`: tables, consent switch and token entry.
+4. Admin pages for rules, with the audit log.
+5. Poll and queue.
+6. Slack sending, retry and stop.
+7. Run beside Pekka, compare, then shut Pekka down.
+
+Steps 1, 2, 5 and 6 can be tested without the admin pages.
+
+## Open questions
+
+To check while building: the Slack app's needed permission and channel membership, and whether planet and moon names can come
+from the SDE as loaded.
