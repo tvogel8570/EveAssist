@@ -30,7 +30,8 @@ class SupportRolesIT {
      */
     private static final Set<String> EXCLUDED = Set.of("character_token",
             // attack watch: tokens, and later EVE notifications, which support must not read
-            "watch_consent", "watch_destination", "watch_destination_setting", "spring_session", "spring_session_attributes",
+            "watch_consent", "watch_destination", "watch_destination_setting",
+            "watch_rule", "watch_rule_link", "admin_audit", "spring_session", "spring_session_attributes",
 "facility", "facility_index", "facility_rig", "facility_tax", "facility_service", "system_index", "project", "project_default", "project_default_skill", "project_product", "project_bought_part", "project_item", "project_skill", "project_price",
             "project_quote", "project_costing", "project_trace",
             // analyses are an account's own choices, which the privacy statement does not cover yet either

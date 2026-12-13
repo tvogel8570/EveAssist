@@ -74,6 +74,8 @@ class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         // metrics (heap, pool, queues) are for the operator, never an ordinary user
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
+                        // the admin pages of any module. They show account fields and settings, never EVE data or secrets
+                        .requestMatchers("/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/try/**"))
                 .oauth2Login(login -> login

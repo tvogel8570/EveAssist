@@ -34,6 +34,11 @@ public class WatchRepository {
         jdbc.sql("DELETE FROM watch_consent WHERE character_id = ?").param(characterId).update();
     }
 
+    /** Every character with the switch on, for admin pages. */
+    public List<UUID> consented() {
+        return jdbc.sql("SELECT character_id FROM watch_consent").query((rs, row) -> rs.getObject(1, UUID.class)).list();
+    }
+
     public Optional<Instant> consentedAt(UUID characterId) {
         return jdbc.sql("SELECT turned_on_at FROM watch_consent WHERE character_id = ?").param(characterId)
                 .query((rs, row) -> rs.getTimestamp(1).toInstant()).optional();

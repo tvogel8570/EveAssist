@@ -26,6 +26,8 @@ class AccountDataCoverageIT extends IntegrationTest {
         EXPORTED.put("account", "account");
         EXPORTED.put("account_feature", "features");
         EXPORTED.put("watch_consent", "attackWatch");
+        EXPORTED.put("watch_rule", "attackWatch");
+        EXPORTED.put("watch_rule_link", "attackWatch");
         EXPORTED.put("watch_destination", "attackWatch");
         EXPORTED.put("watch_destination_setting", "attackWatch");
         EXPORTED.put("character", "characters");

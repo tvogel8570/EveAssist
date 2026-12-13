@@ -61,7 +61,8 @@ All tables cascade from the character row, so removing a character or deleting a
 | `watch_consent` | Character, when the switch was turned on. Turning it off deletes this row and everything below |
 | `watch_destination` | Character, service type (`slack`) |
 | `watch_destination_setting` | Destination, name, secret or not, and the value: plain, or ciphertext, nonce and key id |
-| `watch_rule` | Character, types, ping, channel, link templates, state (active or stopped), `queued_up_to`, `failing_since`, last error |
+| `watch_rule` | Character, types, ping, channel, state (active or stopped), `queued_up_to`, `failing_since`, last error |
+| `watch_rule_link` | Rule, position, label and URL of a link template |
 | `watch_character_state` | Character, next poll time, newest notification seen |
 | `watch_delivery` | Rule, notification id, type, time, text, state (waiting or sent), attempts, next attempt. Unique on rule and notification id |
 
@@ -99,6 +100,12 @@ The text of a notification is kept only while its delivery waits, and is cleared
   and could otherwise add a `<!channel>` ping or a disguised link.
 - Link templates must be `https` with a fixed set of placeholders (character, corporation, alliance, system, system name).
   The app only writes them into messages and never fetches them.
+
+## Admin area and audit log
+
+`identity` owns the audit log (`admin_audit`, public interface `AuditLog`), which keeps entries for a year and purges older
+ones daily. Every change an admin makes to a rule is recorded. `/admin/**` needs the ADMIN role. The admin's view of other
+accounts' characters is names and ids only (`characters`' `CharacterNames`).
 
 ## Pages
 
