@@ -29,13 +29,12 @@
             assets (including any names you gave to containers) and the structures they are in (their names, and whether you may see them); your blueprints
             (their material and time efficiency, remaining runs and location); for the corporation features, which corporation a character is in, whether it is a
             Director, and that corporation's divisions, assets and blueprints. We refresh it from EVE and it stays until you remove the character or your account.</li>
-        <li><strong>Attack alerts</strong>, only for a character you turned "notification alert" on for. We keep when you turned it on, the Slack token you
-            typed (<em>encrypted</em>, and never shown again, not even to an administrator), and the alert rules an EveAssist administrator set up for that
-            character: which notifications, which channel, whom to ping and which links to add. We then read that character's EVE notifications. Those a rule
-            asks for wait with their text, which can name other players, their corporations and alliances, until Slack accepts the alert; after that we keep
-            only the notification's number, type and time, so that we know it was sent. Turning the alert off deletes all of this at once.</li>
-        <li><strong>A record of what administrators did</strong> to your alert rules: who, what, when and your account's name, kept for one year, also after
-            you delete your account.</li>
+        <li><strong>Attack alerts</strong>, only if you set them up. The destinations you add: their name and the Slack token you typed (<em>encrypted</em>,
+            and never shown again). For a character you turned "notification alert" on for: when you turned it on and the rules you made (which
+            notifications, which channel, whom to ping and your intro line). We then read that character's EVE notifications. Those a rule asks for wait with
+            their text, which can name other players, their corporations and alliances, until Slack accepts the alert; after that we keep only the
+            notification's number, type and time, so that we know it was sent. Turning the alert off deletes that character's rules and notifications at once.
+            Your destinations stay until you delete them or your account.</li>
         <li><strong>Your plans</strong>: their names, products, quantities and the parts you buy, and the costs worked out from public market prices. A plan you archive is kept, marked as archived, like your other plans.</li>
         <li><strong>Your facilities and projects</strong>: the facility values you typed (the solar system it is in, its structure, rigs and services, taxes and cost indices); each project's products, settings, skill levels and prices; its
             quotes, including any buyer's name and note you type; and the costings and calculation records made for it. An archived project is kept.</li>
@@ -91,13 +90,13 @@
     <ul>
         <li><strong>See and take your data.</strong> On your <a class="link" th:href="@{/account}">account page</a>, "Download my data" gives you one JSON file with
             your account, your characters (never their tokens), the features you turned on, your plans, your facilities, your projects with their quotes, your
-            project defaults, your market analyses (their settings and the items you marked, not their results) and your attack alerts' rules (never the Slack
-            token or waiting notifications). It leaves out what is worked out from these (costings, calculation
+            project defaults, your market analyses (their settings and the items you marked, not their results) and your attack alerts' rules and
+            destinations (never the Slack token or waiting notifications). It leaves out what is worked out from these (costings, calculation
             records and results) and the EVE data we fetched for your characters (assets and the like): EVE holds that and we fetch it again whenever you
             link a character.</li>
         <li><strong>Remove a character</strong> at any time on the Characters page. Its token is revoked at EVE and its stored data is deleted at once.</li>
-        <li><strong>Delete your account</strong> on the same page. We revoke every saved token at EVE, delete the account with everything it holds except the record of what
-            administrators did (see above), and delete your sign-in record. If our sign-in service cannot be reached at that moment, your data is still deleted, we say on the page that your sign-in record
+        <li><strong>Delete your account</strong> on the same page. We revoke every saved token at EVE, delete the account with everything it holds, and delete your sign-in
+            record. If our sign-in service cannot be reached at that moment, your data is still deleted, we say on the page that your sign-in record
             remains, and we remove it when you write to us. EVE then stops listing EveAssist's character access for those characters. Signing in with EVE also leaves an entry for
             EveAssist's sign-in on CCP's third-party applications page. That entry never had access to anything but who your character is, we
             cannot remove it for you, and you can remove it there yourself. If EVE does not confirm a revocation, you can remove EveAssist

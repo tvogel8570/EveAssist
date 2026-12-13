@@ -89,6 +89,7 @@ public class WatchPoller {
             queue.queue(characterId, result.data());
         }
         watch.saveState(characterId, next(result.expires()), false);
+        watch.readAt(characterId, clock.instant());
     }
 
     private Instant next(Instant expires) {

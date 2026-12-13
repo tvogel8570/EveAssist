@@ -59,7 +59,9 @@ CREATE TABLE watch_character_state (
     character_id uuid        PRIMARY KEY REFERENCES watch_consent (character_id) ON DELETE CASCADE,
     next_poll_at timestamptz NOT NULL,
     -- true while a read is under way. Still true at the next poll means what was read may not have been kept
-    read_pending boolean     NOT NULL DEFAULT false
+    read_pending boolean     NOT NULL DEFAULT false,
+    -- the last read of the notifications that worked, which the character's page shows
+    last_read_at timestamptz
 );
 
 -- The alerts waiting to be sent, and which were sent.

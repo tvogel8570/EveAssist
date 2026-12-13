@@ -35,6 +35,11 @@ public class WatchRepository {
                 .query((rs, row) -> rs.getTimestamp(1).toInstant()).optional();
     }
 
+    public Optional<Instant> lastReadAt(UUID characterId) {
+        return jdbc.sql("SELECT last_read_at FROM watch_character_state WHERE character_id = ? AND last_read_at IS NOT NULL")
+                .param(characterId).query((rs, row) -> rs.getTimestamp(1).toInstant()).optional();
+    }
+
     /** Of these characters, those with the switch on, and since when. */
     public Map<UUID, Instant> turnedOn(Collection<UUID> characterIds) {
         var found = new LinkedHashMap<UUID, Instant>();

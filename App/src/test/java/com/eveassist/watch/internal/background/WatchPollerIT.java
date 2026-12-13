@@ -72,6 +72,9 @@ class WatchPollerIT extends IntegrationTest {
         poller.pollDue();
 
         assertThat(queued()).containsExactly(11L, 13L);
+        // the character's page says when this was
+        assertThat(jdbc.sql("SELECT count(*) FROM watch_character_state WHERE last_read_at IS NOT NULL")
+                .query(Long.class).single()).isPositive();
     }
 
     @Test

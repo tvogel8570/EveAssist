@@ -94,8 +94,7 @@ public class RuleService {
         if (settings.types() == null || settings.types().isEmpty()) {
             return Result.NO_TYPES;
         }
-        if (settings.channel().isEmpty() || settings.channel().length() > LONGEST_CHANNEL
-                || settings.channel().chars().anyMatch(Character::isWhitespace)) {
+        if (!validChannel(settings.channel())) {
             return Result.INVALID_CHANNEL;
         }
         var intro = settings.intro();
@@ -107,6 +106,11 @@ public class RuleService {
             return Result.NO_DESTINATION;
         }
         return Result.DONE;
+    }
+
+    static boolean validChannel(String channel) {
+        return !channel.isEmpty() && channel.length() <= LONGEST_CHANNEL
+                && channel.chars().noneMatch(Character::isWhitespace);
     }
 
     private RuleRepository.Rule ownRule(Viewer viewer, UUID ruleId) {

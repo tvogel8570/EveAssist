@@ -80,6 +80,14 @@
                               th:text="#{'characters.status.' + ${character.status.name()}}">Active</span>
                     </div>
                 </div>
+                <p class="text-sm flex items-center gap-2" th:with="alert=${alerts.get(character.id)}">
+                    <span class="opacity-70" th:text="#{watch.card}">Attack alerts:</span>
+                    <span class="badge badge-sm"
+                          th:classappend="${alert == 'ON'} ? 'badge-success' : (${alert == 'SETUP'} ? 'badge-warning' : (${alert == 'ATTENTION'} ? 'badge-error' : 'badge-ghost'))"
+                          th:text="#{'watch.card.' + ${alert}}">off</span>
+                    <a class="link" th:href="@{/characters/{id}/alerts(id=${character.id})}"
+                       th:text="${alert == 'OFF'} ? #{watch.card.setUp} : #{watch.card.open}">Set up</a>
+                </p>
                 <p class="text-sm" th:unless="${#lists.isEmpty(character.inUse)}">
                     <span class="opacity-70" th:text="#{characters.permissions}">Permissions:</span>
                     <span th:each="scope, it : ${character.inUse}"><span th:if="${#lists.contains(character.noAccess, scope)}" class="line-through opacity-60" th:title="#{characters.notDirector}" th:text="#{'scope.' + ${scope}}">scope</span><span th:unless="${#lists.contains(character.noAccess, scope)}" th:text="#{'scope.' + ${scope}}">scope</span><span th:unless="${it.last}">, </span></span>

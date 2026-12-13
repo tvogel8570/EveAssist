@@ -53,6 +53,12 @@ public class WatchBackgroundRepository {
                 .params(characterId, at(nextPollAt), readPending).update();
     }
 
+    /** Says that the notifications were read and kept. The state row is there already. */
+    void readAt(UUID characterId, Instant now) {
+        jdbc.sql("UPDATE watch_character_state SET last_read_at = ? WHERE character_id = ?")
+                .params(at(now), characterId).update();
+    }
+
     /** The character's rules, locked until the transaction ends so that two polls cannot both queue. */
     List<PollRule> rules(UUID characterId) {
         return jdbc.sql("""

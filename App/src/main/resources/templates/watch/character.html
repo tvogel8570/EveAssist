@@ -1,0 +1,152 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head><title th:text="#{watch.title(${character.name})}">Attack alerts</title></head>
+<body>
+<main class="max-w-3xl mx-auto p-4" th:with="base=@{/characters/{id}/alerts(id=${character.id})}">
+    <p class="text-sm opacity-70"><a class="link" th:href="@{/characters}" th:text="#{characters.title}">Characters</a> / <span th:text="${character.name}">Name</span></p>
+    <h1 class="area-title text-xl font-semibold" th:text="#{watch.title(${character.name})}">Attack alerts</h1>
+    <p class="text-sm opacity-70 mb-3" th:text="#{watch.description}">Slack messages when this character's property is attacked.</p>
+
+    <div class="alert alert-success mb-3" role="status" th:if="${linked == true and permitted}"><span th:text="#{watch.linked}">Permission given.</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div class="alert alert-success mb-3" role="status" th:if="${saved}"><span th:text="#{watch.saved}">Saved.</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div class="alert alert-success mb-3" role="status" th:if="${destinationSaved == true and !#lists.isEmpty(destinations)}"><span th:text="#{watch.destination.saved}">Destination saved.</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div id="watching" class="alert alert-success mb-3" role="status" th:if="${lastRead != null}"><span th:text="#{watch.watching(${lastRead})}">Watching.</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div id="test-result" class="alert mb-3" role="status" th:if="${tested != null}"
+         th:classappend="${tested == 'SENT'} ? 'alert-success' : 'alert-error'">
+        <span th:text="#{'watch.test.' + ${tested}}">Sent</span>
+        <span th:if="${testProblem != null}" th:text="${testProblem}">problem</span>
+        <button th:replace="~{fragments/dismiss :: close}"></button>
+    </div>
+    <div id="rule-problem" class="alert alert-error mb-3" role="alert" th:if="${problem != null}"><span th:text="#{'watch.problem.' + ${problem}}">Problem</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+
+    <div class="card bg-base-200" th:unless="${on}">
+        <div class="card-body p-4 gap-3">
+            <p th:text="#{watch.intro}">What it does.</p>
+            <p class="text-sm opacity-70" th:text="#{watch.intro.role}">The role needed.</p>
+            <form method="post" th:action="@{/characters/{id}/alerts/on(id=${character.id})}">
+                <button id="turn-on" class="btn btn-primary btn-sm" type="submit" th:text="#{watch.turnOn}">Turn on</button>
+            </form>
+        </div>
+    </div>
+
+    <th:block th:if="${on}">
+        <div class="alert alert-warning mb-3" role="alert" th:if="${!permitted and !#lists.isEmpty(rules)}"><span th:text="#{watch.lapsed}">EVE no longer lets us read.</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+
+        <section class="card bg-base-200 mb-3">
+            <div class="card-body p-4 gap-2">
+                <h2 class="card-title text-base"><span th:text="#{watch.step.permission}">1. EVE permission</span>
+                    <span class="badge badge-success badge-sm" th:if="${permitted}" th:text="#{watch.done}">done</span></h2>
+                <p class="text-sm opacity-70" th:if="${permitted}" th:text="#{watch.permission.have}">Given.</p>
+                <th:block th:unless="${permitted}">
+                    <p th:text="#{watch.permission.need}">Needed.</p>
+                    <div><a id="give-permission" class="btn btn-primary btn-sm" th:href="@{/characters/link(character=${character.id},then='alerts')}" th:text="#{watch.permission.give}">Give permission at EVE</a></div>
+                </th:block>
+            </div>
+        </section>
+
+        <section class="card bg-base-200 mb-3" th:if="${permitted or !#lists.isEmpty(rules)}">
+            <div class="card-body p-4 gap-2">
+                <h2 class="card-title text-base"><span th:text="#{watch.step.destination}">2. Destination</span>
+                    <span class="badge badge-success badge-sm" th:unless="${#lists.isEmpty(destinations)}" th:text="#{watch.done}">done</span></h2>
+                <th:block th:if="${#lists.isEmpty(destinations)}">
+                    <p th:text="#{watch.destination.none}">You have no destinations yet.</p>
+                    <div><a id="add-destination" class="btn btn-primary btn-sm" th:href="@{/alerts/destinations(add='',from=${character.id})}" th:text="#{watch.destination.add}">Add a destination</a></div>
+                </th:block>
+                <p class="text-sm opacity-70" th:unless="${#lists.isEmpty(destinations)}">
+                    <span th:each="d, it : ${destinations}"><span th:text="${d.name}">name</span><span th:unless="${it.last}">, </span></span>.
+                    <a class="link" th:href="@{/alerts/destinations(from=${character.id})}" th:text="#{watch.destination.manage}">Manage destinations</a>
+                </p>
+            </div>
+        </section>
+
+        <section id="rules" class="card bg-base-200 mb-3" th:unless="${#lists.isEmpty(destinations) or (!permitted and #lists.isEmpty(rules))}">
+            <div class="card-body p-4 gap-2">
+                <h2 class="card-title text-base" th:text="#{watch.step.rules}">3. Rules</h2>
+                <div class="border-t border-base-content/20 pt-2 flex flex-wrap items-center gap-2" th:each="rule : ${rules}">
+                    <strong th:text="|${destinationNames.get(rule.settings.destination)} ${rule.settings.channel}|">destination</strong>
+                    <span class="text-sm opacity-70"><span th:each="type, it : ${rule.settings.types}"><span th:text="#{'watch.type.' + ${type.name()}}">type</span><span th:unless="${it.last}">, </span></span></span>
+                    <span class="badge badge-error badge-sm" th:if="${rule.stopped}" th:text="#{watch.rule.stopped}">stopped</span>
+                    <span class="badge badge-warning badge-sm" th:if="${!rule.stopped and rule.failingSince != null}" th:text="#{watch.rule.failing}">failing</span>
+                    <span class="badge badge-success badge-sm" th:if="${!rule.stopped and rule.failingSince == null and permitted}" th:text="#{watch.rule.active}">active</span>
+                    <span class="grow"></span>
+                    <form method="post" th:action="@{/characters/{id}/alerts/rules/{rule}/test(id=${character.id},rule=${rule.id})}"><button class="btn btn-sm" type="submit" th:text="#{watch.rule.test}">Test</button></form>
+                    <a class="btn btn-sm" th:href="@{/characters/{id}/alerts(id=${character.id},edit=${rule.id})}" th:text="#{watch.rule.edit}">Edit</a>
+                    <details data-autoclose class="dropdown dropdown-end">
+                        <summary class="btn btn-sm btn-ghost text-error" th:text="#{watch.rule.delete}">Delete</summary>
+                        <form method="post" class="dropdown-content card bg-base-300 shadow z-10 w-64 p-3 gap-2" th:action="@{/characters/{id}/alerts/rules/{rule}/delete(id=${character.id},rule=${rule.id})}">
+                            <p class="text-sm" th:text="#{watch.rule.delete.confirm}">Delete?</p>
+                            <div th:replace="~{fragments/confirm :: buttons(#{watch.rule.delete}, null, 'btn-error', null)}"></div>
+                        </form>
+                    </details>
+                    <div class="alert alert-error w-full" th:if="${rule.stopped or rule.failingSince != null}">
+                        <span th:text="#{watch.rule.problem(${rule.lastError}, ${rule.waiting})}">Problem</span>
+                        <form method="post" th:action="@{/characters/{id}/alerts/rules/{rule}/start(id=${character.id},rule=${rule.id})}"><button class="btn btn-sm" type="submit" th:text="#{watch.rule.startAgain}">Start again</button></form>
+                        <a class="btn btn-sm" th:href="@{/characters/{id}/alerts(id=${character.id},edit=${rule.id})}" th:text="#{watch.rule.editThis}">Edit the rule</a>
+                        <a class="btn btn-sm" th:href="@{/alerts/destinations(from=${character.id})}" th:text="#{watch.destination.fix}">Fix the destination</a>
+                        <button th:replace="~{fragments/dismiss :: close}"></button>
+                    </div>
+                </div>
+                <div th:if="${form == null}"><a id="new-rule" class="btn btn-primary btn-sm" th:href="@{/characters/{id}/alerts(id=${character.id},new='')}" th:text="#{watch.rule.new}">+ New rule</a></div>
+
+                <form id="rule-form" method="post" th:if="${form != null}" class="flex flex-col gap-3 border-t border-base-content/20 pt-3"
+                      th:action="${editing == null} ? @{/characters/{id}/alerts/rules(id=${character.id})} : @{/characters/{id}/alerts/rules/{rule}(id=${character.id},rule=${editing})}">
+                    <strong th:text="${editing == null} ? #{watch.rule.new.title} : #{watch.rule.edit.title}">Rule</strong>
+                    <input type="hidden" name="editing" th:if="${editing != null}" th:value="${editing}">
+                    <label class="flex flex-col gap-1"><span class="text-sm opacity-70" th:text="#{watch.destination}">Destination</span>
+                        <select class="select select-sm w-full" name="destination">
+                            <option th:each="d : ${destinations}" th:value="${d.id}" th:selected="${d.id == form.destination}" th:text="${d.name}">name</option>
+                        </select></label>
+                    <a class="link text-sm -mt-2" th:href="@{/alerts/destinations(add='',from=${character.id})}" th:text="#{watch.destination.another}">Add another destination</a>
+                    <label class="flex flex-col gap-1"><span class="text-sm opacity-70" th:text="#{watch.channel}">Slack channel</span>
+                        <input class="input input-sm w-full" name="channel" autocomplete="off" maxlength="80" required th:value="${form.channel}" placeholder="#channel-name"></label>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <fieldset th:each="group : ${groups}" class="flex flex-col gap-1">
+                            <legend class="font-semibold text-sm" th:text="#{'watch.group.' + ${group.key}}">Group</legend>
+                            <label class="flex items-center gap-2" th:each="type : ${group.types}">
+                                <input type="checkbox" class="checkbox checkbox-sm" name="types" th:value="${type.name()}" th:checked="${#sets.contains(form.types, type)}">
+                                <span th:text="#{'watch.type.short.' + ${type.name()}}">type</span></label>
+                        </fieldset>
+                    </div>
+                    <label class="flex flex-col gap-1"><span class="text-sm opacity-70" th:text="#{watch.ping}">Who to ping</span>
+                        <select class="select select-sm" name="ping">
+                            <option th:each="p : ${pings}" th:value="${p.name()}" th:selected="${p == form.ping}" th:text="#{'watch.ping.' + ${p.name()}}">ping</option>
+                        </select></label>
+                    <label class="flex flex-col gap-1"><span class="text-sm opacity-70" th:text="#{watch.introLine}">Your intro line (optional)</span>
+                        <input id="intro" class="input input-sm w-full" name="intro" autocomplete="off" maxlength="200" th:value="${form.intro}" th:placeholder="#{watch.introLine.example}"></label>
+                    <div class="flex gap-4">
+                        <label class="flex items-center gap-2" th:each="l : ${layouts}">
+                            <input type="radio" class="radio radio-sm" name="layout" th:value="${l.name()}" th:checked="${l == form.layout}">
+                            <span th:text="#{'watch.layout.' + ${l.name()}}">Full</span></label>
+                    </div>
+                    <div>
+                        <p class="text-sm opacity-70" th:text="#{watch.preview}">Preview</p>
+                        <div id="preview" th:attr="hx-post=@{/characters/{id}/alerts/preview(id=${character.id})}"
+                             hx-trigger="change from:#rule-form, input changed delay:400ms from:#intro" hx-include="closest form">
+                            <div th:replace="~{watch/preview :: preview}"></div>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button id="send-test" class="btn btn-sm" type="submit" formnovalidate th:formaction="@{/characters/{id}/alerts/test(id=${character.id})}" th:text="#{watch.test.send}">Send test message</button>
+                        <button id="save-rule" class="btn btn-primary btn-sm" type="submit" th:text="${editing == null} ? #{watch.rule.save} : #{watch.rule.saveChanges}">Save</button>
+                        <a class="btn btn-ghost btn-sm" th:if="${!#lists.isEmpty(rules)}" th:href="@{/characters/{id}/alerts(id=${character.id})}" th:text="#{watch.cancel}">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <div class="flex flex-wrap items-center gap-3">
+            <details data-autoclose class="dropdown dropdown-top">
+                <summary id="turn-off" class="btn btn-error btn-sm" th:text="#{watch.turnOff}">Turn alerts off</summary>
+                <form method="post" class="dropdown-content card bg-base-300 shadow z-10 w-80 p-3 gap-2"
+                      th:action="@{/characters/{id}/alerts/off(id=${character.id})}">
+                    <strong th:text="#{watch.turnOff.title(${character.name})}">Turn alerts off?</strong>
+                    <p class="text-sm" th:text="#{watch.turnOff.confirm(${#lists.size(rules)})}">This deletes rules.</p>
+                    <div th:replace="~{fragments/confirm :: buttons(#{watch.turnOff.yes}, 'confirm-off', 'btn-error', null)}"></div>
+                </form>
+            </details>
+            <span class="text-sm opacity-70" th:text="#{watch.turnOff.what}">Deletes the rules.</span>
+        </div>
+    </th:block>
+</main>
+</body>
+</html>

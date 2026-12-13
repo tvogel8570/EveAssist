@@ -24,7 +24,7 @@ questions, and nothing depends on them.
 - [Market analysis](market-analysis.md): market data loaders, the analysis run, its tables, page and build order (partly agreed, not built)
 - [Invention](invention.md): costing invented Tech II copies, the decryptor choice, research facilities and its build order (proposed, steps 1 to 6 built)
 - [Invention in plans and projects](invention-in-plans-and-projects.md): costing invented items in plans and projects as the analysis does, before marked items go to a project or a plan (proposed, steps 1 to 8 built)
-- [Attack watch](attack-watch.md): polling character notifications and sending attack alerts to Slack (proposed, not built)
+- [Attack watch](attack-watch.md): polling character notifications and sending attack alerts to Slack (proposed; built, not yet run beside Pekka)
 - [External REST API](api.md): the API for outside clients and automation, designed now and built later
 - [Deployment and operations](deployment.md): dev, prod in AWS, backups, secrets and monitoring
 - [Automating the deployment](deployment-pipeline.md): options for a deployment pipeline, **potential** (not proposed, nothing depends on them)

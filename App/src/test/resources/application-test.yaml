@@ -29,3 +29,5 @@ eveassist:
       background: false
   watch:
     background: false
+    # nothing listens here: a test that does not fake Slack must not reach the real one
+    slack-url: http://127.0.0.1:1/api

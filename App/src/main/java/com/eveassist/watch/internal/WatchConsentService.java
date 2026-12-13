@@ -2,6 +2,8 @@ package com.eveassist.watch.internal;
 
 import com.eveassist.characters.LinkedCharacters;
 import com.eveassist.identity.Viewer;
+import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +24,11 @@ public class WatchConsentService {
 
     public boolean on(Viewer viewer, UUID characterId) {
         return own(viewer, characterId) && watch.consentedAt(characterId).isPresent();
+    }
+
+    /** When the notifications of the viewer's character were last read, if they ever were. */
+    public Optional<Instant> lastRead(Viewer viewer, UUID characterId) {
+        return own(viewer, characterId) ? watch.lastReadAt(characterId) : Optional.empty();
     }
 
     @Transactional

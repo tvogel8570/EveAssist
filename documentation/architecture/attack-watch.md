@@ -63,7 +63,7 @@ account removes them.
 | `watch_destination` | Account, service type (`SLACK`), the user's name for it |
 | `watch_destination_setting` | Destination, name, and the value: plain, or ciphertext, nonce and key id |
 | `watch_rule` | Character, destination, types, ping, channel, intro line, layout, state (active or stopped), `queued_up_to`, `failing_since`, last error |
-| `watch_character_state` | Character, next poll time, whether a read is under way (and so may not have been kept) |
+| `watch_character_state` | Character, next poll time, whether a read is under way (and so may not have been kept), last read that worked |
 | `watch_delivery` | Rule, notification id, type, time, text, state (waiting or sent), attempts, next attempt. Unique on rule and notification id |
 
 A destination that rules use cannot be deleted. The database checks this at the end of the transaction, because deleting an
@@ -135,10 +135,13 @@ the system, keep the files outside git and set the `WATCH_GROUP_*` values (see t
 
 As in [the mockup](../mockups/attack-watch-chosen.html):
 
-- **A page for each character**: the switch, the EVE permission, and its rules, with their state, last error and number
-  waiting.
-- **A destinations page** for the account: add, replace a token (write only) and delete.
-- **Characters page**: each card says where its alerts stand.
+- **A page for each character** (`/characters/{id}/alerts`): the switch, the EVE permission, and its rules, with their
+  state, last error, number waiting and the time of the last read. The EVE sign-in started here returns here. The message
+  preview in the rule form is rendered by the server from the same template the alert will use.
+- **A destinations page** (`/alerts/destinations`, **Alerts** in the top menu) for the account: add, replace a token
+  (write only) and delete.
+- **Characters page**: each card says where its alerts stand, through the port `CharacterAlertState`, which `characters`
+  owns and `watch` implements.
 - **Export and deletion**: `watch` implements `AccountDataSource` for rules and destinations without secrets. Deletion is
   by cascade.
 - **Privacy statement**: updated in the same change as the feature.
@@ -159,7 +162,7 @@ allows only the two tasks to use it. Page code keeps the viewer rules.
 3. `watch`: tables, switch, destinations and rules.
 4. Poll and queue.
 5. Slack sending, retry and stop, and the message templates.
-6. The pages and the test message.
+6. The pages and the test message. (Steps 1 to 6 are built.)
 7. Run beside Pekka, compare, then shut Pekka down.
 
 ## Open questions
