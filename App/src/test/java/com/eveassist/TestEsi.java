@@ -60,6 +60,7 @@ public class TestEsi implements EsiClient {
         forgottenCharacters.clear();
         notifications.clear();
         publicNames.clear();
+        affiliations.clear();
         forgottenNotifications.clear();
         forgottenCorporations.clear();
         structures.clear();
@@ -234,6 +235,19 @@ public class TestEsi implements EsiClient {
     /** What the next reads of a character's notifications answer. */
     public void notifications(long characterId, EsiResult<List<CharacterNotification>> answer) {
         notifications.put(characterId, answer);
+    }
+
+    private final Map<Long, com.eveassist.esi.CharacterAffiliation> affiliations = new ConcurrentHashMap<>();
+
+    public void affiliation(long characterId, long corporationId, Long allianceId) {
+        affiliations.put(characterId, new com.eveassist.esi.CharacterAffiliation(corporationId, allianceId));
+    }
+
+    @Override
+    public EsiResult<com.eveassist.esi.CharacterAffiliation> characterAffiliation(long eveCharacterId) {
+        var found = affiliations.get(eveCharacterId);
+        return found == null ? EsiResult.failed("ESI answered 404 without an affiliation")
+                : EsiResult.updated(found, java.time.Instant.now().plusSeconds(3600));
     }
 
     public void publicName(long id, String name) {

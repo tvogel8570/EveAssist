@@ -144,6 +144,12 @@ public interface EsiClient {
     EsiResult<Long> characterCorporationId(long eveCharacterId);
 
     /**
+     * A character's corporation and alliance, from the public {@code POST /characters/affiliation}. It needs no token.
+     * ESI caches it for an hour. The answer is not cached here.
+     */
+    EsiResult<CharacterAffiliation> characterAffiliation(long eveCharacterId);
+
+    /**
      * The in-game corporation roles of a character, from {@code GET /characters/{character_id}/roles}, asked with the
      * character's token. It needs the scope {@value #ROLES_SCOPE}. The answer is not cached here, as for
      * {@link #characterCorporationId}.

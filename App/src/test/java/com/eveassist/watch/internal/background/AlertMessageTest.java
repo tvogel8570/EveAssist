@@ -1,19 +1,24 @@
 package com.eveassist.watch.internal.background;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.eveassist.watch.internal.AlertType;
 import com.eveassist.watch.internal.DestinationSender;
-import com.eveassist.watch.internal.LinkTemplate;
+import com.eveassist.watch.internal.Layout;
+import com.eveassist.esi.CharacterAffiliation;
 import com.eveassist.watch.internal.Ping;
 import java.time.Instant;
-import java.util.List;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Set;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** The notification texts have the fields and shapes of real ones seen on 2026-12-12, with made-up ids. */
 class AlertMessageTest {
@@ -22,7 +27,11 @@ class AlertMessageTest {
 
     private final AlertNames names = mock(AlertNames.class);
     private final DestinationSender slack = new PlainSender();
-    private final AlertMessage messages = new AlertMessage(names);
+    private final AlertMessage messages = new AlertMessage(names, templates("", Set.of()));
+
+    private static MessageTemplates templates(String groupFull, Set<Long> corporations) {
+        return new MessageTemplates(groupFull, "", corporations, Set.of());
+    }
 
     @BeforeEach
     void setUp() {
@@ -31,13 +40,26 @@ class AlertMessageTest {
         when(names.system(anyLong())).thenReturn(Optional.empty());
         when(names.place(anyLong())).thenReturn(Optional.empty());
         when(names.structure(anyLong(), anyLong())).thenReturn(Optional.empty());
-        when(names.corporationOf(anyLong())).thenReturn(Optional.empty());
+        when(names.affiliation(anyLong())).thenReturn(Optional.empty());
     }
 
-    private String write(AlertType type, String text, List<LinkTemplate> links) {
-        return messages.write(new AlertMessage.Alert(type, AT, text, 90000001L, "Watched Alt", Ping.EVERYONE, links,
-                false, false), slack);
+    private String write(AlertType type, String text) {
+        return messages.write(alert(type, text, Layout.FULL), slack);
     }
+
+    private static AlertMessage.Alert alert(AlertType type, String text, Layout layout) {
+        return new AlertMessage.Alert(type, AT, text, 90000001L, "Watched Alt", Ping.EVERYONE, null, layout, false, false);
+    }
+
+    private static final String ATTACKED = """
+            aggressorAllianceID: null
+            aggressorCorpID: 98000002
+            aggressorID: 90000002
+            planetID: 40000001
+            shieldLevel: 0.542
+            solarSystemID: 30000142
+            typeID: 2233
+            """;
 
     @Test
     void aReinforcedCustomsOfficeSaysWhenItComesOutAndWhere() {
@@ -54,11 +76,12 @@ class AlertMessageTest {
                 reinforceExitTime: 134416978880000000
                 solarSystemID: 30000142
                 typeID: 2233
-                """, List.of());
+                """);
 
         assertThat(message).startsWith("<!channel>\n*EveAssist alert: Customs office reinforced at 2026.12.12 09:42 EVE*")
-                .contains("*Subject:* Customs Office at Fixture I in Jita")
-                .contains("*Aggressor:* character 90000002 of corporation 98000001, not in an alliance")
+                .contains("*Subject:* Customs Office at Fixture I in <https://zkillboard.com/system/30000142/|Jita>")
+                .contains("*Aggressor:* <https://zkillboard.com/character/90000002/|character 90000002> of "
+                        + "<https://zkillboard.com/corporation/98000001/|corporation 98000001>, not in an alliance")
                 .contains("*Reinforced until:* 2026.12.14 04:58 EVE");
     }
 
@@ -83,10 +106,11 @@ class AlertMessageTest {
                 - 35833
                 - *id001
                 structureTypeID: 35833
-                """, List.of(new LinkTemplate("zKb", "https://zkillboard.com/corporation/{corporationId}/")));
+                """);
 
         assertThat(message).contains("*Remaining:* shield 95.0%, armor 100.0%, hull 100.0%")
-                .contains("of Some &lt;Corp&gt; [<https://zkillboard.com/corporation/98000001/|zKb>], Some Alliance");
+                .contains("of <https://zkillboard.com/corporation/98000001/|Some &lt;Corp&gt;>, "
+                        + "<https://zkillboard.com/alliance/99000001/|Some Alliance>");
     }
 
     @Test
@@ -96,7 +120,7 @@ class AlertMessageTest {
                 structureTypeID: 35826
                 timeLeft: 836395205771
                 timestamp: 133569008330000000
-                """, List.of());
+                """);
 
         assertThat(message).contains("*Reinforced until:* 2024.04.06 18:13 EVE").doesNotContain("Aggressor");
     }
@@ -111,7 +135,7 @@ class AlertMessageTest {
                   - 4247
                 solarsystemID: 30000142
                 structureTypeID: 35833
-                """, List.of());
+                """);
 
         assertThat(message).contains("*Fuel listed:* 446 x Helium Fuel Block");
     }
@@ -128,17 +152,56 @@ class AlertMessageTest {
                 shieldValue: 0.983091381041068
                 solarSystemID: 30000142
                 typeID: 27565
-                """, List.of());
+                """);
 
         assertThat(message).contains("at Fixture I - Moon 1").contains("shield 98.3%, armor 100.0%, hull 100.0%");
     }
 
     @Test
     void anUnreadableTextStillGivesAnAlert() {
-        var message = write(AlertType.STRUCTURE_DESTROYED, "!!java.net.URL [\"http://x\"]", List.of());
+        var message = write(AlertType.STRUCTURE_DESTROYED, "!!java.net.URL [\"http://x\"]");
 
         assertThat(message).contains("Structure destroyed").contains("Watched Alt")
                 .contains("could not be read");
+    }
+
+    @Test
+    void onlyAGroupMemberGetsTheGroupsLinks(@TempDir Path directory) throws Exception {
+        var file = directory.resolve("group.txt");
+        Files.writeString(file, "{title} in {system}<< [wiki](https://wiki.example.org/{systemName})>>");
+        when(names.system(30000142L)).thenReturn(Optional.of("New Fixture"));
+        var group = new AlertMessage(names, templates(file.toString(), Set.of(98000001L)));
+        var attacked = alert(AlertType.POCO_ATTACKED, ATTACKED, Layout.FULL);
+
+        when(names.affiliation(90000001L)).thenReturn(Optional.of(new CharacterAffiliation(98000001L, null)));
+        assertThat(group.write(attacked, slack)).isEqualTo(
+                "Customs office under attack in New Fixture <https://wiki.example.org/New%20Fixture|wiki>");
+
+        when(names.affiliation(90000001L)).thenReturn(Optional.of(new CharacterAffiliation(98000009L, null)));
+        assertThat(group.write(attacked, slack)).doesNotContain("wiki").contains("*Watched character:*");
+    }
+
+    @Test
+    void theShortLayoutKeepsTheAttackerAndTheLinks() {
+        var message = messages.write(alert(AlertType.POCO_ATTACKED, ATTACKED, Layout.SHORT), slack);
+
+        assertThat(message.lines()).hasSizeLessThan(5);
+        assertThat(message).contains("shield 54.2%").contains("*Attacker:* <https://zkillboard.com/character/90000002/|");
+    }
+
+    @Test
+    void anIntroLineIsTextAndCannotPing() {
+        var message = messages.write(new AlertMessage.Alert(AlertType.POCO_ATTACKED, AT, ATTACKED, 90000001L,
+                "Watched Alt", Ping.NONE, "form up <!channel>", Layout.FULL, false, false), slack);
+
+        assertThat(message).startsWith("form up &lt;!channel&gt;\n");
+    }
+
+    @Test
+    void aTemplateThatCannotBeReadIsRefusedWithItsLine() {
+        assertThatThrownBy(() -> MessageTemplate.parse("ok\n{nonsense}")).hasMessageContaining("line 2");
+        assertThatThrownBy(() -> MessageTemplate.parse("[a](http://x)")).hasMessageContaining("https");
+        assertThatThrownBy(() -> MessageTemplate.parse("**open")).hasMessageContaining("missing");
     }
 
     /** Slack's format, as the real sender writes it. */

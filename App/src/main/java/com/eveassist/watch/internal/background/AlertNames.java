@@ -1,15 +1,17 @@
 package com.eveassist.watch.internal.background;
 
+import com.eveassist.esi.CharacterAffiliation;
 import com.eveassist.esi.EsiClient;
-import com.eveassist.esi.EsiResult;
 import com.eveassist.esi.StructureLookup;
 import com.eveassist.sde.SdeService;
 import com.eveassist.sde.TypeId;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,6 +23,11 @@ class AlertNames {
 
     private static final int REMEMBERED = 2000;
 
+    private record Affiliated(CharacterAffiliation affiliation, Instant until) {
+    }
+
+    /** Only watched characters are asked about, so this stays as small as their number. */
+    private final Map<Long, Affiliated> affiliations = new ConcurrentHashMap<>();
     private final EsiClient esi;
     private final SdeService sde;
     private final Map<String, String> remembered = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
@@ -43,10 +50,22 @@ class AlertNames {
         });
     }
 
-    Optional<Long> corporationOf(long characterId) {
-        var answer = esi.characterCorporationId(characterId);
-        return answer.problem() == null && answer.outcome() == EsiResult.Outcome.UPDATED
-                ? Optional.ofNullable(answer.data()) : Optional.empty();
+    /**
+     * A character's corporation and alliance, asked again once ESI's cache time has passed. When ESI cannot say then,
+     * the last known answer is kept, so that a group member's alert still uses the group's template.
+     */
+    Optional<CharacterAffiliation> affiliation(long characterId) {
+        var known = affiliations.get(characterId);
+        if (known != null && known.until().isAfter(Instant.now())) {
+            return Optional.of(known.affiliation());
+        }
+        var answer = esi.characterAffiliation(characterId);
+        if (answer.data() == null) {
+            return Optional.ofNullable(known).map(Affiliated::affiliation);
+        }
+        affiliations.put(characterId, new Affiliated(answer.data(),
+                answer.expires() == null ? Instant.now() : answer.expires()));
+        return Optional.of(answer.data());
     }
 
     /** A structure's name, when the character may read structures and may dock there. */

@@ -5,6 +5,7 @@ import com.eveassist.logging.LogContext;
 import com.eveassist.secrets.SecretCipher;
 import com.eveassist.watch.internal.AlertType;
 import com.eveassist.watch.internal.DestinationSender;
+import com.eveassist.watch.internal.Layout;
 import com.eveassist.watch.internal.ServiceType;
 import com.eveassist.watch.internal.WatchConsentService;
 import jakarta.annotation.PreDestroy;
@@ -99,7 +100,7 @@ public class WatchSender {
             var late = Duration.between(waiting.notifiedAt(), clock.instant()).compareTo(lateAfter) > 0;
             var message = messages.write(new AlertMessage.Alert(AlertType.ofEsi(waiting.type()).orElseThrow(),
                     waiting.notifiedAt(), waiting.body(), facts.eveCharacterId(), facts.name(), rule.ping(),
-                    rule.links(), late, missed), sender);
+                    null, Layout.FULL, late, missed), sender);
             var result = sender.send(token, rule.channel(), message);
             if (!result.sent()) {
                 failed(rule.key(), result.problem(), result.retryAfter());

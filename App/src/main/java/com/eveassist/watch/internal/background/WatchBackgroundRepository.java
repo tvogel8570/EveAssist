@@ -1,7 +1,6 @@
 package com.eveassist.watch.internal.background;
 
 import com.eveassist.secrets.SealedSecret;
-import com.eveassist.watch.internal.LinkTemplate;
 import com.eveassist.watch.internal.Ping;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -80,7 +79,7 @@ public class WatchBackgroundRepository {
 
     /** A rule with alerts waiting, and what sending them needs. */
     record SendRule(long key, UUID characterId, String service, SealedSecret token, String channel, Ping ping,
-            List<LinkTemplate> links, boolean missed) {
+            boolean missed) {
     }
 
     /** An alert that has not been accepted yet. */
@@ -103,13 +102,8 @@ public class WatchBackgroundRepository {
                 .param("now", at(now))
                 .query((rs, row) -> new SendRule(rs.getLong(1), rs.getObject(2, UUID.class), rs.getString(3),
                         new SealedSecret(rs.getBytes(4), rs.getBytes(5), rs.getString(6)), rs.getString(7),
-                        Ping.valueOf(rs.getString(8)), links(rs.getLong(1)), rs.getBoolean(9)))
+                        Ping.valueOf(rs.getString(8)), rs.getBoolean(9)))
                 .list();
-    }
-
-    private List<LinkTemplate> links(long rule) {
-        return jdbc.sql("SELECT label, url FROM watch_rule_link WHERE rule_id = ? ORDER BY position").param(rule)
-                .query((rs, row) -> new LinkTemplate(rs.getString(1), rs.getString(2))).list();
     }
 
     List<Waiting> waiting(long rule, int most) {

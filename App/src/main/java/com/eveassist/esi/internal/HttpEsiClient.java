@@ -2,6 +2,7 @@ package com.eveassist.esi.internal;
 
 import com.eveassist.esi.AccessTokens;
 import com.eveassist.esi.TokenGrant;
+import com.eveassist.esi.CharacterAffiliation;
 import com.eveassist.esi.CharacterAsset;
 import com.eveassist.esi.CharacterBlueprint;
 import com.eveassist.esi.CharacterNotification;
@@ -333,6 +334,40 @@ class HttpEsiClient implements EsiClient {
             var names = new java.util.HashMap<Long, String>();
             answer.body().forEach(name -> names.put(name.id(), name.name()));
             return EsiResult.updated(java.util.Map.copyOf(names), expiresOf(answer.headers()));
+        } catch (RestClientException e) {
+            return EsiResult.failed("ESI could not be reached: " + e.getMessage());
+        } finally {
+            simultaneous.release();
+        }
+    }
+
+    @Override
+    public EsiResult<CharacterAffiliation> characterAffiliation(long eveCharacterId) {
+        var uri = "/characters/affiliation";
+        var wait = limiter.before(PUBLIC_DETAIL_GROUP);
+        if (wait.isPresent()) {
+            return EsiResult.failed(wait.get());
+        }
+        var json = ("[" + eveCharacterId + "]").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        simultaneous.acquireUninterruptibly();
+        try {
+            var answer = http.post().uri(uri)
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                    .contentLength(json.length)
+                    .body(json)
+                    .exchange((request, response) -> new Single<List<EsiAffiliation>>(response.getStatusCode().value(),
+                            response.getHeaders(),
+                            response.getStatusCode().value() == 200
+                                    ? response.bodyTo(new ParameterizedTypeReference<List<EsiAffiliation>>() { }) : null,
+                            null, response.getStatusCode().value() == 200 ? null : errorText(response)));
+            limiter.record(PUBLIC_DETAIL_GROUP, uri, answer.status(), answer.headers());
+            if (answer.status() != 200 || answer.body() == null || answer.body().isEmpty()
+                    || answer.body().getFirst().corporationId() <= 0) {
+                return EsiResult.failed("ESI answered " + answer.status() + " without an affiliation");
+            }
+            var found = answer.body().getFirst();
+            return EsiResult.updated(new CharacterAffiliation(found.corporationId(), found.allianceId()),
+                    expiresOf(answer.headers()));
         } catch (RestClientException e) {
             return EsiResult.failed("ESI could not be reached: " + e.getMessage());
         } finally {

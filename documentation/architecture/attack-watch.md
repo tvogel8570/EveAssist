@@ -110,6 +110,30 @@ The text of a notification is kept only while its delivery waits, and is cleared
 - Link templates must be `https` with a fixed set of placeholders (character, corporation, alliance, system, system name).
   The app only writes them into messages and never fetches them.
 
+## Message templates
+
+`MessageTemplates` holds the two built-in templates (`App/src/main/resources/watch/templates/`) and, when configured, the
+group's two (`eveassist.watch.group-template.*`). The group's are used when the watched character's corporation or alliance
+is listed, which `esi` reads from `POST /characters/affiliation` (no token, cached for an hour). A group file that cannot
+be read stops the start-up, naming the line.
+
+One template serves all alert types. Lines and parts with nothing to fill them are left out:
+
+| Form | Meaning |
+|---|---|
+| `{name}` | A placeholder. A line that has placeholders and fills none is left out |
+| `[label](https://…)` | A link. Placeholders in the address are URL-encoded. Without a value there, only the label shows, or nothing if the label is fixed text |
+| `**text**` | Bold |
+| `<<text>>` | Left out when a placeholder in it has no value |
+
+Placeholders: `ping`, `intro`, `title`, `time`, `late`, `watched`, `watchedId`, `watchedCorp`, `watchedCorpId`, `what`,
+`structureName`, `place`, `system`, `systemName` (only when the name is known, so use it in addresses), `systemId`,
+`attacker`, `attackerId`, `attackerCorp`, `attackerCorpId`, `alliance`, `allianceId`, `noAlliance`, `remaining`, `until`,
+`fuel`, `unreadable`, `missed`.
+
+To add a group template, copy a built-in one, add links such as `<< [wiki](https://wiki.example.org/{systemName})>>` after
+the system, keep the files outside git and set the `WATCH_GROUP_*` values (see the `template_` environment files).
+
 ## Admin area and audit log
 
 `identity` owns the audit log (`admin_audit`, public interface `AuditLog`), which keeps entries for a year and purges older

@@ -83,6 +83,14 @@ eveassist:
       redirect-uri: ${APP_BASE_URL:https://dev.eveassist.com:7444}/characters/link/callback
   # the one meaning of "late" in the application: an attack alert sent longer than this after its event says so
   late-after: PT30M
+  watch:
+    # one extra message template for a group, kept in files outside the repository (see attack-watch.md). Used for
+    # watched characters in the listed corporations or alliances (ids, separated by commas)
+    group-template:
+      full: ${WATCH_GROUP_TEMPLATE_FULL:}
+      short: ${WATCH_GROUP_TEMPLATE_SHORT:}
+      corporations: ${WATCH_GROUP_CORPORATIONS:}
+      alliances: ${WATCH_GROUP_ALLIANCES:}
   esi:
     contact-email: ${ESI_CONTACT_EMAIL:}
   keycloak-admin:

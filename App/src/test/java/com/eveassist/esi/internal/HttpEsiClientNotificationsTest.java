@@ -145,6 +145,20 @@ class HttpEsiClientNotificationsTest {
     }
 
     @Test
+    void readsACharactersCorporationAndAllianceWithoutAToken() {
+        esi.expect(requestTo("https://esi.test/characters/affiliation"))
+                .andExpect(headerDoesNotExist("Authorization")).andExpect(content().json("[90000001]"))
+                .andRespond(withSuccess("""
+                        [{"character_id":90000001,"corporation_id":98000001}]
+                        """, MediaType.APPLICATION_JSON));
+
+        var result = client.characterAffiliation(90000001L);
+
+        assertThat(result.data().corporationId()).isEqualTo(98000001L);
+        assertThat(result.data().allianceId()).isNull();
+    }
+
+    @Test
     void anUnknownIdIsAFailedLookupAndNotAnException() {
         esi.expect(requestTo("https://esi.test/universe/names")).andRespond(withStatus(HttpStatus.NOT_FOUND));
 

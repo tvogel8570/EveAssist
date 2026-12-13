@@ -134,6 +134,11 @@ interface OrdersEsi extends EsiClient {
     }
 
     @Override
+    default EsiResult<com.eveassist.esi.CharacterAffiliation> characterAffiliation(long eveCharacterId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     default void forgetCharacterNotifications(long eveCharacterId) {
         throw new UnsupportedOperationException();
     }
