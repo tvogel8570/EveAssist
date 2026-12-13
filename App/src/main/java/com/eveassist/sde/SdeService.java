@@ -1,5 +1,6 @@
 package com.eveassist.sde;
 
+import com.eveassist.sde.internal.CelestialData;
 import com.eveassist.sde.internal.IndustryData;
 import com.eveassist.sde.internal.StructureData;
 import java.util.Collection;
@@ -15,10 +16,12 @@ public class SdeService {
 
     private final IndustryData data;
     private final StructureData structures;
+    private final CelestialData celestials;
 
-    SdeService(IndustryData data, StructureData structures) {
+    SdeService(IndustryData data, StructureData structures, CelestialData celestials) {
         this.data = data;
         this.structures = structures;
+        this.celestials = celestials;
     }
 
     /** The Upwell structures that run industry jobs, with their own bonuses, by name. */
@@ -65,6 +68,11 @@ public class SdeService {
     /** Systems whose name contains the text, those that start with it first. */
     public List<SolarSystem> searchSolarSystems(String text, int limit) {
         return structures.searchSolarSystems(text, limit);
+    }
+
+    /** The name of a planet, moon or other place in space, such as "Jita IV - Moon 4". */
+    public Optional<String> celestialName(long itemId) {
+        return celestials.name(itemId);
     }
 
     public String version() {

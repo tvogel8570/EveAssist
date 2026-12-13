@@ -35,7 +35,8 @@ with it: no SSE, no read state.
 | Module | Addition |
 |---|---|
 | `esi` | `characterNotifications(characterId)`, returning id, type, sender, time and text. The **type is a string**, not an enum, so that a new CCP type cannot break the whole answer |
-| `esi` | Public name lookups that are missing (character, alliance, planet, moon). The structure name uses the existing `structure` call |
+| `esi` | Character, corporation and alliance names through `POST /universe/names`. The structure name uses the existing `structure` call |
+| `sde` | Planet and moon names from `mapDenormalize`. ESI's spec (compatibility date 2026-11-19) no longer lists the planet and moon routes that Pekka used |
 | `characters` | The notification and structure scopes, asked for one character that has the switch on |
 | `characters` | A narrow read, without a viewer, of a watched character's name, account, state and granted scopes |
 | new `secrets` | The data key and AES-256-GCM, moved out of `characters`, so both modules encrypt the same way |
@@ -127,5 +128,4 @@ Steps 1, 2, 5 and 6 can be tested without the admin pages.
 
 ## Open questions
 
-To check while building: the Slack app's needed permission and channel membership, and whether planet and moon names can come
-from the SDE as loaded.
+To check while building: the Slack app's needed permission and channel membership.

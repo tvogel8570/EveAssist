@@ -295,3 +295,6 @@ INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published, volume, 
 INSERT INTO sde."dgmTypeAttributes" VALUES
     (1001, 14, 2, NULL), (1001, 13, 1, NULL), (1001, 12, NULL, 1.0),
     (990010, 1137, 3, NULL), (990004, 1374, NULL, 7.0);
+
+CREATE TABLE sde."mapDenormalize" ("itemID" bigint PRIMARY KEY, "itemName" varchar(100));
+INSERT INTO sde."mapDenormalize" VALUES (40000001, 'Fixture I'), (40000002, 'Fixture I - Moon 1');

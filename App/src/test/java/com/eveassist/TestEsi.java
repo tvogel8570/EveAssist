@@ -2,6 +2,7 @@ package com.eveassist;
 
 import com.eveassist.esi.CharacterAsset;
 import com.eveassist.esi.CharacterBlueprint;
+import com.eveassist.esi.CharacterNotification;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.EsiResult;
 import com.eveassist.esi.MarketOrder;
@@ -57,6 +58,9 @@ public class TestEsi implements EsiClient {
         staleAssets.clear();
         staleCorporationAssets.clear();
         forgottenCharacters.clear();
+        notifications.clear();
+        publicNames.clear();
+        forgottenNotifications.clear();
         forgottenCorporations.clear();
         structures.clear();
         structuresAsked.clear();
@@ -221,6 +225,43 @@ public class TestEsi implements EsiClient {
     public java.util.Optional<Instant> characterAssetsExpire(long eveCharacterId) {
         var result = assets.get(eveCharacterId);
         return result == null ? java.util.Optional.empty() : java.util.Optional.ofNullable(result.expires());
+    }
+
+    private final Map<Long, EsiResult<List<CharacterNotification>>> notifications = new ConcurrentHashMap<>();
+    private final Map<Long, String> publicNames = new ConcurrentHashMap<>();
+    private final List<Long> forgottenNotifications = new CopyOnWriteArrayList<>();
+
+    /** What the next reads of a character's notifications answer. */
+    public void notifications(long characterId, EsiResult<List<CharacterNotification>> answer) {
+        notifications.put(characterId, answer);
+    }
+
+    public void publicName(long id, String name) {
+        publicNames.put(id, name);
+    }
+
+    public List<Long> forgottenNotifications() {
+        return List.copyOf(forgottenNotifications);
+    }
+
+    @Override
+    public EsiResult<List<CharacterNotification>> characterNotifications(long eveCharacterId) {
+        return notifications.getOrDefault(eveCharacterId, EsiResult.failed("No notifications set up"));
+    }
+
+    @Override
+    public void forgetCharacterNotifications(long eveCharacterId) {
+        forgottenNotifications.add(eveCharacterId);
+    }
+
+    @Override
+    public EsiResult<Map<Long, String>> publicNames(List<Long> ids) {
+        if (!publicNames.keySet().containsAll(ids)) {
+            return EsiResult.failed("ESI answered 404 for universe/names");
+        }
+        var found = new java.util.HashMap<Long, String>();
+        ids.forEach(id -> found.put(id, publicNames.get(id)));
+        return EsiResult.updated(found, java.time.Instant.now().plusSeconds(60));
     }
 
     @Override
