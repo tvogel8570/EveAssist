@@ -1,6 +1,7 @@
 package com.eveassist.watch.internal.background;
 
 import com.eveassist.secrets.SealedSecret;
+import com.eveassist.watch.internal.Layout;
 import com.eveassist.watch.internal.Ping;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -28,15 +29,13 @@ public class WatchBackgroundRepository {
         this.jdbc = jdbc;
     }
 
-    /** Characters that have a rule and a saved token, and whose next poll is due. */
+    /** Characters that have a rule and whose next poll is due. A rule always has a destination with a token. */
     List<UUID> due(Instant now) {
         return jdbc.sql("""
                 SELECT c.character_id FROM watch_consent c
                 LEFT JOIN watch_character_state s USING (character_id)
                 WHERE (s.next_poll_at IS NULL OR s.next_poll_at <= :now)
-                  AND EXISTS (SELECT 1 FROM watch_rule r WHERE r.character_id = c.character_id)
-                  AND EXISTS (SELECT 1 FROM watch_destination_setting d
-                              WHERE d.character_id = c.character_id AND d.ciphertext IS NOT NULL)""")
+                  AND EXISTS (SELECT 1 FROM watch_rule r WHERE r.character_id = c.character_id)""")
                 .param("now", at(now))
                 .query((rs, row) -> rs.getObject(1, UUID.class)).list();
     }
@@ -78,31 +77,33 @@ public class WatchBackgroundRepository {
     }
 
     /** A rule with alerts waiting, and what sending them needs. */
-    record SendRule(long key, UUID characterId, String service, SealedSecret token, String channel, Ping ping,
-            boolean missed) {
+    record SendRule(long key, UUID characterId, UUID destinationId, String service, SealedSecret token, String channel,
+            Ping ping, String intro, Layout layout, boolean missed) {
     }
 
     /** An alert that has not been accepted yet. */
     record Waiting(long id, String type, Instant notifiedAt, String body, int attempts, Instant nextAttemptAt) {
     }
 
-    /** Active rules with a saved token whose oldest waiting alert is due. */
+    /** Active rules whose oldest waiting alert is due. */
     List<SendRule> rulesToSend(Instant now) {
         return jdbc.sql("""
-                SELECT r.id, r.character_id, d.service, s.ciphertext, s.nonce, s.key_id, r.channel, r.ping,
-                       r.missed_note
+                SELECT r.id, r.character_id, d.public_id, d.service, s.ciphertext, s.nonce, s.key_id, r.channel,
+                       r.ping, r.intro, r.layout, r.missed_note
                 FROM watch_rule r
-                JOIN watch_destination d ON d.character_id = r.character_id
-                JOIN watch_destination_setting s ON s.character_id = r.character_id AND s.name = 'token'
+                JOIN watch_destination d ON d.id = r.destination_id
+                JOIN watch_destination_setting s ON s.destination_id = d.id AND s.name = 'token'
                 JOIN LATERAL (SELECT next_attempt_at FROM watch_delivery w
                               WHERE w.rule_id = r.id AND w.state = 'WAITING'
                               ORDER BY w.notification_id LIMIT 1) oldest ON true
                 WHERE r.state = 'ACTIVE' AND oldest.next_attempt_at <= :now
                 ORDER BY r.id""")
                 .param("now", at(now))
-                .query((rs, row) -> new SendRule(rs.getLong(1), rs.getObject(2, UUID.class), rs.getString(3),
-                        new SealedSecret(rs.getBytes(4), rs.getBytes(5), rs.getString(6)), rs.getString(7),
-                        Ping.valueOf(rs.getString(8)), rs.getBoolean(9)))
+                .query((rs, row) -> new SendRule(rs.getLong(1), rs.getObject(2, UUID.class),
+                        rs.getObject(3, UUID.class), rs.getString(4),
+                        new SealedSecret(rs.getBytes(5), rs.getBytes(6), rs.getString(7)), rs.getString(8),
+                        Ping.valueOf(rs.getString(9)), rs.getString(10), Layout.valueOf(rs.getString(11)),
+                        rs.getBoolean(12)))
                 .list();
     }
 

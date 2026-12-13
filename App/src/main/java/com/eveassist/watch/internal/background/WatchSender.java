@@ -5,9 +5,8 @@ import com.eveassist.logging.LogContext;
 import com.eveassist.secrets.SecretCipher;
 import com.eveassist.watch.internal.AlertType;
 import com.eveassist.watch.internal.DestinationSender;
-import com.eveassist.watch.internal.Layout;
+import com.eveassist.watch.internal.DestinationService;
 import com.eveassist.watch.internal.ServiceType;
-import com.eveassist.watch.internal.WatchConsentService;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
@@ -91,7 +90,7 @@ public class WatchSender {
         }
         var service = ServiceType.valueOf(rule.service());
         var sender = senders.stream().filter(s -> s.service() == service).findFirst().orElseThrow();
-        var token = cipher.decrypt(WatchConsentService.context(rule.characterId(), "token"), rule.token());
+        var token = cipher.decrypt(DestinationService.context(rule.destinationId(), "token"), rule.token());
         var missed = rule.missed();
         for (var waiting : watch.waiting(rule.key(), PER_RULE_AND_RUN)) {
             if (stopping || waiting.nextAttemptAt().isAfter(clock.instant())) {
@@ -100,7 +99,7 @@ public class WatchSender {
             var late = Duration.between(waiting.notifiedAt(), clock.instant()).compareTo(lateAfter) > 0;
             var message = messages.write(new AlertMessage.Alert(AlertType.ofEsi(waiting.type()).orElseThrow(),
                     waiting.notifiedAt(), waiting.body(), facts.eveCharacterId(), facts.name(), rule.ping(),
-                    null, Layout.FULL, late, missed), sender);
+                    rule.intro(), rule.layout(), late, missed), sender);
             var result = sender.send(token, rule.channel(), message);
             if (!result.sent()) {
                 failed(rule.key(), result.problem(), result.retryAfter());

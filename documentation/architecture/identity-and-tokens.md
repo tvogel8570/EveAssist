@@ -234,10 +234,8 @@ refusal of a character on another account and the cascade on removal. Template t
 
 ## Admins
 
-- ADMIN reaches only the admin pages: the `identity` module's (account fields, the names and ids of linked characters and
-  the audit log) and the `watch` module's alert rules (see [Attack watch](attack-watch.md)). Neither shows EVE data or
-  secrets. ADMIN does not include USER, so the industry and market modules refuse an admin session. The developer widened
-  this to the alert rules on 2026-12-13.
+- ADMIN reaches only the `identity` module's admin pages: account fields and the names and ids of linked characters.
+  ADMIN does not include USER, so the industry and market modules refuse an admin session.
 - Unlinking a character deletes its token and ESI data through the same service as a user's own removal.
 
 Status: **agreed** (follows from the requirements).

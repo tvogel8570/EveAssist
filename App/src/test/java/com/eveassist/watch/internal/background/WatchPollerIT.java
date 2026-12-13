@@ -3,21 +3,18 @@ package com.eveassist.watch.internal.background;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.eveassist.IntegrationTest;
+import com.eveassist.watch.WatchFixture;
 import com.eveassist.esi.CharacterNotification;
 import com.eveassist.esi.EsiResult;
 import com.eveassist.identity.Viewer;
-import com.eveassist.watch.internal.AlertType;
-import com.eveassist.watch.internal.Ping;
-import com.eveassist.watch.internal.RuleAdminService;
-import com.eveassist.watch.internal.RuleRepository;
+import com.eveassist.watch.internal.DestinationService;
+import com.eveassist.watch.internal.RuleService;
 import com.eveassist.watch.internal.WatchConsentService;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,28 +28,26 @@ class WatchPollerIT extends IntegrationTest {
     @Autowired
     WatchConsentService consent;
     @Autowired
-    RuleAdminService admins;
+    RuleService rules;
+    @Autowired
+    DestinationService destinations;
     @Autowired
     JdbcClient jdbc;
 
     private Viewer owner;
     private UUID character;
     private long eveId;
+    private UUID destination;
 
     @BeforeEach
     void setUp() {
         jdbc.sql("DELETE FROM watch_consent").update();
         owner = viewerFor(newSub());
-        character = UUID.randomUUID();
-        eveId = ThreadLocalRandom.current().nextLong(1_000_000_000L, 2_000_000_000L);
-        jdbc.sql("""
-                INSERT INTO character (public_id, owner_account_id, eve_character_id, name, owner_hash, scopes)
-                VALUES (?, ?, ?, 'Watched Alt', 'hash', '{esi-characters.read_notifications.v1}')""")
-                .params(character, owner.accountId().value(), eveId).update();
+        eveId = WatchFixture.eveId();
+        character = WatchFixture.character(jdbc, owner, eveId);
         consent.turnOn(owner, character);
-        consent.saveSlackToken(owner, character, "xoxb-test");
-        admins.create(viewerFor(newSub()), character, new RuleRepository.Settings(
-                Set.of(AlertType.POCO_ATTACKED, AlertType.STRUCTURE_UNDER_ATTACK), Ping.EVERYONE, "#alerts", List.of()));
+        destination = destinations.createSlack(owner, "Corp Slack", "xoxb-test").id();
+        rules.create(owner, character, WatchFixture.rule(destination));
     }
 
     private static CharacterNotification note(long id, String type, Instant at) {
