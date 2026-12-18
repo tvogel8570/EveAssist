@@ -141,6 +141,21 @@ class AlertMessageTest {
     }
 
     @Test
+    void aRealFuelAlertSeenOn2026_12_13IsReadWithItsAnchorAndAlias() {
+        when(names.type(4051L)).thenReturn(Optional.of("Nitrogen Fuel Block"));
+        when(names.type(35836L)).thenReturn(Optional.of("Tatara"));
+        when(names.system(31000460L)).thenReturn(Optional.of("J100640"));
+
+        var message = write(AlertType.STRUCTURE_FUEL,
+                "listOfTypesAndQty:\n- - 398\n  - 4051\nsolarsystemID: 31000460\nstructureID: &id001 1041689826767\n"
+                        + "structureShowInfoData:\n- showinfo\n- 35836\n- *id001\nstructureTypeID: 35836\n");
+
+        assertThat(message).contains("*EveAssist alert: Structure fuel alert at")
+                .contains("*Subject:* Tatara in J100640 [<https://zkillboard.com/system/31000460/|zKb>]")
+                .contains("*Fuel listed:* 398 x Nitrogen Fuel Block").doesNotContain("could not be read");
+    }
+
+    @Test
     void aStarbaseGivesFractionsAndItsMoon() {
         when(names.place(40000002L)).thenReturn(Optional.of("Fixture I - Moon 1"));
 
