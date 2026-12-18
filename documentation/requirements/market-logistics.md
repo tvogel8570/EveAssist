@@ -79,6 +79,8 @@ Cost and profit include every fee:
 
 ## Market features
 
+Order tracking and profit on sales are specified in [Market orders](market-orders.md), which wins where the two differ.
+
 - **My orders**: open buy and sell orders for all characters. When the user opens My orders or refreshes it, orders that
   have been outbid or undercut are marked. Orders are not checked in the background.
 - **Sales history**: actual sales are read from wallet transactions, so each project shows its real profit as well as
