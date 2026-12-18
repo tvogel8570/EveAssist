@@ -155,6 +155,36 @@ class AlertMessageTest {
                 .contains("*Fuel listed:* 398 x Nitrogen Fuel Block").doesNotContain("could not be read");
     }
 
+    private static final String POWER = "solarsystemID: 31000788\nstructureID: &id001 1034790784445\n"
+            + "structureShowInfoData:\n- showinfo\n- 35833\n- *id001\nstructureTypeID: 35833\n";
+
+    @Test
+    void realPowerAndServiceNotificationsSeenOn2026_11_03AreReadWithTheirTitles() {
+        when(names.type(35833L)).thenReturn(Optional.of("Fortizar"));
+        when(names.type(35894L)).thenReturn(Optional.of("Standup Market Hub I"));
+        when(names.type(35878L)).thenReturn(Optional.of("Standup Manufacturing Plant I"));
+        when(names.system(31000788L)).thenReturn(Optional.of("J-Fixture"));
+
+        var low = write(AlertType.STRUCTURE_LOW_POWER, POWER);
+        var high = write(AlertType.STRUCTURE_HIGH_POWER, POWER);
+        var services = write(AlertType.STRUCTURE_SERVICES_OFFLINE,
+                "listOfServiceModuleIDs:\n- 35894\n- 35878\n" + POWER);
+
+        assertThat(low).contains("*EveAssist alert: Structure went low power at")
+                .contains("*Subject:* Fortizar in J-Fixture [<https://zkillboard.com/system/31000788/|zKb>]")
+                .doesNotContain("Remaining", "Fuel listed", "Services offline", "could not be read");
+        assertThat(high).contains("*EveAssist alert: Structure went high power at").doesNotContain("Remaining");
+        assertThat(services).contains("*EveAssist alert: Structure services offline at")
+                .contains("*Services offline:* Standup Market Hub I, Standup Manufacturing Plant I");
+    }
+
+    @Test
+    void servicesOfflineWithoutNamesFallsBackToTheTypeIds() {
+        var services = write(AlertType.STRUCTURE_SERVICES_OFFLINE, "listOfServiceModuleIDs:\n- 35894\n" + POWER);
+
+        assertThat(services).contains("*Services offline:* type 35894");
+    }
+
     @Test
     void aStarbaseGivesFractionsAndItsMoon() {
         when(names.place(40000002L)).thenReturn(Optional.of("Fixture I - Moon 1"));

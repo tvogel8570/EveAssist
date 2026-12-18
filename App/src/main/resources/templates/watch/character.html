@@ -99,7 +99,7 @@
                     <a class="link text-sm -mt-2" th:href="@{/alerts/destinations(add='',from=${character.id})}" th:text="#{watch.destination.another}">Add another destination</a>
                     <label class="flex flex-col gap-1"><span class="text-sm opacity-70" th:text="#{watch.channel}">Slack channel</span>
                         <input class="input input-sm w-full" name="channel" autocomplete="off" maxlength="80" required th:value="${form.channel}" placeholder="#channel-name"></label>
-                    <div class="grid gap-3 sm:grid-cols-3">
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <fieldset th:each="group : ${groups}" class="flex flex-col gap-1">
                             <legend class="font-semibold text-sm" th:text="#{'watch.group.' + ${group.key}}">Group</legend>
                             <label class="flex items-center gap-2" th:each="type : ${group.types}">

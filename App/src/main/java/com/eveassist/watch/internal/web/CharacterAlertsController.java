@@ -62,7 +62,9 @@ class CharacterAlertsController {
     private static final List<Group> GROUPS = List.of(
             new Group("poco", List.of(AlertType.POCO_ATTACKED, AlertType.POCO_REINFORCED)),
             new Group("structure", List.of(AlertType.STRUCTURE_UNDER_ATTACK, AlertType.STRUCTURE_LOST_SHIELDS,
-                    AlertType.STRUCTURE_LOST_ARMOR, AlertType.STRUCTURE_DESTROYED, AlertType.STRUCTURE_FUEL)),
+                    AlertType.STRUCTURE_LOST_ARMOR, AlertType.STRUCTURE_DESTROYED)),
+            new Group("structurePower", List.of(AlertType.STRUCTURE_FUEL, AlertType.STRUCTURE_SERVICES_OFFLINE,
+                    AlertType.STRUCTURE_LOW_POWER, AlertType.STRUCTURE_HIGH_POWER)),
             new Group("starbase", List.of(AlertType.STARBASE_ATTACKED, AlertType.STARBASE_FUEL)));
 
     private static final DateTimeFormatter READ_AT =

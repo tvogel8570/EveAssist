@@ -79,6 +79,8 @@ class SampleAlertsTest {
             case STRUCTURE_LOST_SHIELDS, STRUCTURE_LOST_ARMOR -> STRUCTURE + "timestamp: 134416978880000000\n";
             case STRUCTURE_DESTROYED -> STRUCTURE;
             case STRUCTURE_FUEL -> STRUCTURE + "listOfTypesAndQty:\n- - 446\n  - 4247\n";
+            case STRUCTURE_SERVICES_OFFLINE -> STRUCTURE + "listOfServiceModuleIDs:\n- 35894\n- 35878\n";
+            case STRUCTURE_LOW_POWER, STRUCTURE_HIGH_POWER -> STRUCTURE;
             case STARBASE_ATTACKED -> TOWER + ATTACKER + "shieldValue: 0.983\narmorValue: 1.0\nhullValue: 1.0\n";
             case STARBASE_FUEL -> TOWER;
         };
@@ -125,7 +127,8 @@ class SampleAlertsTest {
         var people = Map.of(CORPORATION, "Sample Industries", 90000002L, "Sample Attacker",
                 98000002L, "Sample Hostiles", 99000002L, "Sample Raiders");
         var types = Map.of(2233L, "Customs Office", 35833L, "Fortizar", 16213L, "Caldari Control Tower",
-                4247L, "Helium Fuel Block", 2016L, "Planet (Barren)");
+                4247L, "Helium Fuel Block", 2016L, "Planet (Barren)",
+                35894L, "Standup Market Hub I", 35878L, "Standup Manufacturing Plant I");
         var places = Map.of(40000001L, "Jita IV", 40000002L, "Jita IV - Moon 4");
         when(names.affiliation(anyLong())).thenReturn(Optional.of(new CharacterAffiliation(CORPORATION, null)));
         when(names.publicName(anyLong())).thenAnswer(call -> Optional.ofNullable(people.get(call.<Long>getArgument(0))));

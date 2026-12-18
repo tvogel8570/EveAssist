@@ -75,6 +75,9 @@ class AlertMessage {
             case STRUCTURE_LOST_ARMOR -> "Structure lost its armor";
             case STRUCTURE_DESTROYED -> "Structure destroyed";
             case STRUCTURE_FUEL -> "Structure fuel alert";
+            case STRUCTURE_SERVICES_OFFLINE -> "Structure services offline";
+            case STRUCTURE_LOW_POWER -> "Structure went low power";
+            case STRUCTURE_HIGH_POWER -> "Structure went high power";
             case STARBASE_ATTACKED -> "Starbase under attack";
             case STARBASE_FUEL -> "Starbase fuel alert";
         };
@@ -130,7 +133,7 @@ class AlertMessage {
         return names.publicName(id).orElse("corporation " + id);
     }
 
-    /** What is left of it, when it comes out of reinforcement, and what fuel it names. */
+    /** What is left of it, when it comes out of reinforcement, and what fuel or services it names. */
     private void state(Map<String, String> values, NotificationText fields) {
         var left = new LinkedHashMap<String, Double>();
         // orbital and starbase notifications give fractions of one, structure notifications percentages
@@ -147,5 +150,7 @@ class AlertMessage {
         values.put("fuel", String.join(", ", fields.fuel().stream()
                 .map(f -> f.quantity() + " x " + names.type(f.typeId()).orElse("type " + f.typeId()))
                 .toList()));
+        values.put("services", String.join(", ", fields.numbers("listOfServiceModuleIDs").stream()
+                .map(id -> names.type(id).orElse("type " + id)).toList()));
     }
 }

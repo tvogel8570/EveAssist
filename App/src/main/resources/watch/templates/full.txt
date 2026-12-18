@@ -7,5 +7,6 @@
 **Remaining:** {remaining}
 **Reinforced until:** {until}
 **Fuel listed:** {fuel}
+**Services offline:** {services}
 {unreadable}
 {missed}

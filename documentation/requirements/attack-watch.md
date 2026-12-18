@@ -123,7 +123,7 @@ A rule can match these types (the developer decided the scope):
 |---|---|---|
 | POCO attacked and reinforced | `OrbitalAttacked`, `OrbitalReinforced` | CONCORD (`1000125`) |
 | Upwell structure attacks | `StructureUnderAttack`, `StructureLostShields`, `StructureLostArmor`, `StructureDestroyed` | `1000137` |
-| Upwell structure fuel | `StructureFuelAlert` | `1000137` |
+| Upwell structure fuel and power | `StructureFuelAlert`, `StructureServicesOffline`, `StructureWentLowPower`, `StructureWentHighPower` | `1000137` |
 | Starbase (POS) | `TowerAlertMsg` (attacked), `TowerResourceAlertMsg` (fuel) | `1000137` (`TowerAlertMsg`) |
 
 - Notifications are matched by exact type name alone. Pekka's "type contains Orbital" match and its CONCORD sender check are
@@ -131,8 +131,9 @@ A rule can match these types (the developer decided the scope):
 - No sample has been seen of `StructureLostArmor`, `StructureDestroyed` or `TowerResourceAlertMsg`. Their senders and fields
   are not confirmed.
 - No other types are in scope (the developer decided). This includes skyhooks, mercenary dens, reagent alerts
-  (`StructureLowReagentsAlert`, `StructureNoReagentsAlert`), sovereignty, wars, services going offline, power changes and
-  unanchoring.
+  (`StructureLowReagentsAlert`, `StructureNoReagentsAlert`), sovereignty, wars, industry jobs paused
+  (`StructuresJobsPaused`) and unanchoring. Services going offline and power changes were added on 2026-12-18 (the developer
+  decided): they are the first warning that a structure has run out of fuel.
 
 ### Notification text
 
@@ -151,6 +152,9 @@ Seen in real responses on 2026-12-12 (two characters):
   `timestamp` (Windows FILETIME) and `vulnerableTime`. It names no attacker.
 - `StructureFuelAlert`: `structureID`, `structureTypeID`, `solarsystemID` and `listOfTypesAndQty`, a list of pairs that
   looks like quantity then type id.
+- `StructureServicesOffline`: the same three fields and `listOfServiceModuleIDs`, a list of type ids (seen 2026-11-03).
+- `StructureWentLowPower` and `StructureWentHighPower`: only `structureID`, `structureTypeID` and `solarsystemID` (seen
+  2026-11-03, two minutes after the services went offline).
 - `TowerAlertMsg`: `aggressorID`, `aggressorCorpID`, `aggressorAllianceID`, `moonID`, `typeID`, `solarSystemID`, and
   `shieldValue`, `armorValue`, `hullValue` as fractions (0 to 1).
 

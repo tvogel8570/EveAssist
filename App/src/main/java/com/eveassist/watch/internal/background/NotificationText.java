@@ -87,6 +87,13 @@ final class NotificationText {
                 && link.get(2) instanceof Number id ? Optional.of(id.longValue()) : Optional.empty();
     }
 
+    /** The whole numbers of a list, such as the type ids in {@code listOfServiceModuleIDs}. */
+    List<Long> numbers(String name) {
+        return fields.get(name) instanceof List<?> list
+                ? list.stream().filter(Number.class::isInstance).map(item -> ((Number) item).longValue()).toList()
+                : List.of();
+    }
+
     /** The pairs of {@code listOfTypesAndQty}, each quantity then type id. */
     List<Fuel> fuel() {
         var found = new ArrayList<Fuel>();

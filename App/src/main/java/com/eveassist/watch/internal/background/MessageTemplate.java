@@ -28,7 +28,7 @@ final class MessageTemplate {
     static final Set<String> PLACEHOLDERS = Set.of("ping", "intro", "title", "time", "late", "watched", "watchedId",
             "watchedCorp", "watchedCorpId", "what", "structureName", "place", "planetType", "system", "systemName", "systemId",
             "attacker", "attackerId", "attackerCorp", "attackerCorpId", "alliance", "allianceId", "noAlliance",
-            "remaining", "until", "fuel", "unreadable", "missed");
+            "remaining", "until", "fuel", "services", "unreadable", "missed");
 
     private sealed interface Node {
     }

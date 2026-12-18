@@ -127,7 +127,7 @@ One template serves all alert types. Lines and parts with nothing to fill them a
 Placeholders: `ping`, `intro`, `title`, `time`, `late`, `watched`, `watchedId`, `watchedCorp`, `watchedCorpId`, `what`,
 `structureName`, `place`, `planetType` (the part of the type name in parentheses, such as `Barren`), `system`, `systemName` (only when the name is known, so use it in addresses), `systemId`,
 `attacker`, `attackerId`, `attackerCorp`, `attackerCorpId`, `alliance`, `allianceId`, `noAlliance`, `remaining`, `until`,
-`fuel`, `unreadable`, `missed`.
+`fuel`, `services` (the services that went offline), `unreadable`, `missed`.
 
 The built-in templates end the subject with `[zKb]`. To add a group template, copy a built-in one and add links inside those
 brackets, such as `, [wiki](https://wiki.example.org/{systemName})`, keep the files outside git and set the `WATCH_GROUP_*` values (see the `template_` environment files).

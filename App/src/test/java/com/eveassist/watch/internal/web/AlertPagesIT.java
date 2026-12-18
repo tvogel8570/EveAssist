@@ -74,6 +74,24 @@ class AlertPagesIT extends IntegrationTest {
     }
 
     @Test
+    void fuelAndThePowerAlertsHaveTheirOwnStructureColumn() throws Exception {
+        consent.turnOn(viewer, character);
+        destinations.createSlack(viewer, "Corp Slack", "xoxb-secret");
+        var form = page("/characters/" + character + "/alerts?new");
+
+        var attacks = form.indexOf("Structures</legend>");
+        var power = form.indexOf("Structures, fuel and power</legend>");
+        var starbases = form.indexOf("Starbases</legend>");
+        assertThat(attacks).isPositive().isLessThan(power);
+        assertThat(power).isLessThan(starbases);
+        assertThat(form.indexOf("value=\"STRUCTURE_DESTROYED\"")).isBetween(attacks, power);
+        for (var type : new String[] {"STRUCTURE_FUEL", "STRUCTURE_SERVICES_OFFLINE", "STRUCTURE_LOW_POWER",
+                "STRUCTURE_HIGH_POWER"}) {
+            assertThat(form.indexOf("value=\"" + type + "\"")).as(type).isBetween(power, starbases);
+        }
+    }
+
+    @Test
     void aRuleIsSavedFromTheFormAndAFailedTestKeepsWhatWasTyped() throws Exception {
         consent.turnOn(viewer, character);
         var destination = destinations.createSlack(viewer, "Corp Slack", "xoxb-secret").id();
