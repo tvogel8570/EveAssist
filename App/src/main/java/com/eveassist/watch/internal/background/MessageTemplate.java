@@ -15,7 +15,8 @@ import java.util.Set;
  * <li>{@code {name}} is a placeholder, one of {@link #PLACEHOLDERS};
  * <li>{@code [label](https://…)} is a link, whose address may hold placeholders, which are URL-encoded there;
  * <li>{@code **text**} stands out;
- * <li>{@code <<text>>} is left out when a placeholder in it has no value.
+ * <li>{@code <<text>>} is left out when a placeholder in it has no value;
+ * <li>{@code \[ \] \{ \} \< \> \* \\} is that character as plain text, so that a message can have brackets around its links.
  * </ul>
  *
  * A line that has placeholders and gets no value for any of them is left out. A link whose address lacks a value is shown
@@ -25,7 +26,7 @@ import java.util.Set;
 final class MessageTemplate {
 
     static final Set<String> PLACEHOLDERS = Set.of("ping", "intro", "title", "time", "late", "watched", "watchedId",
-            "watchedCorp", "watchedCorpId", "what", "structureName", "place", "system", "systemName", "systemId",
+            "watchedCorp", "watchedCorpId", "what", "structureName", "place", "planetType", "system", "systemName", "systemId",
             "attacker", "attackerId", "attackerCorp", "attackerCorpId", "alliance", "allianceId", "noAlliance",
             "remaining", "until", "fuel", "unreadable", "missed");
 
@@ -136,6 +137,9 @@ final class MessageTemplate {
 
     private static final class Parser {
 
+        /** What a backslash may put in front of, to have it as plain text. */
+        private static final String ESCAPABLE = "[]{}<>*\\";
+
         private final String line;
         private int at;
 
@@ -152,7 +156,10 @@ final class MessageTemplate {
                     flush(nodes, text);
                     return nodes;
                 }
-                if (line.startsWith("**", at)) {
+                if (line.charAt(at) == '\\' && at + 1 < line.length() && ESCAPABLE.indexOf(line.charAt(at + 1)) >= 0) {
+                    text.append(line.charAt(at + 1));
+                    at += 2;
+                } else if (line.startsWith("**", at)) {
                     flush(nodes, text);
                     at += 2;
                     nodes.add(new Strong(nodes("**")));

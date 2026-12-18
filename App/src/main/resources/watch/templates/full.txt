@@ -2,7 +2,7 @@
 {intro}
 **EveAssist alert: {title} at {time}{late}**
 **Watched character:** [{watched}](https://zkillboard.com/character/{watchedId}/)<< of [{watchedCorp}](https://zkillboard.com/corporation/{watchedCorpId}/)>>
-**Subject:** <<{what}>><< "{structureName}">><< at {place}>><< in [{system}](https://zkillboard.com/system/{systemId}/)>>
+**Subject:** <<{what}>><< "{structureName}">><< at {place}>><< ({planetType})>><< in {system} \[[zKb](https://zkillboard.com/system/{systemId}/)\]>>
 **Aggressor:** <<[{attacker}](https://zkillboard.com/character/{attackerId}/)>><< of [{attackerCorp}](https://zkillboard.com/corporation/{attackerCorpId}/)>><<, [{alliance}](https://zkillboard.com/alliance/{allianceId}/)>><<, {noAlliance}>>
 **Remaining:** {remaining}
 **Reinforced until:** {until}

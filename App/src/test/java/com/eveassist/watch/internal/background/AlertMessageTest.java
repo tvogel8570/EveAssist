@@ -79,7 +79,7 @@ class AlertMessageTest {
                 """);
 
         assertThat(message).startsWith("<!channel>\n*EveAssist alert: Customs office reinforced at 2026.12.12 09:42 EVE*")
-                .contains("*Subject:* Customs Office at Fixture I in <https://zkillboard.com/system/30000142/|Jita>")
+                .contains("*Subject:* Customs Office at Fixture I in Jita [<https://zkillboard.com/system/30000142/|zKb>]")
                 .contains("*Aggressor:* <https://zkillboard.com/character/90000002/|character 90000002> of "
                         + "<https://zkillboard.com/corporation/98000001/|corporation 98000001>, not in an alliance")
                 .contains("*Reinforced until:* 2026.12.14 04:58 EVE");
@@ -179,6 +179,35 @@ class AlertMessageTest {
 
         when(names.affiliation(90000001L)).thenReturn(Optional.of(new CharacterAffiliation(98000009L, null)));
         assertThat(group.write(attacked, slack)).doesNotContain("wiki").contains("*Watched character:*");
+    }
+
+    @Test
+    void theSubjectNamesThePlanetTypeInParentheses() {
+        when(names.type(2233L)).thenReturn(Optional.of("Customs Office"));
+        when(names.place(40000001L)).thenReturn(Optional.of("Fixture I"));
+        when(names.system(30000142L)).thenReturn(Optional.of("Jita"));
+        when(names.type(2016L)).thenReturn(Optional.of("Planet (Barren)"));
+        when(names.type(73911L)).thenReturn(Optional.of("Planet (Scorched Barren)"));
+
+        assertThat(write(AlertType.POCO_ATTACKED, ATTACKED + "planetTypeID: 2016\n"))
+                .contains("*Subject:* Customs Office at Fixture I (Barren) in Jita [");
+        assertThat(write(AlertType.POCO_ATTACKED, ATTACKED + "planetTypeID: 73911\n"))
+                .contains("at Fixture I (Scorched Barren) in Jita");
+        assertThat(write(AlertType.POCO_ATTACKED, ATTACKED + "planetTypeID: 99\n")).doesNotContain("()");
+    }
+
+    @Test
+    void aTemplateCanWriteBracketsAndBracesAsText(@TempDir Path directory) throws Exception {
+        var file = directory.resolve("group.txt");
+        Files.writeString(file, "{title} in {system} \\[[zKb](https://zkb.example.org/{systemId}/), "
+                + "[wiki](https://wiki.example.org/{systemName})\\] \\{not a placeholder\\}");
+        when(names.system(30000142L)).thenReturn(Optional.of("New Fixture"));
+        when(names.affiliation(90000001L)).thenReturn(Optional.of(new CharacterAffiliation(98000001L, null)));
+        var group = new AlertMessage(names, templates(file.toString(), Set.of(98000001L)));
+
+        assertThat(group.write(alert(AlertType.POCO_ATTACKED, ATTACKED, Layout.FULL), slack)).isEqualTo(
+                "Customs office under attack in New Fixture [<https://zkb.example.org/30000142/|zKb>, "
+                        + "<https://wiki.example.org/New%20Fixture|wiki>] {not a placeholder}");
     }
 
     @Test

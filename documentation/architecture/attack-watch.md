@@ -122,14 +122,15 @@ One template serves all alert types. Lines and parts with nothing to fill them a
 | `[label](https://…)` | A link. Placeholders in the address are URL-encoded. Without a value there, only the label shows, or nothing if the label is fixed text |
 | `**text**` | Bold |
 | `<<text>>` | Left out when a placeholder in it has no value |
+| `\[` `\]` `\{` `\}` `\<` `\>` `\*` `\\` | The character as plain text, such as the brackets around the links after the system |
 
 Placeholders: `ping`, `intro`, `title`, `time`, `late`, `watched`, `watchedId`, `watchedCorp`, `watchedCorpId`, `what`,
-`structureName`, `place`, `system`, `systemName` (only when the name is known, so use it in addresses), `systemId`,
+`structureName`, `place`, `planetType` (the part of the type name in parentheses, such as `Barren`), `system`, `systemName` (only when the name is known, so use it in addresses), `systemId`,
 `attacker`, `attackerId`, `attackerCorp`, `attackerCorpId`, `alliance`, `allianceId`, `noAlliance`, `remaining`, `until`,
 `fuel`, `unreadable`, `missed`.
 
-To add a group template, copy a built-in one, add links such as `<< [wiki](https://wiki.example.org/{systemName})>>` after
-the system, keep the files outside git and set the `WATCH_GROUP_*` values (see the `template_` environment files).
+The built-in templates end the subject with `[zKb]`. To add a group template, copy a built-in one and add links inside those
+brackets, such as `, [wiki](https://wiki.example.org/{systemName})`, keep the files outside git and set the `WATCH_GROUP_*` values (see the `template_` environment files).
 
 ## Pages
 

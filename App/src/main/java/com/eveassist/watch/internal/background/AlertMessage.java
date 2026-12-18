@@ -88,12 +88,22 @@ class AlertMessage {
                 names.structure(watched, id).ifPresent(name -> values.put("structureName", name)));
         fields.number("planetID", "moonID")
                 .ifPresent(place -> values.put("place", names.place(place).orElse("place " + place)));
+        fields.number("planetTypeID")
+                .flatMap(names::type).map(AlertMessage::inParentheses)
+                .ifPresent(planetType -> values.put("planetType", planetType));
         fields.number("solarSystemID", "solarsystemID").ifPresent(system -> {
             var name = names.system(system);
             values.put("systemId", Long.toString(system));
             values.put("system", name.orElse("system " + system));
             name.ifPresent(n -> values.put("systemName", n));
         });
+    }
+
+    /** "Barren" from the SDE's type name "Planet (Barren)"; empty when the name has no parentheses. */
+    private static String inParentheses(String typeName) {
+        var open = typeName.indexOf('(');
+        var close = typeName.lastIndexOf(')');
+        return open >= 0 && close > open ? typeName.substring(open + 1, close) : "";
     }
 
     private void attacker(Map<String, String> values, NotificationText fields) {
