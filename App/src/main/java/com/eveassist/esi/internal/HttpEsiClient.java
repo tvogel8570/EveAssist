@@ -361,6 +361,9 @@ class HttpEsiClient implements EsiClient {
                 return EsiResult.failed(answer.problem());
             }
             if (answer.status() != 200 || answer.body() == null) {
+                if (answer.status() == 404) {
+                    findRefusedNames(group, uri, auth, chunk, new int[] {MOST_PROBE_CALLS});
+                }
                 // ESI's own words say why, for example which ids it refused. They hold no token.
                 return EsiResult.failed("ESI answered " + answer.status() + " for " + uri.replaceFirst("^/", "")
                         + (answer.error() == null ? "" : ": " + answer.error()));
@@ -374,6 +377,32 @@ class HttpEsiClient implements EsiClient {
             }
         }
         return EsiResult.updated(result, clock.instant());
+    }
+
+    /** The most extra calls made to find the ids ESI refuses in one failed names call. */
+    private static final int MOST_PROBE_CALLS = 30;
+
+    /**
+     * Diagnosis only, and it changes no result: ESI answers 404 "Invalid IDs in the request" without saying which ids,
+     * so the failed ids are halved and asked again until the single refused ones are known, and those are logged. The
+     * log line gives the facts the rule is built from (the item ids are the game's, not a person's).
+     */
+    private void findRefusedNames(String group, String uri, Auth auth, List<Long> ids, int[] callsLeft) {
+        if (ids.size() == 1) {
+            log.warn("ESI refused item {} in {}", ids.get(0), uri.replaceFirst("^/", "").replaceAll("\\d+", "{id}"));
+            return;
+        }
+        var middle = ids.size() / 2;
+        for (var half : List.of(ids.subList(0, middle), ids.subList(middle, ids.size()))) {
+            if (callsLeft[0]-- <= 0) {
+                log.warn("Stopped looking for the refused items after {} calls", MOST_PROBE_CALLS);
+                return;
+            }
+            var answer = postNames(group, uri, auth, half);
+            if (answer.status() == 404) {
+                findRefusedNames(group, uri, auth, half, callsLeft);
+            }
+        }
     }
 
     private Single<List<EsiName>> postNames(String group, String uri, Auth auth, List<Long> ids) {

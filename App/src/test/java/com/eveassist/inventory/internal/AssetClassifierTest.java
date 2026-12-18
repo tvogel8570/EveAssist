@@ -265,6 +265,17 @@ class AssetClassifierTest {
     }
 
     @Test
+    void anAssetSafetyWrapIsNeverAskedForAName() {
+        // seen 2026-12-18: ESI answered 404 "Invalid IDs in the request" for each of two wraps (type 60, flag AssetSafety)
+        // that held items, and accepted the ship inside one of them
+        var wrap = new CharacterAsset(1028692431618L, 60, 1, 60015108, "station", "AssetSafety", true, null);
+        var ship = new CharacterAsset(1135975618L, 645, 1, 1028692431618L, "item", "CorpSAG1", true, null);
+        var assets = List.of(wrap, ship, item(1, 2048, 1135975618L, "item", "HiSlot0"));
+
+        assertThat(AssetClassifier.namedCandidates(assets)).containsExactly(1135975618L);
+    }
+
+    @Test
     void everyFlagForSomethingDeliveredAndNotYetTakenIsInDeliveries() {
         for (var flag : List.of("Deliveries", "CorpDeliveries", "CapsuleerDeliveries", "CorporationGoalDeliveries")) {
             var assets = List.of(

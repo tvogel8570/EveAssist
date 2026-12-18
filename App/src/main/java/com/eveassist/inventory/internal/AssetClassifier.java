@@ -93,18 +93,24 @@ final class AssetClassifier {
     /** The item type of an office. An office is a folder, whatever flag it has (an impounded one is {@code Impounded}). */
     static final int OFFICE_TYPE_ID = 27;
 
+    /** The item type of an Asset Safety Wrap, the package the game puts items in when it moves them to safety. */
+    static final int ASSET_SAFETY_WRAP_TYPE_ID = 60;
+
     /**
      * The items whose names are worth asking for: assembled (singleton) items that hold something, such as a container or
      * a ship with cargo. A corporation's office is left out, because it is a folder and cannot be renamed: ESI refuses a
      * whole names call that has one in it ("Invalid IDs in the request"), and an impounded office, which has the flag
-     * {@code Impounded}, is not recognised by its flag, so it is recognised by its type.
+     * {@code Impounded}, is not recognised by its flag, so it is recognised by its type. An Asset Safety Wrap is left
+     * out too: ESI refused each of two wraps that held items with the same error (seen 2026-12-18 for a
+     * corporation, not yet seen for a character), while it accepted a ship inside one of them.
      */
     static List<Long> namedCandidates(List<CharacterAsset> assets) {
         var holders = new java.util.HashSet<Long>();
         assets.forEach(asset -> holders.add(asset.locationId()));
         return assets.stream()
                 .filter(asset -> asset.singleton() && holders.contains(asset.itemId())
-                        && !OFFICE_FLAG.equals(asset.locationFlag()) && asset.typeId() != OFFICE_TYPE_ID)
+                        && !OFFICE_FLAG.equals(asset.locationFlag()) && asset.typeId() != OFFICE_TYPE_ID
+                        && asset.typeId() != ASSET_SAFETY_WRAP_TYPE_ID)
                 .map(CharacterAsset::itemId).toList();
     }
 
