@@ -4,7 +4,7 @@
 <body>
 <main class="max-w-3xl mx-auto p-4 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:mt-8 [&_h2]:mb-2 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:ml-6 [&_ul]:mb-3 [&_li]:mb-1">
     <h1 class="text-2xl font-semibold mb-1">Privacy policy</h1>
-    <p class="text-sm opacity-70">Last updated 2026-12-13. EveAssist is an early preview, so this policy may change as it grows. We change the date above when it does.</p>
+    <p class="text-sm opacity-70">Last updated 2026-12-18. EveAssist is an early preview, so this policy may change as it grows. We change the date above when it does.</p>
 
     <h2 id="who">Who runs EveAssist</h2>
     <p><span th:text="${@siteInfo.operatorName}">The operator</span> runs EveAssist and decides what is stored and why. You can reach us at
@@ -31,7 +31,9 @@
             Director, and that corporation's divisions, assets and blueprints. We refresh it from EVE and it stays until you remove the character or your account.</li>
         <li><strong>Attack alerts</strong>, only if you set them up. The destinations you add: their name and the Slack token you typed (<em>encrypted</em>,
             and never shown again). For a character you turned "notification alert" on for: when you turned it on and the rules you made (which
-            notifications, which channel, whom to ping and your intro line). We then read that character's EVE notifications. Those a rule asks for wait with
+            notifications, which channel, whom to ping and your intro line). While the character has a rule, we then read its EVE notifications about every
+            ten minutes, also while you are signed out. For an alert about a structure we may also ask EVE for the structure's name. We use your permission
+            while you are signed out for nothing else. The notifications a rule asks for wait with
             their text, which can name other players, their corporations and alliances, until Slack accepts the alert; after that we keep only the
             notification's number, type and time, so that we know it was sent. Turning the alert off deletes that character's rules and notifications at once.
             Your destinations stay until you delete them or your account.</li>
@@ -81,7 +83,8 @@
             backups. If you are in the European Union, that means your data is transferred to the United States.</li>
         <li>EVE Online (CCP hf.) is asked for your character data, with the permissions you granted, and signs you in.</li>
         <li>Slack, only if you turn attack alerts on. Each alert is posted with your token to the channel in your rule. It names the watched character and
-            corporation, what is under attack and where, and who attacks. Everyone in that channel can read it, and Slack keeps it under your workspace's own
+            corporation, what happened and where, and what EVE's notification says about it: who attacked, how much shield, armor and hull is left,
+            when reinforcement ends, the fuel listed or the services that went offline. Everyone in that channel can read it, and Slack keeps it under your workspace's own
             terms. We cannot delete a message once it is there.</li>
         <li>Let's Encrypt issues our site's certificates and sees no data about you. Apart from these, we use no other service that receives data about you.</li>
     </ul>

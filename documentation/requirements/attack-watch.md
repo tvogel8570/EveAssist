@@ -154,7 +154,7 @@ Seen in real responses on 2026-12-12 (two characters):
   looks like quantity then type id.
 - `StructureServicesOffline`: the same three fields and `listOfServiceModuleIDs`, a list of type ids (seen 2026-11-03).
 - `StructureWentLowPower` and `StructureWentHighPower`: only `structureID`, `structureTypeID` and `solarsystemID` (seen
-  2026-11-03, two minutes after the services went offline).
+  2026-11-03: low power two minutes after the services went offline, high power 15 minutes after that).
 - `TowerAlertMsg`: `aggressorID`, `aggressorCorpID`, `aggressorAllianceID`, `moonID`, `typeID`, `solarSystemID`, and
   `shieldValue`, `armorValue`, `hullValue` as fractions (0 to 1).
 
@@ -167,7 +167,7 @@ Seen in real responses on 2026-12-12 (two characters):
   one's rules send their own alert. Copies of an event are not merged.
 - The message has the content Pekka gives for POCOs. For the other types it gives the time, the watched character, the
   structure or starbase (type and system, and the moon for a starbase) and what the text holds: the attacker and the remaining
-  shield, armor and hull for an attack, the time the reinforcement ends, or the fuel listed. The links come from the template, so the personal map and wiki hosts that Pekka has
+  shield, armor and hull for an attack, the time the reinforcement ends, the fuel listed, or the services that went offline. The links come from the template, so the personal map and wiki hosts that Pekka has
   built in are no longer built in.
 - Alerts are not added to the app's alert list (the developer decided).
 - **An alert is kept until Slack accepts it** (the developer decided). It is retried with a growing delay, honouring Slack's

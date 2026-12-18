@@ -24,7 +24,7 @@ through the queue. A Slack outage therefore never loses or blocks a poll, and a 
 
 ## Module
 
-A new module, `watch`, depending on `identity`, `characters`, `esi`, `sde` and `logging`. It is a thin module (controller,
+A new module, `watch`, depending on `identity`, `characters`, `esi`, `sde`, `secrets` and `logging`. It is a thin module (controller,
 service, repository, as in [Code structure](code-structure.md#inside-a-module)).
 
 It is not part of the planned `alerts` module, because these alerts do not appear in the app's alert list and share nothing
@@ -76,7 +76,7 @@ The text of a notification is kept only while its delivery waits, and is cleared
 - A `@Scheduled` method starts a virtual thread, one run at a time, as in
   [Background tasks](code-structure.md#background-tasks). It takes the characters with consent, at least one rule
   and a due poll time.
-- The next poll time is the response's `Expires`. A 429 sets it from `Retry-After`.
+- The next poll time is the response's `Expires`. After a read that fails, including a 429, it is 10 minutes later.
 - In **one transaction**: for each rule, insert a delivery for every matching notification it has not seen, then advance
   `queued_up_to`. A read is marked as under way first. If it was not kept (the transaction failed, or the app stopped), the
   next poll forgets the stored `ETag`, or ESI would answer "unchanged" and the notifications would be skipped.
