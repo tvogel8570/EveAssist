@@ -81,6 +81,13 @@ public interface EsiClient {
 
     String ASSETS_SCOPE = "esi-assets.read_assets.v1";
 
+    /**
+     * When ESI's copy of a character's assets changes next, as the last answer for it said. It asks ESI nothing. Empty when
+     * no answer is stored, such as for a character never fetched or one just forgotten. A time already past means the next
+     * {@link #characterAssets} call asks ESI.
+     */
+    java.util.Optional<java.time.Instant> characterAssetsExpire(long eveCharacterId);
+
     /** Everything a character owns in blueprint form, from {@code GET /characters/{character_id}/blueprints}. */
     EsiResult<List<CharacterBlueprint>> characterBlueprints(long eveCharacterId);
 

@@ -265,6 +265,18 @@ public class AssetFetcher {
         }).toList();
     }
 
+    /**
+     * The earliest time ESI's copy of any of the viewer's fetchable characters changes, so when a Refresh can first find
+     * something new. A time not in the future (or a character with no stored answer) means a Refresh would ask ESI now.
+     * Empty when no character can be fetched. Asks ESI nothing.
+     */
+    public java.util.Optional<Instant> nextDataAt(Viewer viewer) {
+        var now = clock.instant();
+        return linked.of(viewer).stream().filter(AssetFetcher::canFetch)
+                .map(character -> esi.characterAssetsExpire(character.eveCharacterId()).orElse(now))
+                .min(java.util.Comparator.naturalOrder());
+    }
+
     /** True while any of the viewer's characters is being fetched, so the page keeps asking for news. */
     public boolean anyRunning(Viewer viewer) {
         return linked.of(viewer).stream().anyMatch(character -> running.contains(character.id()));

@@ -32,7 +32,9 @@ class SupportRolesIT {
 "facility", "facility_index", "facility_rig", "facility_tax", "facility_service", "system_index", "project", "project_default", "project_default_skill", "project_product", "project_bought_part", "project_item", "project_skill", "project_price",
             "project_quote", "project_costing", "project_trace",
             // analyses are an account's own choices, which the privacy statement does not cover yet either
-            "analysis", "analysis_branch", "analysis_skill", "analysis_result", "analysis_mark");
+            "analysis", "analysis_branch", "analysis_skill", "analysis_result", "analysis_mark",
+            // a display colour; support has no use for it
+            "holder_color");
 
     private static final String DATABASE = "support_roles";
     private static final String PERMISSION_DENIED = "42501";

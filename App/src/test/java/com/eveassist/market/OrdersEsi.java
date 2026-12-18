@@ -62,6 +62,11 @@ interface OrdersEsi extends EsiClient {
     }
 
     @Override
+    default java.util.Optional<java.time.Instant> characterAssetsExpire(long eveCharacterId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     default EsiResult<List<CharacterBlueprint>> characterBlueprints(long eveCharacterId) {
         throw new UnsupportedOperationException();
     }
