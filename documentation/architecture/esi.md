@@ -252,7 +252,7 @@ Status: **proposed** (added 2026-11-09 with the asset fetch).
   `char-asset` group; for a corporation `POST /corporations/{corporation_id}/assets/names` with a Director's token and the
   `corp-asset` group). Only assembled items that some other item sits in are asked about, and a corporation's office never
   is, whatever its flag: ESI refuses a whole call that has one in it (`404 Invalid IDs in the request`), and an impounded
-  office is an item of type Office with the flag `Impounded`, so offices are recognised by type. The call takes at most 1,000 ids, so the client asks in chunks and one failed chunk fails the whole result. It is made
+  office is an item of type Office with the flag `Impounded`, so offices are recognised by type. An Asset Safety Wrap (type 60) is never asked about either: ESI refused both wraps a corporation had with the same error (seen 2026-12-18; not yet seen for a character). When a names call gets a 404, the client also asks again in halves and logs the ids ESI refuses, to find any further rule. The call takes at most 1,000 ids, so the client asks in chunks and one failed chunk fails the whole result. It is made
   between the asset call and the storing transaction, so no connection is held while ESI is asked. The ids go out as a JSON
   array with an explicit length, not a chunked stream, because ESI answered some calls with `400 too few items for
   'item_ids'`, as if the body had not arrived (seen 2026-11-10; unconfirmed whether this fixes it). A failure leaves the
