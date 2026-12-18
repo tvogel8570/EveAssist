@@ -1,10 +1,10 @@
-package com.eveassist.characters.internal.tokens;
+package com.eveassist.secrets.internal;
 
 import java.util.function.Supplier;
 import software.amazon.awssdk.services.kms.KmsClient;
 
-/** Decides where the token data key comes from, so that a wrong combination fails at start-up. */
-public final class DataKeyProviders {
+/** Decides where the data key comes from, so that a wrong combination fails at start-up. */
+final class DataKeyProviders {
 
     private DataKeyProviders() {
     }
@@ -17,7 +17,7 @@ public final class DataKeyProviders {
      *             key beside the application is what a breach would reveal
      * @param kms makes the KMS client; called only when a wrapped key is set, and the client is closed after the unwrap
      */
-    public static DataKeyProvider choose(String envKey, String wrappedKey, String kmsKeyId, boolean prod,
+    static DataKeyProvider choose(String envKey, String wrappedKey, String kmsKeyId, boolean prod,
             Supplier<KmsClient> kms) {
         boolean hasEnv = !envKey.isBlank();
         boolean hasWrapped = !wrappedKey.isBlank();

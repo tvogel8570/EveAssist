@@ -1,4 +1,4 @@
-package com.eveassist.characters.internal.tokens;
+package com.eveassist.secrets.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -72,12 +72,12 @@ class KmsDataKeyProviderTest {
     @Test
     void aTokenEncryptedWithItDecryptsAfterARestart() {
         kmsReturns(DATA_KEY);
-        var cipher = new TokenCipher(KmsDataKeyProvider.unwrap(kms, "k", WRAPPED_BASE64));
-        var stored = cipher.encrypt(90000001L, "refresh-token-value");
+        var cipher = new AesGcmSecretCipher(KmsDataKeyProvider.unwrap(kms, "k", WRAPPED_BASE64));
+        var stored = cipher.encrypt("90000001", "refresh-token-value");
 
-        var afterRestart = new TokenCipher(KmsDataKeyProvider.unwrap(kms, "k", WRAPPED_BASE64));
+        var afterRestart = new AesGcmSecretCipher(KmsDataKeyProvider.unwrap(kms, "k", WRAPPED_BASE64));
 
-        assertThat(afterRestart.decrypt(90000001L, stored)).isEqualTo("refresh-token-value");
+        assertThat(afterRestart.decrypt("90000001", stored)).isEqualTo("refresh-token-value");
     }
 
     @Test

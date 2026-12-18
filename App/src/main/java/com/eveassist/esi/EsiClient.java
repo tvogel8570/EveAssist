@@ -94,6 +94,28 @@ public interface EsiClient {
     String CHARACTER_BLUEPRINTS_SCOPE = "esi-characters.read_blueprints.v1";
 
     /**
+     * A character's newest notifications (at most 500), from {@code GET /characters/{character_id}/notifications}, asked
+     * with the character's token. It needs the scope {@value #NOTIFICATIONS_SCOPE}. ESI has no way to ask for only the
+     * newer ones. The outcomes are those of {@link #characterAssets}, and a result without a problem says in its
+     * {@code expires} when ESI will have a newer answer.
+     */
+    EsiResult<List<CharacterNotification>> characterNotifications(long eveCharacterId);
+
+    String NOTIFICATIONS_SCOPE = "esi-characters.read_notifications.v1";
+
+    /**
+     * Forgets the stored {@code ETag} and expiry of a character's notifications, so that the next call reads all of
+     * them. For a caller that could not keep what it was given: it would otherwise be told "unchanged" and lose them.
+     */
+    void forgetCharacterNotifications(long eveCharacterId);
+
+    /**
+     * The names of characters, corporations and alliances (and other things with a public name), by id, from the public
+     * {@code POST /universe/names}. An id ESI does not know fails the whole call. Not cached here.
+     */
+    EsiResult<java.util.Map<Long, String>> publicNames(List<Long> ids);
+
+    /**
      * Forgets what is stored about a character's routes (the {@code ETag} and expiry of each), so that the next call asks
      * ESI for the whole answer instead of "unchanged since". A character that is removed must not leave an {@code ETag}
      * behind: linked again, ESI would answer 304 for assets that were deleted here, and the caller would be told
@@ -120,6 +142,12 @@ public interface EsiClient {
      * needs no token. The answer is not cached here: the caller keeps it and asks again only after a while.
      */
     EsiResult<Long> characterCorporationId(long eveCharacterId);
+
+    /**
+     * A character's corporation and alliance, from the public {@code POST /characters/affiliation}. It needs no token.
+     * ESI caches it for an hour. The answer is not cached here.
+     */
+    EsiResult<CharacterAffiliation> characterAffiliation(long eveCharacterId);
 
     /**
      * The in-game corporation roles of a character, from {@code GET /characters/{character_id}/roles}, asked with the

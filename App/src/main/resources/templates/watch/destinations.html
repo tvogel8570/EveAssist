@@ -1,0 +1,77 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head><title th:text="#{watch.destinations.title}">Alert destinations</title></head>
+<body>
+<main class="max-w-3xl mx-auto p-4">
+    <p class="text-sm" th:if="${from != null}"><a id="back-to-character" class="link" th:href="@{/characters/{id}/alerts(id=${from.id})}" th:text="#{watch.destinations.back(${from.name})}">Back</a></p>
+    <h1 class="area-title text-xl font-semibold" th:text="#{watch.destinations.title}">Alert destinations</h1>
+    <p class="text-sm opacity-70 mb-3" th:text="#{watch.destinations.intro}">Places EveAssist can send to.</p>
+
+    <div class="alert alert-success mb-3" role="status" th:if="${done}"><span th:text="#{watch.saved}">Saved.</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div id="test-result" class="alert mb-3" role="status" th:if="${tested != null}"
+         th:classappend="${tested == 'SENT'} ? 'alert-success' : 'alert-error'">
+        <span th:text="#{'watch.test.' + ${tested}}">Sent</span>
+        <span th:if="${testProblem != null}" th:text="${testProblem}">problem</span>
+        <button th:replace="~{fragments/dismiss :: close}"></button>
+    </div>
+    <div id="destination-problem" class="alert alert-error mb-3" role="alert" th:if="${problem != null}"><span th:text="#{'watch.destinations.problem.' + ${problem}}">Problem</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+
+    <section class="card bg-base-200 mb-3" th:unless="${#lists.isEmpty(rows)}">
+        <div class="card-body p-4 gap-3">
+            <div class="border-t border-base-content/20 pt-2 first:border-t-0 flex flex-col gap-2" th:each="row : ${rows}">
+                <div class="flex flex-wrap items-center gap-2">
+                    <strong th:text="${row.destination.name}">name</strong>
+                    <span class="badge badge-sm" th:text="#{'watch.service.' + ${row.destination.service.name()}}">Slack</span>
+                    <span class="badge badge-error badge-sm" th:if="${row.problem != null}" th:text="#{watch.rule.failing}">failing</span>
+                    <span class="text-sm opacity-70" th:if="${row.destination.rules > 0}" th:text="#{watch.destinations.usedBy(${#strings.listJoin(row.usedBy, ', ')}, ${row.destination.rules})}">used by</span>
+                    <span class="text-sm opacity-70" th:unless="${row.destination.rules > 0}" th:text="#{watch.destinations.unused}">not used</span>
+                </div>
+                <div class="alert alert-error" th:if="${row.problem != null}"><span th:text="${row.problem}">problem</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+                <form method="post" class="flex flex-wrap items-center gap-2" th:action="@{/alerts/destinations/{id}/token(id=${row.destination.id})}">
+                    <input type="password" class="input input-sm" name="token" autocomplete="off" required th:placeholder="#{watch.destinations.newToken}">
+                    <button class="btn btn-sm" type="submit" th:text="#{watch.destinations.replace}">Replace token</button>
+                </form>
+                <details data-autoclose class="dropdown" th:if="${row.destination.rules == 0}">
+                    <summary class="btn btn-ghost btn-sm text-error" th:text="#{watch.destinations.delete}">Delete</summary>
+                    <form method="post" class="dropdown-content card bg-base-300 shadow z-10 w-72 p-3 gap-2"
+                          th:action="@{/alerts/destinations/{id}/delete(id=${row.destination.id})}">
+                        <p class="text-sm" th:text="#{watch.destinations.delete.confirm(${row.destination.name})}">Delete?</p>
+                        <div th:replace="~{fragments/confirm :: buttons(#{watch.destinations.delete}, null, 'btn-error', null)}"></div>
+                    </form>
+                </details>
+                <span class="text-xs opacity-60" th:if="${row.destination.rules > 0}" th:text="#{watch.destinations.inUse}">In use.</span>
+            </div>
+        </div>
+    </section>
+
+    <div th:unless="${adding}"><a class="btn btn-primary btn-sm" th:href="@{/alerts/destinations(add='',from=${from?.id})}" th:text="#{watch.destination.add}">Add a destination</a></div>
+
+    <section class="card bg-base-200" th:if="${adding}">
+        <div class="card-body p-4 gap-3">
+            <h2 class="card-title text-base" th:text="#{watch.destinations.new}">New destination</h2>
+            <p class="text-sm opacity-70" th:if="${#lists.isEmpty(rows)}" th:text="#{watch.destinations.none}">No destinations yet.</p>
+            <form id="destination-form" method="post" class="flex flex-col gap-3" th:action="@{/alerts/destinations}">
+                <input type="hidden" name="from" th:if="${from != null}" th:value="${from.id}">
+                <label class="flex flex-col gap-1"><span class="text-sm opacity-70" th:text="#{watch.destinations.name}">Name</span>
+                    <input class="input input-sm w-full" name="name" autocomplete="off" maxlength="60" required th:value="${name}" th:placeholder="#{watch.destinations.name.example}"></label>
+                <label class="flex flex-col gap-1"><span class="text-sm opacity-70" th:text="#{watch.destinations.token}">Slack bot token</span>
+                    <input type="password" class="input input-sm w-full" name="token" autocomplete="off" required placeholder="xoxb-..."></label>
+                <label class="flex flex-col gap-1"><span class="text-sm opacity-70" th:text="#{watch.destinations.testChannel}">Channel for a test message (optional)</span>
+                    <input class="input input-sm w-full" name="channel" autocomplete="off" maxlength="80" th:value="${channel}" placeholder="#channel-name"></label>
+                <details class="text-sm opacity-70">
+                    <summary th:text="#{watch.destinations.help}">How to get a Slack token</summary>
+                    <ol class="list-decimal ml-5">
+                        <li th:text="#{watch.destinations.help.1}">Create an app.</li>
+                        <li th:text="#{watch.destinations.help.2}">Give it chat:write.</li>
+                        <li th:text="#{watch.destinations.help.3}">Copy the token.</li>
+                        <li th:text="#{watch.destinations.help.4}">Invite it.</li>
+                    </ol>
+                </details>
+                <p class="text-sm opacity-70" th:text="#{watch.destinations.secret}">Stored encrypted.</p>
+                <div><button id="save-destination" class="btn btn-primary btn-sm" type="submit" th:text="#{watch.destinations.save}">Save destination</button></div>
+            </form>
+        </div>
+    </section>
+</main>
+</body>
+</html>

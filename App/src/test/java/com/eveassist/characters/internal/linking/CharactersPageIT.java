@@ -157,7 +157,7 @@ class CharactersPageIT extends IntegrationTest {
         var id = characters.listFor(viewerFor(sub).accountId()).getFirst().id();
 
         mvc.perform(post("/characters/{id}/drop-access", id).with(signedInAs(sub)).with(csrf()))
-                .andExpect(redirectedUrl("/characters/link"));
+                .andExpect(redirectedUrl("/characters/link?character=" + id));
 
         assertThat(sso.revoked).containsExactly("refresh");
         assertThat(characters.findToken(eveId)).isEmpty();

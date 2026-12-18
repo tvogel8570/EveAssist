@@ -22,6 +22,7 @@ The tool is built in phases, and later phases must not need a rewrite of earlier
 - [Market analysis](market-analysis.md)
 - [Pilot inventory](pilot-inventory.md)
 - [Users, accounts and roles](users.md)
+- [Attack watch](attack-watch.md) (replaces the Pekka prototype)
 - [ESI access and tokens](esi-access.md)
 - [Groups and corporations](groups.md) (phase 2)
 - [Non-functional requirements](non-functional.md)

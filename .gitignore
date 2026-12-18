@@ -67,3 +67,7 @@ out/
 # log files
 **/*.log
 /documentation/clips/
+
+# a group's attack alert templates hold its own links, so they are never committed
+/Infrastructure/watch-templates/
+/Infrastructure/prod/watch-templates/

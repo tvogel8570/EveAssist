@@ -127,4 +127,25 @@ interface OrdersEsi extends EsiClient {
             long viaEveCharacterId) {
         throw new UnsupportedOperationException();
     }
+
+    @Override
+    default EsiResult<java.util.List<com.eveassist.esi.CharacterNotification>> characterNotifications(long eveCharacterId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    default EsiResult<com.eveassist.esi.CharacterAffiliation> characterAffiliation(long eveCharacterId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    default void forgetCharacterNotifications(long eveCharacterId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    default EsiResult<java.util.Map<Long, String>> publicNames(java.util.List<Long> ids) {
+        throw new UnsupportedOperationException();
+    }
+
 }

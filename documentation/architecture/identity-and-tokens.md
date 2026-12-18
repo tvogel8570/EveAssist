@@ -94,6 +94,8 @@ Status: **agreed** (separate application); the validation rules follow the EVE S
 
 ## Storing refresh tokens
 
+- The key and the cipher are in the `secrets` module, which other modules use for their own stored secrets (since
+  2026-12-13). The associated data says what a secret belongs to, so one kind never decrypts as another.
 - Only refresh tokens are stored. Access tokens stay in memory (a cache in the `characters` module, keyed by
   character) and are dropped at sign-out or when they expire.
 - Each refresh token is encrypted in the app with AES-256-GCM before it is written. Each token gets a random 96-bit

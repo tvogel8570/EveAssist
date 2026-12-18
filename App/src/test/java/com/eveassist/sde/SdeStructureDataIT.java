@@ -135,4 +135,11 @@ class SdeStructureDataIT extends IntegrationTest {
         assertThat(sde.searchSolarSystems("j", 10)).extracting(SolarSystem::name).containsExactly("J100640", "Jita");
         assertThat(sde.searchSolarSystems(" ", 10)).isEmpty();
     }
+
+    @Test
+    void namesPlanetsAndMoonsForAttackAlerts() {
+        assertThat(sde.celestialName(40000001L)).contains("Fixture I");
+        assertThat(sde.celestialName(40000002L)).contains("Fixture I - Moon 1");
+        assertThat(sde.celestialName(1L)).isEmpty();
+    }
 }

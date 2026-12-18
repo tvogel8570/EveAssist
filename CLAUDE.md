@@ -53,7 +53,10 @@ has seen happen, such as a header a library is said to send, is a guess. Measure
 
 ## Build and test
 
-- App: `./mvnw verify` in `App/`, which includes the architecture checks.
+- App: `./mvnw verify` in `App/`, which includes the architecture checks. Use `./mvnw clean verify` after switching
+  branches, after deleting or renaming a resource such as a migration, and before a push. Otherwise use the plain
+  `verify`. Maven's resource copy does not delete files that are gone, so `target/classes` keeps a removed migration, and
+  tests such as `AccountDataCoverageIT` and `SupportRolesIT` then fail for tables that the branch does not have.
 - Load the SDE for App once with `postgres/load-sde.sh` in `Infrastructure/`. App will not start without it.
 - Run App with `./mvnw spring-boot:run` in `App/`, after `docker compose up -d` in `Infrastructure/`. It needs Keycloak at
   start-up. Open it at https://dev.eveassist.com:7444. On Windows, `dev.eveassist.com` also needs an entry in the Windows

@@ -292,8 +292,11 @@ each owner, and not re-costing in the background, and chose the last.
 - **Nothing re-costs saved plans in the background.** The list works out in SQL whether a stored total is out of date and
   says so, and `PlanEntry` stores a fresh total when the plan is opened. An edit stores one too. See
   [Last-costed total](data.md#last-costed-total).
-- **So the viewer rules have no exception.** No code reads a plan without a viewer, and no listener or system viewer
-  exists.
+- **So the viewer rules have no exception for plans.** No code reads a plan without a viewer, and no listener or system
+  viewer exists.
+- **One exception, outside plans** (the developer agreed on 2026-12-13): [Attack watch](attack-watch.md) polls and sends
+  with nobody signed in. Its reads live in a separate repository that only the two background tasks may use, checked by
+  ArchUnit.
 - The cost is that a list total can be old, with its age and mark showing that, until someone opens the plan. Work is not
   spent on plans nobody opens.
 - Deleting an account's data needs no viewer, because its rows cascade from the account row (see

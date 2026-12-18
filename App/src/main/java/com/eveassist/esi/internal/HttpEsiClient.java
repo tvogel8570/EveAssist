@@ -2,8 +2,10 @@ package com.eveassist.esi.internal;
 
 import com.eveassist.esi.AccessTokens;
 import com.eveassist.esi.TokenGrant;
+import com.eveassist.esi.CharacterAffiliation;
 import com.eveassist.esi.CharacterAsset;
 import com.eveassist.esi.CharacterBlueprint;
+import com.eveassist.esi.CharacterNotification;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.StructureLookup;
 import com.eveassist.esi.EsiResult;
@@ -64,6 +66,8 @@ class HttpEsiClient implements EsiClient {
     /** The spec puts the divisions route in the wallet group (300 tokens per 15 minutes). */
     private static final String CORPORATION_DIVISIONS_GROUP = "corp-wallet";
     private static final String CHARACTER_DETAIL_GROUP = "char-detail";
+    /** 15 requests per 15 minutes per character, from ESI's OpenAPI spec and its response headers. */
+    private static final String CHARACTER_NOTIFICATION_GROUP = "char-notification";
     /** The spec names no group for the public character and corporation routes, so only the error limit applies. */
     private static final String PUBLIC_DETAIL_GROUP = "public-detail";
     /** ESI's OpenAPI spec names no rate-limit group for the public contract routes, so only the error limit applies. */
@@ -279,6 +283,96 @@ class HttpEsiClient implements EsiClient {
                 new ParameterizedTypeReference<List<EsiBlueprint>>() { },
                 new Auth(eveCharacterId, CHARACTER_BLUEPRINTS_SCOPE))
                 .map(blueprints -> blueprints.stream().map(HttpEsiClient::toCharacterBlueprint).toList());
+    }
+
+    @Override
+    public EsiResult<List<CharacterNotification>> characterNotifications(long eveCharacterId) {
+        return paged(CHARACTER_NOTIFICATION_GROUP, "/" + notifications(eveCharacterId), true, false, false,
+                new ParameterizedTypeReference<List<EsiNotification>>() { },
+                new Auth(eveCharacterId, NOTIFICATIONS_SCOPE))
+                .map(all -> all.stream().map(n -> new CharacterNotification(n.notificationId(), n.type(), n.senderId(),
+                        n.timestamp(), n.text() == null ? "" : n.text())).toList());
+    }
+
+    @Override
+    public void forgetCharacterNotifications(long eveCharacterId) {
+        cache.forget(notifications(eveCharacterId));
+    }
+
+    private static String notifications(long eveCharacterId) {
+        return "characters/%d/notifications".formatted(eveCharacterId);
+    }
+
+    @Override
+    public EsiResult<java.util.Map<Long, String>> publicNames(List<Long> ids) {
+        if (ids.isEmpty()) {
+            return EsiResult.updated(java.util.Map.of(), clock.instant());
+        }
+        var uri = "/universe/names";
+        var wait = limiter.before(PUBLIC_DETAIL_GROUP);
+        if (wait.isPresent()) {
+            return EsiResult.failed(wait.get());
+        }
+        var json = ids.stream().distinct().map(String::valueOf)
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"))
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        simultaneous.acquireUninterruptibly();
+        try {
+            var answer = http.post().uri(uri)
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                    .contentLength(json.length)
+                    .body(json)
+                    .exchange((request, response) -> new Single<List<EsiPublicName>>(response.getStatusCode().value(),
+                            response.getHeaders(),
+                            response.getStatusCode().value() == 200
+                                    ? response.bodyTo(new ParameterizedTypeReference<List<EsiPublicName>>() { }) : null,
+                            null, response.getStatusCode().value() == 200 ? null : errorText(response)));
+            limiter.record(PUBLIC_DETAIL_GROUP, uri, answer.status(), answer.headers());
+            if (answer.status() != 200 || answer.body() == null) {
+                return EsiResult.failed("ESI answered " + answer.status() + " for universe/names");
+            }
+            var names = new java.util.HashMap<Long, String>();
+            answer.body().forEach(name -> names.put(name.id(), name.name()));
+            return EsiResult.updated(java.util.Map.copyOf(names), expiresOf(answer.headers()));
+        } catch (RestClientException e) {
+            return EsiResult.failed("ESI could not be reached: " + e.getMessage());
+        } finally {
+            simultaneous.release();
+        }
+    }
+
+    @Override
+    public EsiResult<CharacterAffiliation> characterAffiliation(long eveCharacterId) {
+        var uri = "/characters/affiliation";
+        var wait = limiter.before(PUBLIC_DETAIL_GROUP);
+        if (wait.isPresent()) {
+            return EsiResult.failed(wait.get());
+        }
+        var json = ("[" + eveCharacterId + "]").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        simultaneous.acquireUninterruptibly();
+        try {
+            var answer = http.post().uri(uri)
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                    .contentLength(json.length)
+                    .body(json)
+                    .exchange((request, response) -> new Single<List<EsiAffiliation>>(response.getStatusCode().value(),
+                            response.getHeaders(),
+                            response.getStatusCode().value() == 200
+                                    ? response.bodyTo(new ParameterizedTypeReference<List<EsiAffiliation>>() { }) : null,
+                            null, response.getStatusCode().value() == 200 ? null : errorText(response)));
+            limiter.record(PUBLIC_DETAIL_GROUP, uri, answer.status(), answer.headers());
+            if (answer.status() != 200 || answer.body() == null || answer.body().isEmpty()
+                    || answer.body().getFirst().corporationId() <= 0) {
+                return EsiResult.failed("ESI answered " + answer.status() + " without an affiliation");
+            }
+            var found = answer.body().getFirst();
+            return EsiResult.updated(new CharacterAffiliation(found.corporationId(), found.allianceId()),
+                    expiresOf(answer.headers()));
+        } catch (RestClientException e) {
+            return EsiResult.failed("ESI could not be reached: " + e.getMessage());
+        } finally {
+            simultaneous.release();
+        }
     }
 
     @Override
@@ -773,6 +867,19 @@ class HttpEsiClient implements EsiClient {
             @JsonProperty("material_efficiency") int materialEfficiency,
             @JsonProperty("time_efficiency") int timeEfficiency,
             @JsonProperty("runs") Integer runs) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiNotification(
+            @JsonProperty("notification_id") long notificationId,
+            @JsonProperty("type") String type,
+            @JsonProperty("sender_id") long senderId,
+            @JsonProperty("timestamp") Instant timestamp,
+            @JsonProperty("text") String text) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiPublicName(@JsonProperty("id") long id, @JsonProperty("name") String name) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
