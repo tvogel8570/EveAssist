@@ -11,6 +11,9 @@ import com.eveassist.esi.StructureLookup;
 import com.eveassist.esi.EsiResult;
 import com.eveassist.esi.MarketHistoryDay;
 import com.eveassist.esi.MarketOrder;
+import com.eveassist.esi.WalletTransaction;
+import com.eveassist.esi.WalletJournalEntry;
+import com.eveassist.esi.CharacterMarketOrder;
 import com.eveassist.esi.MarketPrice;
 import com.eveassist.esi.PublicContract;
 import com.eveassist.esi.PublicContractItem;
@@ -72,6 +75,9 @@ class HttpEsiClient implements EsiClient {
     private static final String PUBLIC_DETAIL_GROUP = "public-detail";
     /** ESI's OpenAPI spec names no rate-limit group for the public contract routes, so only the error limit applies. */
     private static final String PUBLIC_CONTRACT_GROUP = "contracts-public";
+    /** ESI gives the order routes no rate-limit group: the name only keeps their pauses apart. */
+    private static final String CHARACTER_ORDER_GROUP = "char-orders";
+    private static final String CHARACTER_WALLET_GROUP = "char-wallet";
     /** Used when ESI sends neither {@code Expires} nor {@code max-age}. */
     private static final Duration FALLBACK_CACHE_TIME = Duration.ofMinutes(5);
     private static final Pattern MAX_AGE = Pattern.compile("max-age=(\\d+)");
@@ -283,6 +289,64 @@ class HttpEsiClient implements EsiClient {
                 new ParameterizedTypeReference<List<EsiBlueprint>>() { },
                 new Auth(eveCharacterId, CHARACTER_BLUEPRINTS_SCOPE))
                 .map(blueprints -> blueprints.stream().map(HttpEsiClient::toCharacterBlueprint).toList());
+    }
+
+    @Override
+    public EsiResult<List<CharacterMarketOrder>> characterOrders(long eveCharacterId) {
+        return paged(CHARACTER_ORDER_GROUP, "/characters/%d/orders".formatted(eveCharacterId), true, false, false,
+                new ParameterizedTypeReference<List<EsiOwnOrder>>() { },
+                new Auth(eveCharacterId, CHARACTER_ORDERS_SCOPE))
+                .map(orders -> orders.stream().map(HttpEsiClient::toOwnOrder).toList());
+    }
+
+    @Override
+    public EsiResult<List<CharacterMarketOrder>> characterOrderHistory(long eveCharacterId) {
+        return paged(CHARACTER_ORDER_GROUP, "/characters/%d/orders/history".formatted(eveCharacterId), true, false,
+                new ParameterizedTypeReference<List<EsiOwnOrder>>() { },
+                new Auth(eveCharacterId, CHARACTER_ORDERS_SCOPE))
+                .map(orders -> orders.stream().map(HttpEsiClient::toOwnOrder).toList());
+    }
+
+    @Override
+    public EsiResult<List<WalletTransaction>> characterTransactions(long eveCharacterId, long newestStored) {
+        var path = "/characters/%d/wallet/transactions".formatted(eveCharacterId);
+        var auth = new Auth(eveCharacterId, CHARACTER_WALLET_SCOPE);
+        var type = new ParameterizedTypeReference<List<EsiTransaction>>() { };
+        var newest = paged(CHARACTER_WALLET_GROUP, path, true, false, false, type, auth);
+        if (newest.outcome() != EsiResult.Outcome.UPDATED) {
+            return newest.map(rows -> List.<WalletTransaction>of());
+        }
+        var rows = new ArrayList<>(newest.data());
+        var oldest = rows.stream().mapToLong(EsiTransaction::transactionId).min();
+        while (oldest.isPresent() && oldest.getAsLong() > newestStored) {
+            var from = oldest.getAsLong();
+            var older = paged(CHARACTER_WALLET_GROUP, path + "?from_id=" + from, false, false, false, type, auth);
+            if (older.outcome() != EsiResult.Outcome.UPDATED) {
+                // the newest page is remembered already: forget it, or the next read is "unchanged" and these rows are lost
+                cache.forget(path.substring(1));
+                return EsiResult.failed(older.problem());
+            }
+            rows.addAll(older.data());
+            oldest = older.data().stream().mapToLong(EsiTransaction::transactionId).filter(id -> id < from).min();
+        }
+        return EsiResult.updated(rows.stream().map(HttpEsiClient::toTransaction).toList(), newest.expires(),
+                newest.lastModified());
+    }
+
+    @Override
+    public EsiResult<List<WalletJournalEntry>> characterJournal(long eveCharacterId) {
+        return paged(CHARACTER_WALLET_GROUP, "/characters/%d/wallet/journal".formatted(eveCharacterId), true, false,
+                new ParameterizedTypeReference<List<EsiJournalEntry>>() { },
+                new Auth(eveCharacterId, CHARACTER_WALLET_SCOPE))
+                .map(entries -> entries.stream().map(e -> new WalletJournalEntry(e.id(), e.date(), e.refType(), e.amount(),
+                        e.tax(), e.contextId(), e.contextIdType())).toList());
+    }
+
+    @Override
+    public void forgetCharacterMarket(long eveCharacterId) {
+        for (var route : List.of("orders", "orders/history", "wallet/transactions", "wallet/journal")) {
+            cache.forget("characters/%d/%s".formatted(eveCharacterId, route));
+        }
     }
 
     @Override
@@ -834,6 +898,17 @@ class HttpEsiClient implements EsiClient {
                 order.volumeRemain(), order.issued());
     }
 
+    private static CharacterMarketOrder toOwnOrder(EsiOwnOrder order) {
+        return new CharacterMarketOrder(order.orderId(), order.typeId(), order.locationId(), order.regionId(),
+                Boolean.TRUE.equals(order.buy()), order.range(), order.price(), order.volumeRemain(), order.volumeTotal(),
+                order.minVolume(), order.escrow(), order.duration(), order.issued(), order.corporation(), order.state());
+    }
+
+    private static WalletTransaction toTransaction(EsiTransaction t) {
+        return new WalletTransaction(t.transactionId(), t.date(), t.typeId(), t.locationId(), t.quantity(), t.unitPrice(),
+                t.buy(), t.personal(), t.journalRefId());
+    }
+
     private static CharacterAsset toCharacterAsset(EsiAsset asset) {
         return new CharacterAsset(asset.itemId(), asset.typeId(), asset.quantity(), asset.locationId(),
                 asset.locationType(), asset.locationFlag(), asset.singleton(), asset.blueprintCopy());
@@ -965,6 +1040,49 @@ class HttpEsiClient implements EsiClient {
             @JsonProperty("price") BigDecimal price,
             @JsonProperty("volume_remain") long volumeRemain,
             @JsonProperty("issued") Instant issued) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiOwnOrder(
+            @JsonProperty("order_id") long orderId,
+            @JsonProperty("type_id") int typeId,
+            @JsonProperty("location_id") long locationId,
+            @JsonProperty("region_id") int regionId,
+            @JsonProperty("is_buy_order") Boolean buy,
+            @JsonProperty("range") String range,
+            @JsonProperty("price") BigDecimal price,
+            @JsonProperty("volume_remain") long volumeRemain,
+            @JsonProperty("volume_total") long volumeTotal,
+            @JsonProperty("min_volume") Long minVolume,
+            @JsonProperty("escrow") BigDecimal escrow,
+            @JsonProperty("duration") int duration,
+            @JsonProperty("issued") Instant issued,
+            @JsonProperty("is_corporation") boolean corporation,
+            @JsonProperty("state") String state) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiTransaction(
+            @JsonProperty("transaction_id") long transactionId,
+            @JsonProperty("date") Instant date,
+            @JsonProperty("type_id") int typeId,
+            @JsonProperty("location_id") long locationId,
+            @JsonProperty("quantity") long quantity,
+            @JsonProperty("unit_price") BigDecimal unitPrice,
+            @JsonProperty("is_buy") boolean buy,
+            @JsonProperty("is_personal") boolean personal,
+            @JsonProperty("journal_ref_id") long journalRefId) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiJournalEntry(
+            @JsonProperty("id") long id,
+            @JsonProperty("date") Instant date,
+            @JsonProperty("ref_type") String refType,
+            @JsonProperty("amount") BigDecimal amount,
+            @JsonProperty("tax") BigDecimal tax,
+            @JsonProperty("context_id") Long contextId,
+            @JsonProperty("context_id_type") String contextIdType) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

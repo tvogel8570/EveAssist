@@ -297,6 +297,9 @@ each owner, and not re-costing in the background, and chose the last.
 - **One exception, outside plans** (the developer agreed on 2026-12-13): [Attack watch](attack-watch.md) polls and sends
   with nobody signed in. Its reads live in a separate repository that only the two background tasks may use, checked by
   ArchUnit.
+- **A second exception** (the developer agreed on 2026-12-18): [market order collection](trading.md) reads the orders and
+  wallet of characters whose switch is on. It is built the same way, with its own repository that only its background
+  tasks may use.
 - The cost is that a list total can be old, with its age and mark showing that, until someone opens the plan. Work is not
   spent on plans nobody opens.
 - Deleting an account's data needs no viewer, because its rows cascade from the account row (see

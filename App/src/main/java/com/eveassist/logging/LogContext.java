@@ -24,6 +24,7 @@ public final class LogContext {
         ORDER_BOOK("order-book"),
         ASSET_FETCH("asset-fetch"),
         BLUEPRINT_FETCH("blueprint-fetch"),
+        MARKET_ORDER_FETCH("market-order-fetch"),
         CORPORATION_FETCH("corporation-fetch"),
         WATCH_POLL("watch-poll"),
         WATCH_SEND("watch-send");

@@ -14,8 +14,8 @@ Decided by the developer on 2026-12-18.
 - **Personal orders only**, for every character of the account that turns the feature on. Corporation orders come with
   the group phase. Orders and transactions that ESI marks as the corporation's are left out.
 - **Orders at NPC stations only.** Player structure markets, which need a further scope, are not covered.
-- **Data is fetched only while the user is signed in**, as for other character data
-  ([ESI access and tokens](esi-access.md#when-character-data-is-fetched)). There is no background collection.
+- **Background collection is opt-in per character** (decided 2026-12-18, replacing "signed-in only"). See
+  [When it is fetched](#when-it-is-fetched).
 
 ## What is collected
 
@@ -35,6 +35,22 @@ A new feature that the account turns on. Linking then asks for the read-only sco
   loses finished orders. The page says which period is incomplete, and profit for it is marked as estimated or missing,
   never shown as complete.
 - **Price changes** of an order are recorded only as far as fetches happen to see them. ESI gives only the current price.
+
+## When it is fetched
+
+Decided by the developer on 2026-12-18.
+
+- **While the user is signed in**, for every character of the account that has the permissions: each kind of data as
+  soon as ESI's cache time has passed, and at once when the Market page is opened or refreshed. No switch is needed.
+  Signed in means that the app's session has not ended: the user has not signed out, and has used the app within the
+  session's 30 days.
+- Each character has a switch, **collect while signed out**. While it is on, all four kinds of data are also fetched in
+  the background with nobody signed in, at the same times.
+- Turning the switch off stops that and **keeps** what was collected.
+- Background collection **pauses** for an account nobody has signed in to for 30 days, and starts again at the next
+  sign-in.
+- Of the wallet journal, only the entries about trading are kept: broker fee, sales tax, market escrow, market
+  transaction and market provider tax.
 
 ## Open order health (first slice)
 

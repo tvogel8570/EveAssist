@@ -37,6 +37,9 @@ class SupportRolesIT {
             "project_quote", "project_costing", "project_trace",
             // analyses are an account's own choices, which the privacy statement does not cover yet either
             "analysis", "analysis_branch", "analysis_skill", "analysis_result", "analysis_mark",
+            // a character's orders and wallet: money records, which support has not been given
+            "character_order", "character_order_price", "character_wallet_transaction", "character_wallet_journal",
+            "character_market_gap", "trading_consent", "trading_poll_state",
             // a display colour; support has no use for it
             "holder_color");
 
