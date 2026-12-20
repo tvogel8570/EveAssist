@@ -29,7 +29,7 @@ class CharactersController {
 
     /** The results the linking flow reports in {@code ?linking=}. Anything else in the address is ignored. */
     private static final Set<String> LINKING_RESULTS = Set.of("LINKED", "RENEWED", "ON_ANOTHER_ACCOUNT",
-            "STATE_MISMATCH", "REFUSED", "declined", "no-feature");
+            "STATE_MISMATCH", "REFUSED", "declined", "no-feature", "PERMISSION_MISSING");
 
     private final CharacterService characters;
 
@@ -47,7 +47,7 @@ class CharactersController {
     @GetMapping("/characters")
     String page(Viewer viewer, @RequestParam(required = false) String linking,
             @RequestParam(required = false) String removed, @RequestParam(required = false) String dropped,
-            Model model) {
+            @RequestParam(required = false) UUID character, Model model) {
         var on = characters.featuresOn(viewer);
         model.addAttribute("features", Arrays.stream(Feature.values())
                 .map(feature -> new FeatureRow(feature, on.contains(feature), feature.scopes().stream().sorted().toList()))
@@ -57,6 +57,8 @@ class CharactersController {
                 .collect(Collectors.toMap(Map.Entry::getKey, state -> state.getValue().name())));
         model.addAttribute("anyFeatureOn", !on.isEmpty());
         model.addAttribute("linking", linking != null && LINKING_RESULTS.contains(linking) ? linking : null);
+        // only linking uses it, and linking checks that the character is the viewer's
+        model.addAttribute("lackingCharacter", character);
         model.addAttribute("removed", removed != null);
         model.addAttribute("revokeFailed", "unrevoked".equals(removed) || "unrevoked".equals(dropped));
         return "characters/list";
