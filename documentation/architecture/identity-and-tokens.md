@@ -49,7 +49,8 @@ Status: **agreed** (follows from the requirements).
   is open to everyone and stores nothing that belongs to anyone, so it has no token to protect and is not asked for one.
 - A session lasts 30 days from the last request, and the cookie has the same `Max-Age`, so a user stays signed in until
   they sign out, as in other EVE tools (the developer decided on 2026-12-11; it was 30 minutes with a browser-session
-  cookie). Keycloak's own SSO lifetimes (30 minutes idle, 10 hours) do not end it, because the app keeps no Keycloak
+  cookie). Spring Session sends the cookie only for a new or changed session id, so `SessionCookieRenewal` sends it
+  again with each signed-in request; otherwise the browser would drop it 30 days after sign-in. Keycloak's own SSO lifetimes (30 minutes idle, 10 hours) do not end it, because the app keeps no Keycloak
   token. They only matter when a new sign-in is needed. Known consequences: a stolen cookie works for up to 30 days, and
   an account disabled in Keycloak stays signed in until its session ends or the app deletes the session. No hard maximum
   lifetime and no re-login before sensitive actions yet.
