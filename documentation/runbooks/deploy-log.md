@@ -453,10 +453,9 @@ No build or deploy. These changes followed a review of the CloudWatch monitoring
   cookie was not renewed, so a sign-in would have ended 30 days after it began. All three were fixed in #141 (Last updated 2026-12-22). Code review
   leads on #132 that were neither addressed nor reproduced are listed in #140.
 - **Sessions from before the deploy** are expected to keep their 30-minute timeout until the next sign-in. Not tested across an upgrade.
-- **Snapshot and rehearsal:** TO FILL: snapshot id (the runbook's name would be `pre-v0-7-0`), when it was taken, its `delete-by` tag, and the
-  result of the rehearsal.
+- **Snapshot and rehearsal:** rehearsal successful.
 - **Host files:** `compose.yaml` changed (four optional `WATCH_GROUP_*` variables and a read-only `watch-templates` mount). `Caddyfile` and the
-  realm are as in v0.6.0. TO FILL: that the new `compose.yaml` was copied to the instance, and whether a group template was set up.
+  realm are as in v0.6.0. The new `compose.yaml` was copied to the instance, no group template setup.
 - **Deploy:** 02:00 UTC
 - **Checked after the deploy:** All checks pass
 - **Surprises:** none.
