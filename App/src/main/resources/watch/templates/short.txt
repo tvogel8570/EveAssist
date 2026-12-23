@@ -1,0 +1,7 @@
+{ping}
+{intro}
+**{title} at {time}{late}**
+<<{what}>><< "{structureName}">><< at {place}>><< ({planetType})>><< in {system} \[[zKb](https://zkillboard.com/system/{systemId}/)\]>><<, {remaining}>><<, until {until}>><<, fuel: {fuel}>><<, offline: {services}>>
+**Attacker:** <<[{attacker}](https://zkillboard.com/character/{attackerId}/)>><< of [{attackerCorp}](https://zkillboard.com/corporation/{attackerCorpId}/)>><<, [{alliance}](https://zkillboard.com/alliance/{allianceId}/)>><<, {noAlliance}>>
+{unreadable}
+{missed}

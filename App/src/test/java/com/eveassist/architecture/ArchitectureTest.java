@@ -42,6 +42,11 @@ class ArchitectureTest {
     }
 
     @Test
+    void readsWithNoViewerStayInTheBackground() {
+        RULES.readsWithNoViewerStayInTheBackground().check(PRODUCTION);
+    }
+
+    @Test
     void moduleDataTypesAreRecords() {
         RULES.moduleDataTypesAreRecords().check(PRODUCTION);
     }

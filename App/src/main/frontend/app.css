@@ -89,7 +89,7 @@ body[data-area="plans"] { --area: var(--color-info); }
 body[data-area="projects"] { --area: var(--color-accent); }
 body[data-area="facilities"], body[data-area="blueprint-copies"] { --area: #a78bfa; }
 body[data-area="inventory"], body[data-area="blueprints"] { --area: var(--color-success); }
-body[data-area="characters"] { --area: #f472b6; }
+body[data-area="characters"], body[data-area="alerts"] { --area: #f472b6; }
 body[data-area="analysis"] { --area: #fb923c; }
 
 .navbar a[aria-current="page"] {
@@ -184,6 +184,9 @@ details[open] > summary > .chevron svg,
 .seg-22 { fill: hsl(145 62% 58%); }
 .seg-23 { fill: hsl(283 62% 58%); }
 .seg-rest { fill: var(--color-base-300); }
+
+/* An item left out of the project to be started (its quantity is 0): dimmed, except the box that brings it back. */
+#start-items tr[data-left-out] > td:not(:has(input)) { opacity: 0.45; }
 
 /*
  * A long list (data-list-page: inventory, blueprints). On a wide window its filter, the count with its actions, and the column headings stay

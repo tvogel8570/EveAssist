@@ -424,6 +424,22 @@
         }
     });
 
+    // In that dialog a quantity of 0 leaves the item out: its row is dimmed (app.css), and the button counts the items left and is off when
+    // there are none. An empty box is not a 0, although Number('') is: the browser asks for a value when the form is sent.
+    document.addEventListener('input', event => {
+        const table = event.target.closest?.('#start-items');
+        if (!table) {
+            return;
+        }
+        const {value} = event.target;
+        event.target.closest('tr').toggleAttribute('data-left-out', value !== '' && Number(value) === 0);
+        const left = table.querySelectorAll('tbody tr:not([data-left-out])').length;
+        const confirm = event.target.form.querySelector('#start-confirm');
+        const {none, one, many} = confirm.dataset;
+        confirm.textContent = left === 0 ? none : left === 1 ? one : many.replace('#', left);
+        confirm.disabled = left === 0;
+    });
+
     document.addEventListener('click', event => {
         event.target.closest?.('[data-close-dialog]')?.closest('dialog')?.close();
     });

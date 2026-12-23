@@ -313,6 +313,13 @@ class InventoryBrowseIT extends IntegrationTest {
         assertThat(text(how)).contains("in a hangar").contains("Not fitted or in ships");
         assertThat(how).contains("/inventory?ui=1&amp;how=ASSET_SAFETY&amp;how=DELIVERIES&amp;how=HANGAR&amp;how=IMPOUNDED&amp;how=IN_CONTAINER");
 
+        var packaging = mvc.perform(get("/inventory/filter/packaging").param("ui", "1").with(signedInAs(s.sub())))
+                .andExpect(status().isOk()).andExpect(content().string(not(containsString("??"))))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(text(packaging)).contains("Assembled or packaged").contains("packaged").contains("Assembled ships");
+        assertThat(packaging).contains("/inventory?ui=1&amp;category=6&amp;packaging=ASSEMBLED");
+        assertThat(text(partial(s.sub(), "?ui=1&packaging=ASSEMBLED"))).contains("Assembled or packaged: assembled");
+
         var minimum = mvc.perform(get("/inventory/filter/min").param("ui", "1").param("min", "250")
                         .with(signedInAs(s.sub())))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();

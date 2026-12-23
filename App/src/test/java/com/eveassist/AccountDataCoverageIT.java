@@ -25,6 +25,10 @@ class AccountDataCoverageIT extends IntegrationTest {
     static {
         EXPORTED.put("account", "account");
         EXPORTED.put("account_feature", "features");
+        EXPORTED.put("watch_consent", "attackWatch");
+        EXPORTED.put("watch_rule", "attackWatch");
+        EXPORTED.put("watch_destination", "attackDestinations");
+        EXPORTED.put("watch_destination_setting", "attackDestinations");
         EXPORTED.put("character", "characters");
         EXPORTED.put("plan", "plans");
         EXPORTED.put("plan_product", "plans");
@@ -50,6 +54,8 @@ class AccountDataCoverageIT extends IntegrationTest {
         EXPORTED.put("analysis_mark", "analyses");
 
         LEFT_OUT.put("character_token", "a token is never in the export");
+        LEFT_OUT.put("watch_character_state", "when the next poll is due");
+        LEFT_OUT.put("watch_delivery", "EVE notifications waiting to be sent, and which were sent");
         for (var table : new String[] {"character_asset", "character_blueprint", "character_structure", "character_corporation",
                 "character_fetch", "corporation", "corporation_asset", "corporation_blueprint", "corporation_division",
                 "corporation_fetch"}) {
@@ -58,6 +64,7 @@ class AccountDataCoverageIT extends IntegrationTest {
         LEFT_OUT.put("plan_price", "the prices a plan was costed with (decided with the plans export)");
         LEFT_OUT.put("project_costing", "worked out from the project; a quote's delivered cost is in the quotes (2026-11-29)");
         LEFT_OUT.put("project_trace", "left out as the developer decided (requirements/projects.md, Costing trace)");
+        LEFT_OUT.put("holder_color", "a display colour, given again when a character or corporation is next shown");
         LEFT_OUT.put("analysis_result", "worked out again by running the analysis");
     }
 

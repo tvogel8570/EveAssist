@@ -60,7 +60,11 @@ public record BrowseView(List<ItemView> items, int itemTypes, long stacks, long 
 
     /** One place an item type is held, and how. */
     public record WhereLine(String place, boolean placeUnknown, String region, String held, String heldCode,
-            String hangar, String characters, long total) {
+            String hangar, String characters, long total, List<ShipLink> ships) {
+    }
+
+    /** An assembled ship that a line leads to: one of the line's own items, or the ship the items are in. */
+    public record ShipLink(long itemId, String name) {
     }
 
     /** A holder of items, a character or a corporation, with its colour. */

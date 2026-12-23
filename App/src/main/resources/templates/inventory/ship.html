@@ -1,0 +1,97 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head><title th:text="${ship.name}">Ship</title></head>
+<body>
+<main class="max-w-6xl mx-auto p-3 sm:p-4">
+    <!-- resume: the list comes back with the filter it was left with, as from the menu -->
+    <p class="text-sm mb-2"><a id="back-to-list" class="link" th:href="@{/inventory(resume=1)}" th:text="#{inventory.ship.backToList}">Back to the list</a></p>
+    <div class="area-title mb-3">
+        <span class="area-kind" th:text="#{inventory.ship.kind}">Assembled ship</span><br>
+        <!-- whitespace-pre: names from the game keep every space, which players use to order their lists -->
+        <h1 id="ship-name" class="text-xl font-semibold whitespace-pre" th:text="${ship.name}">Ship</h1>
+        <p class="text-xs opacity-70">
+            <span th:text="${ship.typeName}">Type</span> · <span th:text="${ship.groupName}">Group</span> ·
+            <span th:text="${ship.holder}">Character</span> · <span th:if="${ship.carrier == null}" th:text="${ship.place + ', ' + ship.held}">Place, in a hangar</span>
+            <th:block th:if="${ship.carrier != null}">
+                <span th:text="${ship.place} + ', ' + #{inventory.ship.carriedIn(${#strings.toLowerCase(ship.carrier.hold)})}">Place, in the hold of</span>
+                <a id="carrier" class="link whitespace-pre" th:href="@{/inventory/ship/{id}(id=${ship.carrier.itemId})}" th:text="${ship.carrier.name}">Carrier</a>
+            </th:block>
+            <span class="badge badge-sm badge-warning" th:if="${ship.placeUnknown}" th:text="#{inventory.place.nameUnknown}">name unknown</span>
+        </p>
+        <p class="text-xs opacity-70" th:unless="${#strings.isEmpty(ship.fetchedAt)}" th:text="#{inventory.ship.asOf(${ship.fetchedAt})}">Assets as of</p>
+    </div>
+
+    <p id="slots-unknown" class="text-sm text-warning mb-3" th:if="${ship.slotsUnknown}" th:text="#{inventory.ship.slotsUnknown}">Slot counts are not shown.</p>
+
+    <div class="grid gap-3 lg:grid-cols-2 items-start">
+        <div id="fitting" class="flex flex-col gap-3">
+            <p class="text-sm opacity-70" th:if="${#lists.isEmpty(ship.racks)}" th:text="#{inventory.ship.nothingFitted}">Nothing is fitted.</p>
+            <section class="card bg-base-200 p-3" th:each="rack : ${ship.racks}" th:id="${'rack-' + rack.kind}">
+                <h2 class="font-semibold mb-1">
+                    <span th:text="#{'inventory.ship.rack.' + ${rack.kind}}">High power</span>
+                    <span class="text-xs font-normal opacity-70 ml-1" data-slots th:if="${rack.max != null}"
+                          th:text="${rack.fitted + ' / ' + rack.max}">0 / 0</span>
+                </h2>
+                <table class="table table-sm">
+                    <tbody>
+                    <tr th:each="module : ${rack.modules}">
+                        <td class="num w-16 align-top" th:text="${module.count + 'x'}">1x</td>
+                        <td>
+                            <span th:text="${module.name}">Module</span>
+                            <div class="text-xs opacity-70" th:if="${module.charge != null}">
+                                <span th:text="#{inventory.ship.loaded(${module.charge})}">loaded</span>
+                                <span th:if="${module.rounds > module.count}" th:text="${'×' + #numbers.formatInteger(module.rounds, 1, 'COMMA')}">×1</span>
+                            </div>
+                        </td>
+                    </tr>
+                    <tr th:if="${rack.empty > 0}">
+                        <td class="w-16"></td>
+                        <td class="italic opacity-60" th:text="#{inventory.ship.empty(${rack.empty})}">1 empty</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </section>
+        </div>
+
+        <div id="holds" class="flex flex-col gap-3">
+            <p class="text-sm opacity-70" th:if="${#lists.isEmpty(ship.holds)}" th:text="#{inventory.ship.nothingHeld}">The holds are empty.</p>
+            <section class="card bg-base-200 p-3" th:each="hold : ${ship.holds}" th:id="${'hold-' + hold.flag}">
+                <h2 class="font-semibold mb-1">
+                    <span th:text="${ship.holdTitles.get(hold.flag)}">Cargo</span>
+                    <span class="text-xs font-normal opacity-70 ml-1 tooltip tooltip-right cursor-help" data-volume
+                          th:attr="data-tip=#{inventory.ship.volumeTip}"
+                          th:text="#{inventory.ship.used(${hold.volumeText()})}">0 m³ used</span>
+                </h2>
+                <th:block th:each="group : ${hold.groups}">
+                    <h3 class="text-xs uppercase opacity-60 mt-2" th:text="${group.category}">Category</h3>
+                    <table class="table table-sm">
+                        <tbody>
+                        <tr th:each="line : ${group.lines}">
+                            <td class="num w-16 align-top" th:text="${#numbers.formatInteger(line.quantity, 1, 'COMMA') + 'x'}">1x</td>
+                            <td>
+                                <th:block th:replace="~{inventory/ship :: item(${line})}"></th:block>
+                                <ul class="mt-1 pl-4 text-xs opacity-80" th:unless="${#lists.isEmpty(line.contents)}">
+                                    <li th:each="inside : ${line.contents}">
+                                        <span th:text="${#numbers.formatInteger(inside.quantity, 1, 'COMMA') + 'x'}">1x</span>
+                                        <th:block th:replace="~{inventory/ship :: item(${inside})}"></th:block>
+                                    </li>
+                                </ul>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </th:block>
+            </section>
+            <p class="text-xs opacity-70" th:unless="${#lists.isEmpty(ship.holds)}" th:text="#{inventory.ship.volumeNote}">Skills and modules are not considered.</p>
+        </div>
+    </div>
+</main>
+
+<!-- One item in a hold: its type, the name the player gave it, and a link when it is an assembled ship. -->
+<th:block th:fragment="item(line)">
+    <a class="link" th:if="${line.shipId != null}" th:href="@{/inventory/ship/{id}(id=${line.shipId})}" th:text="${line.name}">Ship</a>
+    <span th:if="${line.shipId == null}" th:text="${line.name}">Item</span>
+    <span class="badge badge-sm badge-ghost whitespace-pre" th:if="${line.ownName != null}" th:text="${line.ownName}">Name</span>
+</th:block>
+</body>
+</html>

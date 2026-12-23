@@ -270,19 +270,28 @@ class AnalysisController {
     }
 
     /**
-     * Starts the project from the items marked now, at the quantities typed, and opens it. An item marked since the dialog opened
+     * Starts the project from the items marked now, at the quantities typed, and opens it. An item typed as 0 is left out before the
+     * project is made, so it has no say in what the others buy or how their parts are built. An item marked since the dialog opened
      * has no quantity typed and takes the analysis's. The marks stay.
      */
     @PostMapping("/{id}/start-project")
     String startProject(Viewer viewer, @PathVariable UUID id, @RequestParam String name, @RequestParam Map<String, String> form) {
         var analysisId = new AnalysisId(id);
-        var offers = queries.offersFromMarked(viewer, analysisId).stream().map(offer -> {
+        var marked = queries.offersFromMarked(viewer, analysisId);
+        var offers = marked.stream().map(offer -> {
             var typed = form.get("quantity-" + offer.type().value());
             return typed == null ? offer : new ProjectItemOffer(offer.type(), quantity(typed), offer.boughtParts(), offer.builtParts(),
                     offer.analysisUnitCost(), offer.analysisMarginPercent(), offer.terms());
-        }).toList();
+        }).filter(offer -> offer.quantity() != 0).toList();
+        if (offers.isEmpty() && !marked.isEmpty()) {
+            throw new EveryItemLeftOutException();
+        }
         var started = projects.startFromItemsAndCost(viewer, new StartProjectFromItemsCommand(name, offers));
         return "redirect:/projects/" + started.project().value();
+    }
+
+    /** Every quantity of the dialog was 0. */
+    private static final class EveryItemLeftOutException extends IllegalArgumentException {
     }
 
     private static long quantity(String typed) {
@@ -315,6 +324,7 @@ class AnalysisController {
             case InvalidProjectNameException e -> "projectName";
             case InvalidQuantityException e -> "quantity";
             case UnknownProductException e -> "unknownItem";
+            case EveryItemLeftOutException e -> "noItems";
             default -> "invalid";
         };
         RequestContextUtils.getOutputFlashMap(request).put("error", error);

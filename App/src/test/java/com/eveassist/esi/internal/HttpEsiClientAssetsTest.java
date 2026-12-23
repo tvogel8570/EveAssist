@@ -1,6 +1,7 @@
 package com.eveassist.esi.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -29,6 +30,7 @@ import org.springframework.test.web.client.response.DefaultResponseCreator;
 import org.springframework.web.client.RestClient;
 
 /** The routes that need a character's token: the bearer header, the 401 retry and the calls that must not be made. */
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class HttpEsiClientAssetsTest {
 
     private static final String PAGE_1 = "https://esi.test/characters/90000001/assets?page=1";
@@ -197,6 +199,19 @@ class HttpEsiClientAssetsTest {
 
         assertThat(client.characterAssets(90000001L).outcome()).isEqualTo(EsiResult.Outcome.UNCHANGED);
         esi.verify();
+    }
+
+    @Test
+    void saysWhenTheStoredCopyExpiresWithoutAskingEsi() {
+        assertThat(client.characterAssetsExpire(90000001L)).isEmpty();
+        esi.expect(requestTo(PAGE_1)).andRespond(page(ASSETS, "\"a1\"", "Sun, 08 Nov 2026 21:05:00 GMT"));
+        client.characterAssets(90000001L);
+        esi.verify();
+        esi.reset();
+
+        assertThat(client.characterAssetsExpire(90000001L)).contains(java.time.Instant.parse("2026-11-08T21:05:00Z"));
+        client.forgetCharacter(90000001L);
+        assertThat(client.characterAssetsExpire(90000001L)).isEmpty();
     }
 
     @Test
@@ -572,6 +587,28 @@ class HttpEsiClientAssetsTest {
         // two calls were made (1000, then 500), and a half answer is not given as if it were whole
         assertThat(result.outcome()).isEqualTo(EsiResult.Outcome.FAILED);
         assertThat(result.data()).isNull();
+        esi.verify();
+    }
+
+    @Test
+    void aRefusedNamesCallIsHalvedUntilTheRefusedItemIsFoundAndLogged(
+            org.springframework.boot.test.system.CapturedOutput output) {
+        var uri = "https://esi.test/corporations/98000001/assets/names";
+        var refused = withStatus(HttpStatus.NOT_FOUND).contentType(MediaType.APPLICATION_JSON)
+                .body("{\"error\":\"Invalid IDs in the request\"}");
+        esi.expect(requestTo(uri)).andExpect(content().string("[11,12,13,14]")).andRespond(refused);
+        esi.expect(requestTo(uri)).andExpect(content().string("[11,12]")).andRespond(refused);
+        esi.expect(requestTo(uri)).andExpect(content().string("[11]")).andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+        esi.expect(requestTo(uri)).andExpect(content().string("[12]")).andRespond(refused);
+        esi.expect(requestTo(uri)).andExpect(content().string("[13,14]")).andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+
+        var result = client.corporationAssetNames(98000001L, 90000001L, List.of(11L, 12L, 13L, 14L));
+
+        // the probing changes nothing: the call still failed as a whole
+        assertThat(result.outcome()).isEqualTo(EsiResult.Outcome.FAILED);
+        assertThat(result.problem()).contains("404").contains("Invalid IDs in the request");
+        assertThat(output.getOut() + output.getErr()).contains("ESI refused item 12 in corporations/{id}/assets/names")
+                .doesNotContain("refused item 11").doesNotContain("refused item 13");
         esi.verify();
     }
 

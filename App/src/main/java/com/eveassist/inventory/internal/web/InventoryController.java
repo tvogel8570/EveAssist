@@ -150,7 +150,19 @@ class InventoryController {
         model.addAttribute("facet", browse.facet(viewer, dimension, filter, listSearch));
         model.addAttribute("listSearch", listSearch == null ? "" : listSearch);
         model.addAttribute("hidden", hiddenFields(filter, dimension.parameter));
-        model.addAttribute("preset", dimension == Dimension.HOW ? filter.looseOnly().toQuery() : "");
+        // a list may offer one shortcut: a filter that is often wanted, set with one click
+        var locale = LocaleContextHolder.getLocale();
+        switch (dimension) {
+            case HOW -> {
+                model.addAttribute("preset", filter.looseOnly().toQuery());
+                model.addAttribute("presetLabel", messages.getMessage("inventory.preset.loose", null, locale));
+            }
+            case PACKAGING -> {
+                model.addAttribute("preset", filter.assembledShips().toQuery());
+                model.addAttribute("presetLabel", messages.getMessage("inventory.preset.assembledShips", null, locale));
+            }
+            default -> model.addAttribute("preset", "");
+        }
         model.addAttribute("clear", filter.without(dimension).toQuery());
         return "inventory/filter :: facet";
     }
@@ -269,6 +281,10 @@ class InventoryController {
         model.addAttribute("needAttentionNames", namesIn(statuses, AssetFetcher.Phase.NEEDS_REAUTHORIZATION,
                 AssetFetcher.Phase.MISSING_SCOPE));
         model.addAttribute("running", fetcher.anyRunning(viewer) || corporationFetcher.anyRunning(viewer));
+        // when a Refresh can first find new character assets: the earliest of the characters, not one line each
+        var next = fetcher.nextDataAt(viewer);
+        model.addAttribute("nextDataAt", next.map(UTC::format).orElse(null));
+        model.addAttribute("dataDue", next.isPresent() && !next.get().isAfter(java.time.Instant.now()));
         var corporations = corporationFetcher.status(viewer);
         model.addAttribute("corporationsOn", corporationFetcher.enabled(viewer));
         model.addAttribute("corporationRows", corporations.stream()

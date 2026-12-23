@@ -1,11 +1,14 @@
 package com.eveassist.characters.internal.linking;
 
+import com.eveassist.characters.CharacterAlertState;
 import com.eveassist.characters.Feature;
 import com.eveassist.identity.Viewer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.concurrent.TimeUnit;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -26,12 +29,15 @@ class CharactersController {
 
     /** The results the linking flow reports in {@code ?linking=}. Anything else in the address is ignored. */
     private static final Set<String> LINKING_RESULTS = Set.of("LINKED", "RENEWED", "ON_ANOTHER_ACCOUNT",
-            "STATE_MISMATCH", "REFUSED", "declined", "no-feature");
+            "STATE_MISMATCH", "REFUSED", "declined", "no-feature", "PERMISSION_MISSING");
 
     private final CharacterService characters;
 
-    CharactersController(CharacterService characters) {
+    private final CharacterAlertState alerts;
+
+    CharactersController(CharacterService characters, CharacterAlertState alerts) {
         this.characters = characters;
+        this.alerts = alerts;
     }
 
     /** A feature as the page shows it. The scopes are listed on the page, so the user sees what is asked for. */
@@ -41,14 +47,18 @@ class CharactersController {
     @GetMapping("/characters")
     String page(Viewer viewer, @RequestParam(required = false) String linking,
             @RequestParam(required = false) String removed, @RequestParam(required = false) String dropped,
-            Model model) {
+            @RequestParam(required = false) UUID character, Model model) {
         var on = characters.featuresOn(viewer);
         model.addAttribute("features", Arrays.stream(Feature.values())
                 .map(feature -> new FeatureRow(feature, on.contains(feature), feature.scopes().stream().sorted().toList()))
                 .toList());
         model.addAttribute("characters", characters.list(viewer));
+        model.addAttribute("alerts", alerts.of(viewer).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, state -> state.getValue().name())));
         model.addAttribute("anyFeatureOn", !on.isEmpty());
         model.addAttribute("linking", linking != null && LINKING_RESULTS.contains(linking) ? linking : null);
+        // only linking uses it, and linking checks that the character is the viewer's
+        model.addAttribute("lackingCharacter", character);
         model.addAttribute("removed", removed != null);
         model.addAttribute("revokeFailed", "unrevoked".equals(removed) || "unrevoked".equals(dropped));
         return "characters/list";
@@ -86,7 +96,7 @@ class CharactersController {
     String dropAccess(Viewer viewer, @PathVariable UUID id) {
         return switch (characters.dropAccess(viewer, id)) {
             case NOT_FOUND -> "redirect:/characters";
-            case DONE -> "redirect:/characters/link";
+            case DONE -> "redirect:/characters/link?character=" + id;
             case DONE_NOT_REVOKED -> "redirect:/characters?dropped=unrevoked";
         };
     }

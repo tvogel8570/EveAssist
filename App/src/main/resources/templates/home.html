@@ -78,7 +78,7 @@
         <h2 class="text-2xl font-semibold mb-4" th:text="#{home.faq.title}">Questions and answers</h2>
         <!--/* one section for each group, opened and closed like the sections of the project page (app.js keeps what was chosen in this browser);
              the first is open to start with. The groups are Getting started, Permissions and privacy, then one for each item of the top menu. */-->
-        <details th:each="group, groupStat : ${#strings.arraySplit('start,safety,plans,projects,analysis,facilities,bpc,inventory,blueprints,characters', ',')}"
+        <details th:each="group, groupStat : ${#strings.arraySplit('start,safety,plans,projects,analysis,facilities,bpc,inventory,blueprints,characters,alerts', ',')}"
                  th:id="|faq-${group}|" th:attr="data-section=|home-faq-${group}|, open=${groupStat.first} ? 'open' : null"
                  class="group/section rounded-box bg-base-200 mb-3 [&>:not(summary)]:mx-4 open:pb-4">
             <summary class="flex cursor-pointer select-none items-center gap-2 rounded-box px-4 py-3 hover:bg-base-300/40">

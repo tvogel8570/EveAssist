@@ -252,7 +252,7 @@ Status: **proposed** (added 2026-11-09 with the asset fetch).
   `char-asset` group; for a corporation `POST /corporations/{corporation_id}/assets/names` with a Director's token and the
   `corp-asset` group). Only assembled items that some other item sits in are asked about, and a corporation's office never
   is, whatever its flag: ESI refuses a whole call that has one in it (`404 Invalid IDs in the request`), and an impounded
-  office is an item of type Office with the flag `Impounded`, so offices are recognised by type. The call takes at most 1,000 ids, so the client asks in chunks and one failed chunk fails the whole result. It is made
+  office is an item of type Office with the flag `Impounded`, so offices are recognised by type. An Asset Safety Wrap (type 60) is never asked about either: ESI refused both wraps a corporation had with the same error (seen 2026-12-18; not yet seen for a character). When a names call gets a 404, the client also asks again in halves and logs the ids ESI refuses, to find any further rule. The call takes at most 1,000 ids, so the client asks in chunks and one failed chunk fails the whole result. It is made
   between the asset call and the storing transaction, so no connection is held while ESI is asked. The ids go out as a JSON
   array with an explicit length, not a chunked stream, because ESI answered some calls with `400 too few items for
   'item_ids'`, as if the body had not arrived (seen 2026-11-10; unconfirmed whether this fixes it). A failure leaves the
@@ -273,6 +273,9 @@ Status: **proposed** (added 2026-11-09 with the asset fetch).
   fetched, on virtual threads. ESI's cache time decides whether ESI is asked at all, so opening the page again costs
   nothing while its copy is current. A character already being fetched is skipped (an in-memory flag per character). The
   page shows stored data at once and polls a status block every two seconds while a task runs.
+  The status block also says when ESI's copy changes next: the earliest `Expires` of the viewer's fetchable characters, read
+  from the client's cache with `EsiClient.characterAssetsExpire` (no call to ESI). A time already past reads "may have newer
+  assets now". Corporations are not part of it.
 - **The list is fetched again only when it changed** (the developer decided on 2026-11-18, for mobile data). When the last
   poll says the tasks are done, the list used to be fetched again every time, so the same table was sent twice on a
   visit, 128 KB for 100 blueprints before compression. Now the list on the page carries a fingerprint of the rows it

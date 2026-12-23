@@ -15,7 +15,7 @@
                 <span class="grow"></span>
                 <a class="btn btn-ghost btn-xs" th:if="${preset != ''}" th:href="@{'/inventory?' + ${preset}}"
                    th:attr="hx-get=@{'/inventory?' + ${preset}}" hx-target="#browse" hx-push-url="true"
-                   th:text="#{inventory.preset.loose}">Not fitted or in ships</a>
+                   th:text="${presetLabel}">Not fitted or in ships</a>
                 <a class="btn btn-ghost btn-xs" th:href="@{'/inventory?' + ${clear}}"
                    th:attr="hx-get=@{'/inventory?' + ${clear}}" hx-target="#browse" hx-push-url="true"
                    th:text="#{inventory.clear}">Clear</a>

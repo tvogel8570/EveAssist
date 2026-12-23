@@ -1,5 +1,6 @@
 package com.eveassist.characters.internal.linking;
 
+import com.eveassist.characters.CharacterScopeSource;
 import com.eveassist.characters.Feature;
 import com.eveassist.characters.internal.membership.MembershipRepository;
 import com.eveassist.characters.internal.tokens.CharacterAccessTokens;
@@ -28,6 +29,7 @@ public class CharacterService {
 
     private final CharacterRepository characters;
     private final FeatureRepository features;
+    private final List<CharacterScopeSource> extraScopes;
     private final TokenRevoker revoker;
     private final CharacterAccessTokens accessTokens;
     private final MembershipRepository memberships;
@@ -38,7 +40,9 @@ public class CharacterService {
             "esi-corporations.read_divisions.v1", "esi-corporations.read_blueprints.v1");
 
     CharacterService(CharacterRepository characters, FeatureRepository features, TokenRevoker revoker,
-            CharacterAccessTokens accessTokens, MembershipRepository memberships, com.eveassist.esi.EsiClient esi) {
+            CharacterAccessTokens accessTokens, MembershipRepository memberships, com.eveassist.esi.EsiClient esi,
+            List<CharacterScopeSource> extraScopes) {
+        this.extraScopes = extraScopes;
         this.esi = esi;
         this.memberships = memberships;
         this.accessTokens = accessTokens;
@@ -48,12 +52,14 @@ public class CharacterService {
     }
 
     public List<CharacterView> list(Viewer viewer) {
-        var needed = neededScopes(features.turnedOn(viewer.accountId()));
+        var ofFeatures = neededScopes(features.turnedOn(viewer.accountId()));
         var all = characters.listFor(viewer.accountId());
         var known = memberships.findAll(all.stream().map(CharacterDetails::id).toList()).stream()
                 .collect(java.util.stream.Collectors.toMap(MembershipRepository.Membership::characterId,
                         MembershipRepository.Membership::director));
         return all.stream().map(details -> {
+            var needed = new TreeSet<>(ofFeatures);
+            extraScopes.forEach(source -> needed.addAll(source.extraScopes(details.id())));
             var missing = new TreeSet<>(needed);
             missing.removeAll(details.scopes());
             var unused = new TreeSet<>(details.scopes());

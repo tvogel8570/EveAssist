@@ -208,7 +208,7 @@ class BrowseQueriesIT extends IntegrationTest {
     }
 
     private static BrowseFilter search(String text) {
-        return new BrowseFilter(text, Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), 0,
+        return new BrowseFilter(text, Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), 0,
                 BrowseFilter.Sort.TOTAL, true, BrowseFilter.FIRST_PAGE);
     }
 
@@ -234,7 +234,34 @@ class BrowseQueriesIT extends IntegrationTest {
     }
 
     private static BrowseFilter sorted(BrowseFilter.Sort sort, int limit) {
-        return new BrowseFilter("", Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), 0, sort, true, limit);
+        return new BrowseFilter("", Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), 0, sort, true,
+                limit);
+    }
+
+    @Test
+    void theAssembledOrPackagedFilterSplitsAssembledShipsFromPackagedOnes() {
+        var viewer = viewerFor(newSub());
+        var one = link(viewer, "Alt One");
+        store(one, new CharacterAsset(1, HAULER, 1, JITA, "station", "Hangar", true, null),
+                asset(2, HAULER, 3, AMARR, "Hangar"), asset(3, TRITANIUM, 100, JITA, "Hangar"));
+        var ids = ids(one);
+        var assembled = filter().with(Dimension.PACKAGING, Set.of(Packaging.ASSEMBLED));
+        var packaged = filter().with(Dimension.PACKAGING, Set.of(Packaging.PACKAGED));
+        var both = filter().with(Dimension.PACKAGING, Set.of(Packaging.ASSEMBLED, Packaging.PACKAGED));
+
+        assertThat(queries.items(ids, assembled)).singleElement().satisfies(r -> {
+            assertThat(r.typeId()).isEqualTo(HAULER);
+            assertThat(r.total()).isEqualTo(1);
+        });
+        assertThat(queries.where(ids, assembled, HAULER)).singleElement()
+                .satisfies(w -> assertThat(w.locationId()).isEqualTo(JITA));
+        assertThat(row(queries.items(ids, packaged), HAULER).total()).isEqualTo(3);
+        assertThat(types(queries.items(ids, packaged))).containsExactlyInAnyOrder(HAULER, TRITANIUM);
+        assertThat(queries.summary(ids, both)).isEqualTo(queries.summary(ids, filter()));
+        assertThat(types(queries.items(ids, filter().assembledShips()))).containsExactly(HAULER);
+        assertThat(queries.facet(ids, Dimension.PACKAGING, assembled))
+                .containsExactly(new BrowseQueries.Facet("ASSEMBLED", "ASSEMBLED", 1),
+                        new BrowseQueries.Facet("PACKAGED", "PACKAGED", 2));
     }
 
     @Test

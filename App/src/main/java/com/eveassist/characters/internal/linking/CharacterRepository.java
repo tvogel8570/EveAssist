@@ -169,6 +169,12 @@ public class CharacterRepository {
                 .optional();
     }
 
+    /** The id of the owner's character with this EVE id. */
+    Optional<UUID> findOwnedId(AccountId owner, long eveCharacterId) {
+        return jdbc.sql("SELECT public_id FROM character WHERE eve_character_id = :eve AND owner_account_id = :owner")
+                .param("eve", eveCharacterId).param("owner", owner.value()).query(UUID.class).optional();
+    }
+
     /** The EVE id of one of the owner's characters, whether or not it still has a token. */
     Optional<Long> findOwnedEveId(AccountId owner, UUID publicId) {
         return jdbc.sql("SELECT eve_character_id FROM character WHERE public_id = :id AND owner_account_id = :owner")

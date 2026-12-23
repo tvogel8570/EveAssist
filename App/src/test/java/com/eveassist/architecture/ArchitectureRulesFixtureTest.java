@@ -51,7 +51,8 @@ class ArchitectureRulesFixtureTest {
                 rule(ArchitectureRules::queriesAndWritesDoNotStartFetches, "FacilityEditing"),
                 rule(ArchitectureRules::facadesDoNotReachPageEntryUseCases, "FacadeOfAFeaturesEntry"),
                 rule(ArchitectureRules::helpersMarkedAsReadingNoAccountDataReachNone, "MarkedButReadingPlans"),
-                rule(ArchitectureRules::helpersMarkedAsReadingNoAccountDataReachNone, "MarkedButUsingSql"));
+                rule(ArchitectureRules::helpersMarkedAsReadingNoAccountDataReachNone, "MarkedButUsingSql"),
+                rule(ArchitectureRules::readsWithNoViewerStayInTheBackground, "PageReadingWithoutViewer"));
     }
 
     private static Arguments rule(Function<ArchitectureRules, ArchRule> rule, String offender) {

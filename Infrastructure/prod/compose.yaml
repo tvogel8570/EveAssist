@@ -111,6 +111,14 @@ services:
       EVE_TOKEN_DATA_KEY_WRAPPED: ${EVE_TOKEN_DATA_KEY_WRAPPED:?}
       EVE_KMS_KEY_ID: ${EVE_KMS_KEY_ID:?}
       AWS_REGION: ${AWS_DEFAULT_REGION:?}
+      # the attack alerts' group template (documentation/architecture/attack-watch.md), all optional
+      WATCH_GROUP_TEMPLATE_FULL: ${WATCH_GROUP_TEMPLATE_FULL:-}
+      WATCH_GROUP_TEMPLATE_SHORT: ${WATCH_GROUP_TEMPLATE_SHORT:-}
+      WATCH_GROUP_CORPORATIONS: ${WATCH_GROUP_CORPORATIONS:-}
+      WATCH_GROUP_ALLIANCES: ${WATCH_GROUP_ALLIANCES:-}
+    volumes:
+      # the group template files, kept on the server and not in git
+      - ./watch-templates:/watch-templates:ro
     mem_limit: 1280m
     healthcheck:
       # The health endpoint is on the management port, which nothing publishes. The image has no curl, so bash opens the

@@ -286,7 +286,10 @@ were owned, and its cost would not match the analysis.
   not read them, as the other analysis tables.
 - **Next, decided 2026-12-06:** **one project from all the items marked at the moment the user chooses "Start a project"**, a
   multi-item project, with no plan first. The invention costing it needs is built.
-  - **Quantity:** the item's `unitsMade` in the analysis (decided 2026-12-06), changeable on the project afterwards.
+  - **Quantity:** the item's `unitsMade` in the analysis (decided 2026-12-06), changeable in the dialog and on the project afterwards.
+    **A quantity of 0 in the dialog leaves the item out** (the developer, 2026-12-08): the item keeps its mark and has no say in what
+    the others buy or how their parts are built. The dialog dims its row and counts the items left on the button, which is off when
+    every quantity is 0.
   - **What it carries from the analysis:** the parts it bought marked buy, **each built item's blueprint terms** (ME, TE and cost per run, as the analysis costed it, so
     that a capital ship, a Tech II item with no invention or a copy bought from contracts is not costed at ME 10 / TE 20 and no blueprint
     cost; a part built for several items takes the dearer), and current prices. **Its facility, builder and selling are the account's project

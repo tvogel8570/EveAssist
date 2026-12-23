@@ -15,10 +15,13 @@
                 th:text="#{characters.link}">+ Link a character</button>
     </div>
 
-    <div id="linking-message" th:if="${linking != null}" role="status" data-dismiss-params="linking"
-         th:classappend="${linking == 'LINKED' or linking == 'RENEWED'} ? 'alert-success' : 'alert-error'"
+    <div id="linking-message" th:if="${linking != null}" role="status" data-dismiss-params="linking character"
+         th:classappend="${linking == 'LINKED' or linking == 'RENEWED'} ? 'alert-success' : (${linking == 'PERMISSION_MISSING'} ? 'alert-warning' : 'alert-error')"
          class="alert mb-3">
         <span th:text="#{'characters.linking.' + ${linking}}">Message</span>
+        <a id="give-missing-permission" class="btn btn-primary btn-sm"
+           th:if="${linking == 'PERMISSION_MISSING' and lackingCharacter != null}"
+           th:href="@{/characters/link(character=${lackingCharacter})}" th:text="#{characters.linking.givePermission}">Give permission at EVE</a>
         <button th:replace="~{fragments/dismiss :: close}"></button>
     </div>
     <div id="removed-message" th:if="${removed}" class="alert alert-success mb-3" role="status" data-dismiss-params="removed">
@@ -80,6 +83,14 @@
                               th:text="#{'characters.status.' + ${character.status.name()}}">Active</span>
                     </div>
                 </div>
+                <p class="text-sm flex items-center gap-2" th:with="alert=${alerts.get(character.id)}">
+                    <span class="opacity-70" th:text="#{watch.card}">Attack alerts:</span>
+                    <span class="badge badge-sm"
+                          th:classappend="${alert == 'ON'} ? 'badge-success' : (${alert == 'SETUP'} ? 'badge-warning' : (${alert == 'ATTENTION'} ? 'badge-error' : 'badge-ghost'))"
+                          th:text="#{'watch.card.' + ${alert}}">off</span>
+                    <a class="link" th:href="@{/characters/{id}/alerts(id=${character.id})}"
+                       th:text="${alert == 'OFF'} ? #{watch.card.setUp} : #{watch.card.open}">Set up</a>
+                </p>
                 <p class="text-sm" th:unless="${#lists.isEmpty(character.inUse)}">
                     <span class="opacity-70" th:text="#{characters.permissions}">Permissions:</span>
                     <span th:each="scope, it : ${character.inUse}"><span th:if="${#lists.contains(character.noAccess, scope)}" class="line-through opacity-60" th:title="#{characters.notDirector}" th:text="#{'scope.' + ${scope}}">scope</span><span th:unless="${#lists.contains(character.noAccess, scope)}" th:text="#{'scope.' + ${scope}}">scope</span><span th:unless="${it.last}">, </span></span>
@@ -96,7 +107,7 @@
                 <p class="text-sm" th:if="${character.status.name() == 'REAUTHORIZE'}" th:text="#{characters.refused}">Refused.</p>
                 <div class="card-actions justify-end items-center">
                     <a class="btn btn-primary btn-sm" th:if="${character.status.name() != 'ACTIVE' and anyFeatureOn}"
-                       th:href="@{/characters/link}" th:text="#{characters.reauthorize}">Re-authorize</a>
+                       th:href="@{/characters/link(character=${character.id})}" th:text="#{characters.reauthorize}">Re-authorize</a>
                     <details data-autoclose class="dropdown dropdown-end" th:unless="${#lists.isEmpty(character.unused)}">
                         <summary class="btn btn-outline btn-sm" th:text="#{characters.drop}">Drop unused permissions</summary>
                         <form method="post" class="dropdown-content card bg-base-300 shadow z-10 w-72 p-3 gap-2"

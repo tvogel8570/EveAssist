@@ -74,6 +74,10 @@ Decided with the developer on 2026-11-10, from mockups (`documentation/mockups/i
 - **How held** says whether an item is in a hangar, in a container, in a ship's hold, fitted to a ship, in deliveries or
   in asset safety. All of them count in the totals unless the filter leaves them out. A shortcut leaves out what is fitted
   or in ships.
+- **Assembled or packaged** (#124, the developer decided on 2026-12-11) is a filter of its own, apart from How held,
+  because an assembled ship may be in a hangar or in another ship's hold. Assembled is ESI's `is_singleton`, so it
+  takes in any unpackaged item, such as a container, not only ships. An "Assembled ships" shortcut in its list sets
+  Category to Ship and the filter to assembled.
 - **The address is the filter.** A filtered, sorted view can be reloaded, bookmarked and sent, and the back button steps
   back through the filters.
 - **The menu brings the page back as it was left** (the developer decided on 2026-11-18). The Inventory and Blueprints
