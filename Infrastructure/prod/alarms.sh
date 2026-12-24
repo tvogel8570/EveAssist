@@ -42,7 +42,8 @@ filter $LOG_GROUP eveassist-prod-esi-failures '"WARN" "failed"' EsiFetchFailures
 filter $LOG_GROUP eveassist-prod-esi-rate-limited '"ESI rate limited"' EsiRateLimited
 filter $LOG_GROUP eveassist-prod-esi-server-errors '"ESI server error"' EsiServerErrors
 # Caddy could not reach the app or Keycloak: connection refused, or the name did not resolve
-filter $PROXY_LOG_GROUP eveassist-prod-upstream-unreachable '{ $.logger = "http.log.error" && $.msg = "*dial tcp*" }' UpstreamUnreachable
+# Caddy numbers its error logger once a log is configured (http.log.error.log0), so the logger is matched by its start
+filter $PROXY_LOG_GROUP eveassist-prod-upstream-unreachable '{ $.logger = "http.log.error*" && $.msg = "*dial tcp*" }' UpstreamUnreachable
 # Before Caddy had its own group this filter sat on $LOG_GROUP. Remove that copy, which no longer sees any Caddy line.
 aws logs delete-metric-filter --region $REGION --log-group-name $LOG_GROUP --filter-name eveassist-prod-upstream-unreachable 2>/dev/null || true
 
