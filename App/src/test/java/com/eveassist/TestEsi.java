@@ -43,6 +43,12 @@ public class TestEsi implements EsiClient {
 
     /** Tritanium and Pilot's Mineral have a price, as they did in the shared prices these tests used to rely on. */
     public void reset() {
+        openOrders.clear();
+        orderHistory.clear();
+        transactions.clear();
+        journal.clear();
+        ordersAsked.clear();
+        marketCacheTime = java.time.Duration.ofMinutes(20);
         hangarFailure = null;
         contractListFailure = null;
         runs.clear();
@@ -173,6 +179,45 @@ public class TestEsi implements EsiClient {
 
     public List<String> corporationBlueprintsAsked() {
         return List.copyOf(corporationBlueprintsAsked);
+    }
+
+    /** What ESI says of each character's orders and wallet; a character with nothing set has empty lists. */
+    public final java.util.Map<Long, List<com.eveassist.esi.CharacterMarketOrder>> openOrders = new java.util.concurrent.ConcurrentHashMap<>();
+    public final java.util.Map<Long, List<com.eveassist.esi.CharacterMarketOrder>> orderHistory = new java.util.concurrent.ConcurrentHashMap<>();
+    public final java.util.Map<Long, List<com.eveassist.esi.WalletTransaction>> transactions = new java.util.concurrent.ConcurrentHashMap<>();
+    public final java.util.Map<Long, List<com.eveassist.esi.WalletJournalEntry>> journal = new java.util.concurrent.ConcurrentHashMap<>();
+    /** The characters whose orders were asked for, once for each time. */
+    public final List<Long> ordersAsked = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** How long an answer about orders and wallets is good for. */
+    public volatile java.time.Duration marketCacheTime = java.time.Duration.ofMinutes(20);
+
+    @Override
+    public EsiResult<List<com.eveassist.esi.CharacterMarketOrder>> characterOrders(long eveCharacterId) {
+        ordersAsked.add(eveCharacterId);
+        return marketAnswer(openOrders.getOrDefault(eveCharacterId, List.of()));
+    }
+
+    @Override
+    public EsiResult<List<com.eveassist.esi.CharacterMarketOrder>> characterOrderHistory(long eveCharacterId) {
+        return marketAnswer(orderHistory.getOrDefault(eveCharacterId, List.of()));
+    }
+
+    @Override
+    public EsiResult<List<com.eveassist.esi.WalletTransaction>> characterTransactions(long eveCharacterId, long newestStored) {
+        return marketAnswer(transactions.getOrDefault(eveCharacterId, List.of()));
+    }
+
+    @Override
+    public EsiResult<List<com.eveassist.esi.WalletJournalEntry>> characterJournal(long eveCharacterId) {
+        return marketAnswer(journal.getOrDefault(eveCharacterId, List.of()));
+    }
+
+    @Override
+    public void forgetCharacterMarket(long eveCharacterId) {
+    }
+
+    private <T> EsiResult<List<T>> marketAnswer(List<T> rows) {
+        return EsiResult.updated(List.copyOf(rows), java.time.Instant.now().plus(marketCacheTime));
     }
 
     @Override

@@ -1,0 +1,81 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head><title th:text="#{market.title}">Market</title></head>
+<body>
+<main class="max-w-7xl mx-auto p-3 sm:p-4">
+    <div class="flex flex-wrap items-center gap-2 mb-3">
+        <div>
+            <h1 class="area-title text-xl font-semibold" th:text="#{market.title}">Market</h1>
+            <p class="text-sm opacity-70" th:text="#{market.intro}">Your characters' open market orders.</p>
+        </div>
+        <span class="grow"></span>
+        <form method="post" th:action="@{/market/refresh}">
+            <button th:replace="~{fragments/refresh :: button('refresh-market', #{market.refresh})}"></button>
+        </form>
+    </div>
+
+    <section th:fragment="content" id="market-content"
+             th:attr="hx-get=${view.running()} ? @{/market/status},hx-trigger=${view.running()} ? 'every 2s',hx-swap=${view.running()} ? 'outerHTML'">
+        <div class="alert alert-info mb-3" th:unless="${view.featureOn}">
+            <span th:text="#{market.noFeature}">Turn on market orders from Characters to use this page.</span>
+            <a class="link" th:href="@{/characters}" th:text="#{market.charactersLink}">Characters →</a>
+            <button th:replace="~{fragments/dismiss :: close}"></button>
+        </div>
+        <th:block th:if="${view.featureOn}">
+            <p class="text-sm opacity-70" th:if="${#lists.isEmpty(view.characters)}" th:text="#{market.noCharacters}">No characters linked.</p>
+            <div class="overflow-x-auto mb-4" th:unless="${#lists.isEmpty(view.characters)}">
+                <table id="market-characters" class="table table-sm bg-base-200 rounded-box">
+                    <thead><tr>
+                        <th th:text="#{market.character}">Character</th><th th:text="#{market.state}">State</th>
+                        <th th:text="#{market.fetched}">Fetched</th><th th:text="#{market.background}">Collect in the background</th>
+                    </tr></thead>
+                    <tbody><tr th:each="c : ${view.characters}">
+                        <td th:text="${c.name}">Name</td>
+                        <td>
+                            <span th:text="#{${'market.phase.' + #strings.toLowerCase(c.phase.name())}}">Up to date</span>
+                            <a class="link ml-1" th:if="${c.phase.name() == 'MISSING_SCOPE' or c.phase.name() == 'NEEDS_REAUTHORIZATION'}"
+                               th:href="@{/characters}" th:text="#{market.charactersLink}">Characters →</a>
+                        </td>
+                        <td class="text-xs" th:text="${c.fetchedAt == null ? '—' : utc.format(c.fetchedAt) + ' UTC'}">—</td>
+                        <td>
+                            <form method="post" th:action="@{/market/background/{id}(id=${c.characterId})}">
+                                <input type="hidden" name="on" th:value="${not c.background}">
+                                <span class="mr-2" th:text="${c.background} ? #{market.background.on} : #{market.background.off}">Off</span>
+                                <button class="btn btn-xs" type="submit" th:attr="aria-label=|${c.name}|"
+                                        th:text="${c.background} ? #{market.background.turnOff} : #{market.background.turnOn}">Turn on</button>
+                            </form>
+                        </td>
+                    </tr></tbody>
+                </table>
+                <p class="text-sm opacity-70 mt-1" th:text="#{market.background.note}">What background collection does.</p>
+            </div>
+
+            <div class="alert alert-warning mb-3" th:each="g : ${view.gaps}">
+                <span th:text="#{${'market.gap.' + #strings.toLowerCase(g.gap.kind.name())}(${g.character}, ${utc.format(g.gap.from)}, ${utc.format(g.gap.to)})}">Some history is missing.</span>
+                <button th:replace="~{fragments/dismiss :: close}"></button>
+            </div>
+
+            <p class="text-sm opacity-70" th:if="${#lists.isEmpty(view.orders)}" th:text="#{market.noOrders}">No open orders.</p>
+            <div class="overflow-x-auto" th:unless="${#lists.isEmpty(view.orders)}">
+                <table id="market-orders" class="table table-sm bg-base-200 rounded-box">
+                    <thead><tr>
+                        <th th:text="#{market.item}">Item</th><th class="num" th:text="#{market.price}">Your price</th>
+                        <th class="num" th:text="#{market.left}">Left</th><th th:text="#{market.expires}">Expires (UTC)</th>
+                        <th th:text="#{market.station}">Station</th><th th:text="#{market.side}">Side</th>
+                    </tr></thead>
+                    <tbody><tr th:each="row : ${view.orders}" th:with="o=${row.order}">
+                        <td><span th:text="${o.typeName ?: o.typeId}">Item</span>
+                            <span class="block text-xs opacity-70" th:text="${row.character}">Character</span></td>
+                        <td class="num" th:text="${#numbers.formatDecimal(o.price, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+                        <td class="num" th:text="|${#numbers.formatInteger(o.volumeRemain, 1, 'COMMA')} / ${#numbers.formatInteger(o.volumeTotal, 1, 'COMMA')}|">1 / 1</td>
+                        <td class="text-xs" th:text="${utc.format(o.expires)}">date</td>
+                        <td th:text="${o.station ?: #messages.msg('market.unknownStation', o.locationId)}">Station</td>
+                        <td th:text="${o.buy} ? #{market.buy} : #{market.sell}">Sell</td>
+                    </tr></tbody>
+                </table>
+            </div>
+        </th:block>
+    </section>
+</main>
+</body>
+</html>

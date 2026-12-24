@@ -30,6 +30,12 @@ class AccountDataCoverageIT extends IntegrationTest {
         EXPORTED.put("watch_destination", "attackDestinations");
         EXPORTED.put("watch_destination_setting", "attackDestinations");
         EXPORTED.put("character", "characters");
+        EXPORTED.put("character_order", "marketOrders");
+        EXPORTED.put("character_order_price", "marketOrderPrices");
+        EXPORTED.put("character_wallet_transaction", "walletTransactions");
+        EXPORTED.put("character_wallet_journal", "walletJournal");
+        EXPORTED.put("character_market_gap", "marketGaps");
+        EXPORTED.put("trading_consent", "marketCollection");
         EXPORTED.put("plan", "plans");
         EXPORTED.put("plan_product", "plans");
         EXPORTED.put("plan_bought_part", "plans");
@@ -55,6 +61,7 @@ class AccountDataCoverageIT extends IntegrationTest {
 
         LEFT_OUT.put("character_token", "a token is never in the export");
         LEFT_OUT.put("watch_character_state", "when the next poll is due");
+        LEFT_OUT.put("trading_poll_state", "when the next poll is due");
         LEFT_OUT.put("watch_delivery", "EVE notifications waiting to be sent, and which were sent");
         for (var table : new String[] {"character_asset", "character_blueprint", "character_structure", "character_corporation",
                 "character_fetch", "corporation", "corporation_asset", "corporation_blueprint", "corporation_division",

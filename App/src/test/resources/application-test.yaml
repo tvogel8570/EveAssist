@@ -27,6 +27,8 @@ eveassist:
       background: false
     history:
       background: false
+  trading:
+    background: false
   watch:
     background: false
     # nothing listens here: a test that does not fake Slack must not reach the real one

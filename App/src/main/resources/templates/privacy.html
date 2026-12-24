@@ -29,11 +29,18 @@
             assets (including any names you gave to containers) and the structures they are in (their names, and whether you may see them); your blueprints
             (their material and time efficiency, remaining runs and location); for the corporation features, which corporation a character is in, whether it is a
             Director, and that corporation's divisions, assets and blueprints. We refresh it from EVE and it stays until you remove the character or your account.</li>
+        <li><strong>Market orders and trading wallet</strong>, only if you turned on "Market orders": your characters' own market orders and the prices they
+            had when we read them; their wallet transactions (what was bought or sold, how many, at what price and where); and the wallet journal entries
+            for broker fees, sales tax, market escrow and market payments. Corporation orders are left out, and so are all other wallet entries. Because
+            EVE forgets this data after a while, we keep it until you remove the character or your account. While you are signed in (until you sign out,
+            or 30 days pass without you using EveAssist) we read it about every 20 minutes to hour, also when the Market page is not open. For a
+            character you turned "collect while signed out" on for, we also read it after you sign out; this pauses after 30 days without a sign-in.</li>
+        <li><strong>When you last signed in</strong>, to pause work done for an account nobody uses.</li>
         <li><strong>Attack alerts</strong>, only if you set them up. The destinations you add: their name and the Slack token you typed (<em>encrypted</em>,
             and never shown again). For a character you turned "notification alert" on for: when you turned it on and the rules you made (which
             notifications, which channel, whom to ping and your intro line). While the character has a rule, we then read its EVE notifications about every
             ten minutes, also while you are signed out. For an alert about a structure we may also ask EVE for the structure's name. We use your permission
-            while you are signed out for nothing else. The notifications a rule asks for wait with
+            while you are signed out for nothing else but the market collection above, if you turn it on. The notifications a rule asks for wait with
             their text, which can name other players, their corporations and alliances, until Slack accepts the alert; after that we keep only the
             notification's number, type and time, so that we know it was sent. If Slack keeps refusing, we stop
             sending for that rule, but we go on reading and keeping the notifications it asks for until you start it again, delete it or turn the alert off. Turning the alert off deletes that character's rules and notifications at once.
@@ -45,7 +52,7 @@
         <li><strong>Your market analyses</strong>: their names, settings, filters, the items you marked, and latest results.</li>
         <li><strong>A sign-in session</strong>, so that you stay signed in: you stay signed in until you sign out, or until 30 days pass without you using EveAssist. The cookie for it is kept in your browser for 30 days, also after you close it. It
             also remembers the filters you last used on the inventory and blueprint lists, until the session ends.</li>
-        <li><strong>Technical logs</strong> of the application, kept for 30 days at AWS. They record errors and events and can contain account, character or corporation ids, the ids of things such as a structure or a market analysis, a random number that ties together the lines about one background task, or the identifier our sign-in service has for you.
+        <li><strong>Technical logs</strong> of the application, kept for 30 days at AWS. They record errors and events and can contain account, character or corporation ids, the names of your characters, the ids of things such as a structure or a market analysis, a random number that ties together the lines about one background task, or the identifier our sign-in service has for you.
             They never contain tokens or secrets.</li>
         <li><strong>The web server's log</strong>, kept for 14 days at AWS and then deleted. For each request to the site it records the time, the visitor's
             address, the page asked for, the answer given, and the name the browser gives itself. It leaves out cookies, the codes used during sign-in and

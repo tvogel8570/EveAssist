@@ -66,6 +66,26 @@ interface OrdersEsi extends EsiClient {
         throw new UnsupportedOperationException();
     }
 
+    default EsiResult<java.util.List<com.eveassist.esi.CharacterMarketOrder>> characterOrders(long eveCharacterId) {
+        throw new UnsupportedOperationException();
+    }
+
+    default EsiResult<java.util.List<com.eveassist.esi.CharacterMarketOrder>> characterOrderHistory(long eveCharacterId) {
+        throw new UnsupportedOperationException();
+    }
+
+    default EsiResult<java.util.List<com.eveassist.esi.WalletTransaction>> characterTransactions(long eveCharacterId, long newestStored) {
+        throw new UnsupportedOperationException();
+    }
+
+    default EsiResult<java.util.List<com.eveassist.esi.WalletJournalEntry>> characterJournal(long eveCharacterId) {
+        throw new UnsupportedOperationException();
+    }
+
+    default void forgetCharacterMarket(long eveCharacterId) {
+        throw new UnsupportedOperationException();
+    }
+
     @Override
     default EsiResult<List<CharacterBlueprint>> characterBlueprints(long eveCharacterId) {
         throw new UnsupportedOperationException();

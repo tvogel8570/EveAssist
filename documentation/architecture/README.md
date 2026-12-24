@@ -110,7 +110,8 @@ Module boundaries inside the application are enforced (with Spring Modulith, see
 | `sde` | Read-only access to the SDE and the SDE import |
 | `inventory` | What the user's characters own, read from ESI: assets, their fetch state and the inventory pages (added 2026-11-09, see [Pilot inventory](../requirements/pilot-inventory.md)) |
 | `industry` | Blueprints, facilities, plans, costing, projects, invention and job tracking |
-| `market` | Prices, orders, wallet transactions, contracts, shopping lists and volumes |
+| `market` | Public prices, orders, contracts, shopping lists and volumes |
+| `trading` | A character's own market orders and wallet, their collection and the Market page (see [Trading](trading.md), added 2026-12-18) |
 | `alerts` | Stored alerts, the SSE stream, job-finish and contract timers |
 | `watch` | Attack alerts to Slack: consent, rules, destinations, polling and sending (see [Attack watch](attack-watch.md), added 2026-12-13) |
 | `secrets` | The data key and the cipher for stored secrets (added 2026-12-13) |

@@ -50,7 +50,9 @@ GRANT USAGE ON SCHEMA public TO support_ro;
 
 -- Readable. Not here, on purpose: character_token, spring_session, spring_session_attributes, and the project tables (facility and its indices, rigs,
 -- taxes and services, system_index, project_default*, project and
--- the tables of its items, prices, quotes, costings and traces) and the analysis tables until the privacy statement says support may read them.
+-- the tables of its items, prices, quotes, costings and traces) and the analysis tables until the privacy statement says support may read them; nor the characters' market orders, wallet rows and
+-- collection switches (character_order*, character_wallet_*, character_market_gap, trading_consent,
+-- trading_poll_state).
 GRANT SELECT ON TABLE
     account,
     account_feature,
