@@ -78,7 +78,7 @@ class PlannerPagesIT extends IntegrationTest {
 
         var page = page("/planetary/planner?system=30000142&pilots=4&planets=1");
 
-        assertThat(page).contains("planner-stress", "Test Alloy (P2) 100%", "jumpy").doesNotContain("??", ">falling<");
+        assertThat(page).contains("planner-stress", "Test Alloy 100%", "jumpy").doesNotContain("??", ">falling<");
         assertThat(page.indexOf("planner-risk")).isPositive().isLessThan(page.indexOf("planner-planet-list"));
     }
 
@@ -88,17 +88,16 @@ class PlannerPagesIT extends IntegrationTest {
     }
 
     @Test
-    void makesTheTiersTickedAndP2WhenNoneIs() throws Exception {
+    void allocatesOnlyP2EvenWhenAnOlderAddressAsksForP3() throws Exception {
         store(980021, "10000");
         store(980032, "200000");
 
-        var address = "/planetary/planner?system=30000142&pilots=2&planets=1";
+        var page = page("/planetary/planner?system=30000142&pilots=2&planets=1&make=p3");
 
-        assertThat(planetsOf(page(address))).contains("Test Alloy").doesNotContain("Test Solo");
-        assertThat(planetsOf(page(address + "&make=p3"))).contains("Test Solo").doesNotContain("Test Alloy");
-        assertThat(planetsOf(page(address + "&make=p2&make=p3"))).contains("Test Solo");
-        assertThat(page(address + "&make=p3")).contains("Test Solo (P3)", ">P3</span>", "<td>P3</td>");
-        assertThat(page(address + "&make=p4")).contains("planner-bad-input");
+        assertThat(planetsOf(page)).contains("Test Alloy").doesNotContain("Test Solo");
+        // one planet has its resources, and it is still listed as needing a factory
+        assertThat(page.substring(page.indexOf("planner-factory"))).contains("Test Solo (P3)");
+        assertThat(page).doesNotContain("planner-bad-input", "name=\"make\"");
     }
 
     @Test
@@ -127,8 +126,8 @@ class PlannerPagesIT extends IntegrationTest {
         assertThat(page("/planetary/planner?systemSearch=jit&pilots=3"))
                 .contains("system=30000142&amp;pilots=3").doesNotContain("??");
         assertThat(page("/planetary/planner?systemSearch=nowhere")).contains("No system matches.");
-        assertThat(page("/planetary/planner/systems?systemSearch=jit&pilots=3&make=p3&nojumpy=1"))
-                .contains("system=30000142&amp;pilots=3", "make=p3", "nojumpy=1").doesNotContain("<form", "??");
+        assertThat(page("/planetary/planner/systems?systemSearch=jit&pilots=3&nojumpy=1"))
+                .contains("system=30000142&amp;pilots=3", "nojumpy=1").doesNotContain("<form", "??");
     }
 
     @Test

@@ -30,8 +30,8 @@ beside the blueprint products (see [History](market-analysis.md#history)), so th
 - **Through a factory planet**, the P1 is also exported and imported: P1 units × customs tax × the P1's customs value
   × 1.5 comes off first. A launchpad taxes an export at the full value and an import at half (SDE attributes 1638 and
   1639).
-- A product is taken to be made **on one planet** when a planet type has all its raw resources. That includes 8 of the
-  P3s, though running that many extractors on one planet has not been tried. Everything else goes through a factory.
+- A P1 or P2 is taken to be made **on one planet** when a planet type has all its raw resources. Everything else, and
+  every P3 and P4, goes through a factory (`ProductTree.madeOnOnePlanet`).
 - The monthly price is ESI's daily averages weighted by volume. It is of all trades in The Forge, not only sell orders
   in Jita.
 
@@ -42,7 +42,7 @@ beside the blueprint products (see [History](market-analysis.md#history)), so th
 ## System planner
 
 - `SdeService.planetsOf` gives a system's planets; a planet with no extractors has no PI.
-- Offered to each planet are the P2s and P3s, as ticked, whose raw resources it has, at the mean of the monthly net. One that would lose
+- Offered to each planet are the P2s whose raw resources it has, at the mean of the monthly net. One that would lose
   money is not offered, so that placing as many colonies as possible is always worth it.
 - The pilot limit applies to each planet. `domain.PlanetOptions` tries every mix of a planet's products,
   `domain.ColonyAllocation` combines the planets by dynamic programming, and `domain.PilotRota` deals the colonies out

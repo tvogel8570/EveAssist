@@ -29,13 +29,13 @@ public record SystemPlan(String system, List<PlanetPlan> planets, List<PilotPlan
     }
 
     /** The colonies of one product on a planet, one to a pilot. */
-    public record ColonyLine(String product, int tier, int pilots, BigDecimal isk) {
+    public record ColonyLine(String product, int pilots, BigDecimal isk) {
     }
 
     public record PilotPlan(int number, List<PilotColony> colonies, BigDecimal isk) {
     }
 
-    public record PilotColony(String planet, String product, int tier) {
+    public record PilotColony(String planet, String product) {
     }
 
     /**
@@ -44,7 +44,7 @@ public record SystemPlan(String system, List<PlanetPlan> planets, List<PilotPlan
      * @param marketSharePercent its share of The Forge's daily volume, or null when none traded
      * @param iskSharePercent the part of the plan's ISK it brings
      */
-    public record ProductLine(String product, int tier, int colonies, BigDecimal unitsPerDay, BigDecimal marketSharePercent,
+    public record ProductLine(String product, int colonies, BigDecimal unitsPerDay, BigDecimal marketSharePercent,
             BigDecimal iskSharePercent, PriceRisk risk) {
     }
 

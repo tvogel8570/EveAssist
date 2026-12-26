@@ -38,8 +38,9 @@ public class ProductRanking {
     }
 
     /**
-     * Every product, the most valuable per P1 first; those with no figures last, by name. A product is taken to be made
-     * on one planet when a kind of planet has all its raw resources, and otherwise through a factory planet.
+     * Every product, the most valuable per P1 first; those with no figures last, by name. A P1 or P2 is taken to be
+     * made on one planet when a kind of planet has all its raw resources. Everything else, and every P3 and P4, goes
+     * through a factory planet.
      */
     public List<RankedProduct> rank(Viewer viewer, PlanetaryFees fees) {
         var commodities = sde.planetaryCommodities();
@@ -65,7 +66,7 @@ public class ProductRanking {
             Map<TypeId, List<DailyPrice>> days) {
         var commodity = tree.commodity(product);
         var planetKinds = planetTypes.stream()
-                .filter(planet -> planet.resources().containsAll(tree.rawResources(product)))
+                .filter(planet -> tree.madeOnOnePlanet(product, planet.resources()))
                 .map(planet -> new RankedProduct.PlanetKind(planet.id(), kind(planet.name())))
                 .toList();
         UnaryOperator<BigDecimal> net = price -> NetValue.perP1(price, commodity.customsValue(), tree.p1Units(product),

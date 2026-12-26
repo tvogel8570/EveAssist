@@ -34,7 +34,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /**
- * Plans a system's planets with colonies that make a P2 or a P3 from raw resources of the same planet. It reads public
+ * Plans a system's planets with colonies that make a P2 from raw resources of the same planet. It reads public
  * data only and stores nothing.
  */
 @Service
@@ -77,7 +77,8 @@ public class SystemPlanner {
         var factoryProducts = new ArrayList<SystemPlan.FactoryProduct>();
         for (var product : products) {
             var raws = tree.rawResources(product);
-            boolean factory = sde.planetTypes().stream().noneMatch(type -> type.resources().containsAll(raws));
+            boolean factory = sde.planetTypes().stream()
+                    .noneMatch(type -> tree.madeOnOnePlanet(product, type.resources()));
             var values = new TreeMap<LocalDate, BigDecimal>();
             for (MonthlyPrice month : months.getOrDefault(product, List.of())) {
                 values.put(month.month(), NetValue.perP1(month.averagePrice(), tree.commodity(product).customsValue(),
@@ -107,8 +108,8 @@ public class SystemPlanner {
             if (type != null) {
                 mean.forEach((product, value) -> {
                     // a colony that would lose money is not offered
-                    if (request.tiers().contains(tree.commodity(product).tier()) && value.signum() > 0
-                            && type.resources().containsAll(tree.rawResources(product))) {
+                    if (tree.commodity(product).tier() == 2 && value.signum() > 0
+                            && tree.madeOnOnePlanet(product, type.resources())) {
                         var swing = Steadiness.of(List.copyOf(monthly.get(product).values())).orElseThrow()
                                 .swingPercent();
                         if (request.leaveOutJumpy() && PriceRisk.jumpy(swing)) {
@@ -136,7 +137,6 @@ public class SystemPlanner {
                     .forEach(colony -> lines.merge(colony.option(), 1, Integer::sum));
             return new SystemPlan.PlanetPlan(planet.name(), type == null ? null : ProductRanking.kind(type.name()),
                     lines.entrySet().stream().map(line -> new SystemPlan.ColonyLine(line.getKey().name(),
-                            tree.commodity(line.getKey().product()).tier(),
                             line.getValue(), line.getKey().value().multiply(BigDecimal.valueOf(line.getValue()))))
                             .toList());
         }).toList();
@@ -145,8 +145,7 @@ public class SystemPlanner {
         var pilotPlans = new ArrayList<SystemPlan.PilotPlan>();
         for (int i = 0; i < rota.size(); i++) {
             pilotPlans.add(new SystemPlan.PilotPlan(i + 1,
-                    rota.get(i).stream().map(colony -> new SystemPlan.PilotColony(colony.planet(), colony.option().name(),
-                                    tree.commodity(colony.option().product()).tier()))
+                    rota.get(i).stream().map(colony -> new SystemPlan.PilotColony(colony.planet(), colony.option().name()))
                             .toList(),
                     worth(rota.get(i))));
         }
@@ -184,7 +183,7 @@ public class SystemPlanner {
             var share = traded == null || traded.unitsPerDay().signum() == 0 ? null
                     : perDay.movePointRight(2).divide(traded.unitsPerDay(), MathContext.DECIMAL64);
             var product = byName.get(entry.getKey());
-            return new SystemPlan.ProductLine(entry.getKey(), tree.commodity(product).tier(), entry.getValue(), perDay, share, shareOfIsk.get(product),
+            return new SystemPlan.ProductLine(entry.getKey(), entry.getValue(), perDay, share, shareOfIsk.get(product),
                     risks.get(product));
         }).sorted(Comparator.comparing(SystemPlan.ProductLine::iskSharePercent).reversed()
                 .thenComparing(SystemPlan.ProductLine::product)).toList();
