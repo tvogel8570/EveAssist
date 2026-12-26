@@ -298,3 +298,39 @@ INSERT INTO sde."dgmTypeAttributes" VALUES
 
 CREATE TABLE sde."mapDenormalize" ("itemID" bigint PRIMARY KEY, "itemName" varchar(100));
 INSERT INTO sde."mapDenormalize" VALUES (40000001, 'Fixture I'), (40000002, 'Fixture I - Moon 1');
+
+-- Planetary industry: an invented chain. Ore and Water make the P2 Alloy on a rock planet, Water and Spore make the P2
+-- Medium on a wet planet, and the P3 Assembly needs both. The group and attribute ids are the real ones.
+CREATE TABLE sde."planetSchematics" ("schematicID" integer PRIMARY KEY, "schematicName" varchar(100), "cycleTime" integer);
+CREATE TABLE sde."planetSchematicsTypeMap" ("schematicID" integer NOT NULL, "typeID" integer NOT NULL,
+    quantity integer, "isInput" boolean, PRIMARY KEY ("schematicID", "typeID"));
+INSERT INTO sde."invCategories" VALUES (41, 'Planetary Industry'), (42, 'Planetary Resources'), (43, 'Planetary Commodities');
+INSERT INTO sde."invGroups" VALUES (1032, 42, 'Planet Solid - Raw Resource'), (1033, 42, 'Planet Liquid-Gas - Raw Resource'),
+    (1035, 42, 'Planet Organic - Raw Resource'), (1042, 43, 'Basic Commodities - Tier 1'),
+    (1034, 43, 'Refined Commodities - Tier 2'), (1040, 43, 'Specialized Commodities - Tier 3'),
+    (1026, 41, 'Extractors'), (7, 2, 'Planet');
+INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published) VALUES
+    (980001, 1032, 'Test Raw Ore', true), (980002, 1033, 'Test Raw Water', true), (980003, 1035, 'Test Raw Spore', true),
+    (980011, 1042, 'Test Metal', true), (980012, 1042, 'Test Liquid', true), (980013, 1042, 'Test Spores', true),
+    (980021, 1034, 'Test Alloy', true), (980022, 1034, 'Test Medium', true), (980031, 1040, 'Test Assembly', true),
+    (980101, 7, 'Planet (Test Rock)', false), (980102, 7, 'Planet (Test Wet)', false),
+    (980201, 1026, 'Test Rock Ore Extractor', true), (980202, 1026, 'Test Rock Water Extractor', true),
+    (980203, 1026, 'Test Wet Water Extractor', true), (980204, 1026, 'Test Wet Spore Extractor', true);
+-- what each extractor takes (709) and the planet it goes on (1632)
+INSERT INTO sde."dgmTypeAttributes" VALUES
+    (980201, 709, 980001, NULL), (980201, 1632, 980101, NULL), (980202, 709, 980002, NULL), (980202, 1632, 980101, NULL),
+    (980203, 709, 980002, NULL), (980203, 1632, 980102, NULL), (980204, 709, NULL, 980003), (980204, 1632, NULL, 980102);
+-- the customs value (1640)
+INSERT INTO sde."dgmTypeAttributes" VALUES
+    (980001, 1640, NULL, 5), (980002, 1640, NULL, 5), (980003, 1640, NULL, 5),
+    (980011, 1640, NULL, 400), (980012, 1640, NULL, 400), (980013, 1640, NULL, 400),
+    (980021, 1640, NULL, 7200), (980022, 1640, NULL, 7200), (980031, 1640, NULL, 60000);
+INSERT INTO sde."planetSchematics" VALUES (9801, 'Test Metal', 1800), (9802, 'Test Liquid', 1800),
+    (9803, 'Test Spores', 1800), (9811, 'Test Alloy', 3600), (9812, 'Test Medium', 3600), (9821, 'Test Assembly', 3600);
+INSERT INTO sde."planetSchematicsTypeMap" VALUES
+    (9801, 980001, 3000, true), (9801, 980011, 20, false),
+    (9802, 980002, 3000, true), (9802, 980012, 20, false),
+    (9803, 980003, 3000, true), (9803, 980013, 20, false),
+    (9811, 980011, 40, true), (9811, 980012, 40, true), (9811, 980021, 5, false),
+    (9812, 980012, 40, true), (9812, 980013, 40, true), (9812, 980022, 5, false),
+    (9821, 980021, 10, true), (9821, 980022, 10, true), (9821, 980031, 3, false);
