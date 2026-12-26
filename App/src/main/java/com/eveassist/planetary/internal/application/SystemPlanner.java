@@ -8,7 +8,10 @@ import com.eveassist.planetary.internal.domain.ColonyLimit;
 import com.eveassist.planetary.internal.domain.ColonyOption;
 import com.eveassist.planetary.internal.domain.NetValue;
 import com.eveassist.planetary.internal.domain.PilotRota;
+import com.eveassist.planetary.internal.domain.PriceRisk;
 import com.eveassist.planetary.internal.domain.ProductTree;
+import com.eveassist.planetary.internal.domain.Steadiness;
+import com.eveassist.planetary.internal.domain.Trend;
 import com.eveassist.sde.ItemType;
 import com.eveassist.sde.PlanetType;
 import com.eveassist.sde.SdeService;
@@ -25,13 +28,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /**
- * Plans a system's planets with colonies that make a P2 from two raw resources of the same planet. It reads public data
- * only and stores nothing.
+ * Plans a system's planets with colonies that make a P2 or a P3 from raw resources of the same planet. It reads public
+ * data only and stores nothing.
  */
 @Service
 public class SystemPlanner {
@@ -39,7 +43,7 @@ public class SystemPlanner {
     /** The days the ISK figures are for. */
     public static final int DAYS = 30;
 
-    private static final int ALLOCATED_TIER = 2;
+    private static final BigDecimal P1_PER_P2 = BigDecimal.valueOf(16);
     private static final BigDecimal HOURS_PER_DAY = BigDecimal.valueOf(24);
 
     private final SdeService sde;
@@ -86,25 +90,33 @@ public class SystemPlanner {
             mean.put(product, values.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add)
                     .divide(BigDecimal.valueOf(values.size()), MathContext.DECIMAL64));
             if (factory && available.containsAll(raws)) {
-                factoryProducts.add(new SystemPlan.FactoryProduct(name(product), mean.get(product)));
+                factoryProducts.add(new SystemPlan.FactoryProduct(name(product), tree.commodity(product).tier(),
+                        mean.get(product)));
             }
         }
         factoryProducts.sort(Comparator.comparing(SystemPlan.FactoryProduct::netPerP1).reversed()
                 .thenComparing(SystemPlan.FactoryProduct::product));
 
-        var units = request.unitsPerHour().multiply(HOURS_PER_DAY).multiply(BigDecimal.valueOf(DAYS));
-        // what a colony's month is worth for one ISK of net per P1
-        Function<TypeId, BigDecimal> scale = product -> tree.p1Units(product).multiply(units);
+        // every colony is taken to extract the same, whatever it makes of it, counted here in P1 units
+        var p1PerDay = request.unitsPerHour().multiply(P1_PER_P2).multiply(HOURS_PER_DAY);
+        var p1InPeriod = p1PerDay.multiply(BigDecimal.valueOf(DAYS));
+        var leftOut = new TreeSet<String>();
         var sites = planets.stream().map(planet -> {
             var type = types.get(planet.type());
             var options = new ArrayList<ColonyOption>();
             if (type != null) {
                 mean.forEach((product, value) -> {
                     // a colony that would lose money is not offered
-                    if (tree.commodity(product).tier() == ALLOCATED_TIER && value.signum() > 0
+                    if (request.tiers().contains(tree.commodity(product).tier()) && value.signum() > 0
                             && type.resources().containsAll(tree.rawResources(product))) {
-                        options.add(new ColonyOption(product, name(product), tree.rawResources(product),
-                                value.multiply(scale.apply(product))));
+                        var swing = Steadiness.of(List.copyOf(monthly.get(product).values())).orElseThrow()
+                                .swingPercent();
+                        if (request.leaveOutJumpy() && PriceRisk.jumpy(swing)) {
+                            leftOut.add(name(product));
+                        } else {
+                            options.add(new ColonyOption(product, name(product), tree.rawResources(product),
+                                    value.multiply(p1InPeriod)));
+                        }
                     }
                 });
                 options.sort(Comparator.comparing(ColonyOption::name));
@@ -124,6 +136,7 @@ public class SystemPlanner {
                     .forEach(colony -> lines.merge(colony.option(), 1, Integer::sum));
             return new SystemPlan.PlanetPlan(planet.name(), type == null ? null : ProductRanking.kind(type.name()),
                     lines.entrySet().stream().map(line -> new SystemPlan.ColonyLine(line.getKey().name(),
+                            tree.commodity(line.getKey().product()).tier(),
                             line.getValue(), line.getKey().value().multiply(BigDecimal.valueOf(line.getValue()))))
                             .toList());
         }).toList();
@@ -132,7 +145,8 @@ public class SystemPlanner {
         var pilotPlans = new ArrayList<SystemPlan.PilotPlan>();
         for (int i = 0; i < rota.size(); i++) {
             pilotPlans.add(new SystemPlan.PilotPlan(i + 1,
-                    rota.get(i).stream().map(colony -> new SystemPlan.PilotColony(colony.planet(), colony.option().name()))
+                    rota.get(i).stream().map(colony -> new SystemPlan.PilotColony(colony.planet(), colony.option().name(),
+                                    tree.commodity(colony.option().product()).tier()))
                             .toList(),
                     worth(rota.get(i))));
         }
@@ -144,13 +158,35 @@ public class SystemPlanner {
             byName.put(colony.option().name(), colony.option().product());
         });
         var figures = history.figures(byName.values());
+        var days = history.recentDays(byName.values(), 2 * Trend.WINDOW_DAYS);
+        var planWorth = worth(colonies);
+        var stressed = BigDecimal.ZERO;
+        var risks = new HashMap<TypeId, PriceRisk>();
+        var shareOfIsk = new HashMap<TypeId, BigDecimal>();
+        for (var product : byName.values()) {
+            var values = monthly.get(product);
+            var steadiness = Steadiness.of(List.copyOf(values.values())).orElseThrow();
+            boolean factory = false; // only colonies that need no factory are allocated
+            var trend = Trend.of(days.getOrDefault(product, List.of()).stream()
+                    .map(day -> new Trend.Day(day.daysBack(), day.averagePrice(), day.volume())).toList(),
+                    price -> NetValue.perP1(price, tree.commodity(product).customsValue(), tree.p1Units(product),
+                            p1CustomsValue, factory, request.fees()));
+            risks.put(product, PriceRisk.of(steadiness, trend));
+            var mine = colonies.stream().filter(colony -> colony.option().product().equals(product)).toList();
+            shareOfIsk.put(product, worth(mine).movePointRight(2).divide(planWorth, MathContext.DECIMAL64));
+            stressed = stressed.add(steadiness.worst().multiply(p1InPeriod)
+                    .multiply(BigDecimal.valueOf(mine.size())));
+        }
         var productLines = counts.entrySet().stream().map(entry -> {
-            var perDay = request.unitsPerHour().multiply(HOURS_PER_DAY).multiply(BigDecimal.valueOf(entry.getValue()));
+            var perDay = p1PerDay.multiply(BigDecimal.valueOf(entry.getValue()))
+                    .divide(tree.p1Units(byName.get(entry.getKey())), MathContext.DECIMAL64);
             var traded = figures.get(byName.get(entry.getKey()));
             var share = traded == null || traded.unitsPerDay().signum() == 0 ? null
                     : perDay.movePointRight(2).divide(traded.unitsPerDay(), MathContext.DECIMAL64);
-            return new SystemPlan.ProductLine(entry.getKey(), entry.getValue(), perDay, share);
-        }).sorted(Comparator.comparing(SystemPlan.ProductLine::colonies).reversed()
+            var product = byName.get(entry.getKey());
+            return new SystemPlan.ProductLine(entry.getKey(), tree.commodity(product).tier(), entry.getValue(), perDay, share, shareOfIsk.get(product),
+                    risks.get(product));
+        }).sorted(Comparator.comparing(SystemPlan.ProductLine::iskSharePercent).reversed()
                 .thenComparing(SystemPlan.ProductLine::product)).toList();
 
         // the plan's total in each month that every product of it traded in
@@ -159,8 +195,7 @@ public class SystemPlanner {
             var shared = new HashSet<>(monthly.get(colonies.getFirst().option().product()).keySet());
             colonies.forEach(colony -> shared.retainAll(monthly.get(colony.option().product()).keySet()));
             shared.forEach(month -> totals.put(month, colonies.stream()
-                    .map(colony -> monthly.get(colony.option().product()).get(month)
-                            .multiply(scale.apply(colony.option().product())))
+                    .map(colony -> monthly.get(colony.option().product()).get(month).multiply(p1InPeriod))
                     .reduce(BigDecimal.ZERO, BigDecimal::add)
                     .divide(pilotCount, MathContext.DECIMAL64)));
         }
@@ -173,8 +208,9 @@ public class SystemPlanner {
                 totals.values().stream().max(BigDecimal::compareTo).orElse(null),
                 pilotPay.stream().min(BigDecimal::compareTo).orElseThrow(),
                 pilotPay.stream().max(BigDecimal::compareTo).orElseThrow(),
-                worth(unlimited).divide(pilotCount, MathContext.DECIMAL64), productLines,
-                sharedResources(colonies, request.limit()), factoryProducts, !monthly.isEmpty());
+                worth(unlimited).divide(pilotCount, MathContext.DECIMAL64),
+                colonies.isEmpty() ? null : stressed.divide(pilotCount, MathContext.DECIMAL64), productLines,
+                sharedResources(colonies, request.limit()), factoryProducts, List.copyOf(leftOut), !monthly.isEmpty());
     }
 
     private static BigDecimal worth(List<ColonyAllocation.Colony> colonies) {

@@ -338,3 +338,8 @@ INSERT INTO sde."planetSchematicsTypeMap" VALUES
     (9811, 980011, 40, true), (9811, 980012, 40, true), (9811, 980021, 5, false),
     (9812, 980012, 40, true), (9812, 980013, 40, true), (9812, 980022, 5, false),
     (9821, 980021, 10, true), (9821, 980022, 10, true), (9821, 980031, 3, false);
+-- a P3 whose raw resources one rock planet has
+INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published) VALUES (980032, 1040, 'Test Solo', true);
+INSERT INTO sde."dgmTypeAttributes" VALUES (980032, 1640, NULL, 60000);
+INSERT INTO sde."planetSchematics" VALUES (9822, 'Test Solo', 3600);
+INSERT INTO sde."planetSchematicsTypeMap" VALUES (9822, 980021, 10, true), (9822, 980032, 3, false);

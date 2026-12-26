@@ -38,13 +38,22 @@ Later, and not agreed: tracking a character's own colonies and yields, and shari
 
 ## System planner
 
-- The user picks a solar system, the number of pilots and the planets per pilot (default 6).
-- It allocates **Di-way colonies only**. Products that need a factory are listed, not allocated.
+- The user picks a solar system from a list that fills as its name is typed, the number of pilots and the planets per
+  pilot (default 6).
+- It allocates colonies that make their product **on one planet**: P2 by default, and P3 when ticked (the developer asked
+  on 2026-12-26). Products that need a factory are listed, not allocated.
+- **Exclude jumpy** leaves out products whose price swings by 8% or more, and says which.
 - **Pilot limit:** at most N colonies on one planet make the same thing. The user chooses whether that counts **per
   product** or **per raw resource**, or applies no limit. The default is 5 per product.
-- Output is assumed to be **12.5 P2 per hour per planet**, an input. Every planet type is assumed to yield the same.
+- Output is assumed to be **12.5 P2 per hour per planet**, an input. A P3 colony is assumed to extract as much, from
+  more resources. Every planet type is assumed to yield the same.
 - It shows the colonies on each planet, the planets of each pilot (never the same one twice), ISK per pilot for 30 days
   with the worst and best month, what the limit costs, and each product's share of The Forge's daily volume.
+- **Price risk**, above the colonies: for each product of the plan its share of the ISK, worst month, swing and both
+  30 day figures, marked **falling** (a 30 day figure of -10% or worse) or **jumpy** (a swing of 8% or more). A bar shows
+  where the ISK comes from, with what a pilot would earn if every product were at its own worst month at once. The
+  developer chose this from [a mockup](../mockups/planetary-planner-risk.html) on 2026-12-26, because a colony takes
+  effort to set up and prices move while it produces. The limits of the two marks are the proposed ones, not measured.
 - **Nothing is saved.** The inputs are in the page address, so it can be bookmarked or shared.
 - The web server's access log does not keep the system from that address.
 

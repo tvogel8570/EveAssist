@@ -7,7 +7,9 @@ import com.eveassist.planetary.internal.domain.ColonyLimit;
 import com.eveassist.planetary.internal.domain.PlanetaryFees;
 import com.eveassist.sde.SdeService;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -38,7 +40,28 @@ class PlannerController {
 
     /** What the form's fields hold, as typed. */
     record Typed(String pilots, String planets, String limit, String n, String rate, String sales, String broker,
-            String customs) {
+            String customs, List<String> make, boolean noJumpy) {
+    }
+
+    /** The systems whose name has what is typed, as links that keep what else was entered. */
+    @GetMapping("/systems")
+    String systems(@RequestParam(defaultValue = "") String systemSearch, @RequestParam(defaultValue = "1") String pilots,
+            @RequestParam(defaultValue = "6") String planets, @RequestParam(defaultValue = "product") String limit,
+            @RequestParam(defaultValue = "5") String n, @RequestParam(defaultValue = "12.5") String rate,
+            @RequestParam(defaultValue = "3.375") String sales, @RequestParam(defaultValue = "1.5") String broker,
+            @RequestParam(defaultValue = "5") String customs, @RequestParam(required = false) List<String> make,
+            @RequestParam(defaultValue = "") String nojumpy, Model model) {
+        model.addAttribute("typed", new Typed(pilots, planets, limit, n, rate, sales, broker, customs, made(make),
+                "1".equals(nojumpy)));
+        if (!systemSearch.isBlank()) {
+            model.addAttribute("systems", sde.searchSolarSystems(systemSearch, SYSTEMS_SHOWN));
+        }
+        return "planetary/planner :: systemResults";
+    }
+
+    /** P2 alone when no tier is ticked: an unticked box sends nothing. */
+    private static List<String> made(List<String> make) {
+        return make == null || make.isEmpty() ? List.of("p2") : make;
     }
 
     @GetMapping
@@ -47,8 +70,9 @@ class PlannerController {
             @RequestParam(defaultValue = "6") String planets, @RequestParam(defaultValue = "product") String limit,
             @RequestParam(defaultValue = "5") String n, @RequestParam(defaultValue = "12.5") String rate,
             @RequestParam(defaultValue = "3.375") String sales, @RequestParam(defaultValue = "1.5") String broker,
-            @RequestParam(defaultValue = "5") String customs, Model model) {
-        var typed = new Typed(pilots, planets, limit, n, rate, sales, broker, customs);
+            @RequestParam(defaultValue = "5") String customs, @RequestParam(required = false) List<String> make,
+            @RequestParam(defaultValue = "") String nojumpy, Model model) {
+        var typed = new Typed(pilots, planets, limit, n, rate, sales, broker, customs, made(make), "1".equals(nojumpy));
         model.addAttribute("typed", typed);
         model.addAttribute("system", system);
         model.addAttribute("systemSearch", systemSearch);
@@ -63,7 +87,8 @@ class PlannerController {
                 var request = new PlanRequest(Integer.parseInt(system), Integer.parseInt(pilots.strip()),
                         Integer.parseInt(planets.strip()), new ColonyLimit(rule, Integer.parseInt(n.strip())),
                         new BigDecimal(rate.strip()), new PlanetaryFees(new BigDecimal(sales.strip()),
-                                new BigDecimal(broker.strip()), new BigDecimal(customs.strip())));
+                                new BigDecimal(broker.strip()), new BigDecimal(customs.strip())),
+                        typed.make().stream().map(PlannerController::tier).collect(Collectors.toSet()), typed.noJumpy());
                 var plan = planner.plan(viewer, request);
                 plan.ifPresentOrElse(found -> model.addAttribute("plan", found),
                         () -> model.addAttribute("badInput", true));
@@ -72,5 +97,13 @@ class PlannerController {
             }
         }
         return "planetary/planner";
+    }
+
+    private static int tier(String make) {
+        return switch (make) {
+            case "p2" -> 2;
+            case "p3" -> 3;
+            default -> throw new IllegalArgumentException("Not a tier the planner makes");
+        };
     }
 }

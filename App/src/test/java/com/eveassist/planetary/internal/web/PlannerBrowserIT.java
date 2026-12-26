@@ -28,8 +28,9 @@ class PlannerBrowserIT extends IntegrationTest {
             page.navigate("http://localhost:" + port + "/planetary");
             page.locator("a[role=tab]", new Page.LocatorOptions().setHasText("System planner")).click();
             page.fill("#planner-pilots", "4");
-            page.fill("#planner-search", "jit");
-            page.click("#planner-apply");
+            page.check("#planner-p3");
+            // the list fills as the name is typed, and keeps what was entered but not yet applied
+            page.locator("#planner-search").pressSequentially("jit");
             page.locator("#planner-systems a", new Page.LocatorOptions().setHasText("Jita")).click();
             page.locator("#planner-placed").waitFor();
             var address = page.url();
@@ -37,7 +38,8 @@ class PlannerBrowserIT extends IntegrationTest {
 
             page.reload();
 
-            assertThat(address).contains("system=30000142", "pilots=4");
+            assertThat(address).contains("system=30000142", "pilots=4", "make=p2", "make=p3");
+            assertThat(page.isChecked("#planner-p3")).isTrue();
             assertThat(page.inputValue("#planner-pilots")).isEqualTo("4");
             assertThat(page.locator("#planner-planet-list").textContent()).isEqualTo(planets).contains("Fixture I");
         }

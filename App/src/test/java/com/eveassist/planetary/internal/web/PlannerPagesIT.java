@@ -72,6 +72,50 @@ class PlannerPagesIT extends IntegrationTest {
     }
 
     @Test
+    void showsThePriceRiskAboveTheColoniesAndTheWorstCaseOfThePlan() throws Exception {
+        var months = List.of(month("2026-10-01", "8000"), month("2026-11-01", "12000"));
+        repository.store(THE_FORGE, new TypeId(980021), List.of(), months, Instant.parse("2026-12-02T12:00:00Z"));
+
+        var page = page("/planetary/planner?system=30000142&pilots=4&planets=1");
+
+        assertThat(page).contains("planner-stress", "Test Alloy (P2) 100%", "jumpy").doesNotContain("??", ">falling<");
+        assertThat(page.indexOf("planner-risk")).isPositive().isLessThan(page.indexOf("planner-planet-list"));
+    }
+
+    private static MonthSummary month(String first, String price) {
+        var isk = new BigDecimal(price);
+        return new MonthSummary(LocalDate.parse(first), 10, 1, isk, isk, isk, 1);
+    }
+
+    @Test
+    void makesTheTiersTickedAndP2WhenNoneIs() throws Exception {
+        store(980021, "10000");
+        store(980032, "200000");
+
+        var address = "/planetary/planner?system=30000142&pilots=2&planets=1";
+
+        assertThat(planetsOf(page(address))).contains("Test Alloy").doesNotContain("Test Solo");
+        assertThat(planetsOf(page(address + "&make=p3"))).contains("Test Solo").doesNotContain("Test Alloy");
+        assertThat(planetsOf(page(address + "&make=p2&make=p3"))).contains("Test Solo");
+        assertThat(page(address + "&make=p3")).contains("Test Solo (P3)", ">P3</span>", "<td>P3</td>");
+        assertThat(page(address + "&make=p4")).contains("planner-bad-input");
+    }
+
+    @Test
+    void leavesOutTheProductsWhosePriceSwingsWhenAsked() throws Exception {
+        var months = List.of(month("2026-10-01", "8000"), month("2026-11-01", "12000"));
+        repository.store(THE_FORGE, new TypeId(980021), List.of(), months, Instant.parse("2026-12-02T12:00:00Z"));
+
+        assertThat(page("/planetary/planner?system=30000142")).doesNotContain("planner-left-out", "0 of 6");
+        assertThat(page("/planetary/planner?system=30000142&nojumpy=1"))
+                .contains("Left out as jumpy: Test Alloy", "0 of 6");
+    }
+
+    private static String planetsOf(String page) {
+        return page.substring(page.indexOf("planner-planet-list"), page.indexOf("planner-rota"));
+    }
+
+    @Test
     void saysSoWhenNoHistoryHasBeenReadOrTheSystemHasNoPlanets() throws Exception {
         assertThat(page("/planetary/planner?system=30000142")).contains("planner-nothing-read", "0 of 6")
                 .doesNotContain("??");
@@ -83,6 +127,8 @@ class PlannerPagesIT extends IntegrationTest {
         assertThat(page("/planetary/planner?systemSearch=jit&pilots=3"))
                 .contains("system=30000142&amp;pilots=3").doesNotContain("??");
         assertThat(page("/planetary/planner?systemSearch=nowhere")).contains("No system matches.");
+        assertThat(page("/planetary/planner/systems?systemSearch=jit&pilots=3&make=p3&nojumpy=1"))
+                .contains("system=30000142&amp;pilots=3", "make=p3", "nojumpy=1").doesNotContain("<form", "??");
     }
 
     @Test

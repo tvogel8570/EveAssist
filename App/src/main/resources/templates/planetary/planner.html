@@ -14,9 +14,19 @@
 
     <form id="planner-form" class="flex flex-wrap items-end gap-3 mb-4" method="get" th:action="@{/planetary/planner}">
         <input type="hidden" name="system" th:value="${system}">
-        <label class="flex flex-col text-sm"><span th:text="#{planetary.planner.system}">Solar system</span>
+        <div class="flex flex-col text-sm relative"><label for="planner-search" th:text="#{planetary.planner.system}">Solar system</label>
             <input id="planner-search" class="input input-sm w-44" type="search" name="systemSearch" autocomplete="off" th:value="${systemSearch}"
-                   th:placeholder="${systemName}"></label>
+                   th:placeholder="${systemName}" th:attr="hx-get=@{/planetary/planner/systems}" hx-trigger="input changed delay:250ms"
+                   hx-include="closest form" hx-target="#planner-systems" hx-swap="outerHTML" hx-sync="this:replace">
+            <!--/* The systems that match what is typed; choosing one plans it. */-->
+            <div th:fragment="systemResults" id="planner-systems" class="absolute top-full left-0 z-10 w-56">
+                <ul class="menu menu-sm bg-base-300 rounded-box w-full" th:if="${systems != null and !systems.isEmpty()}">
+                    <li th:each="found : ${systems}"><a th:text="${found.name}"
+                        th:href="@{/planetary/planner(system=${found.id},pilots=${typed.pilots},planets=${typed.planets},limit=${typed.limit},n=${typed.n},rate=${typed.rate},sales=${typed.sales},broker=${typed.broker},customs=${typed.customs},make=${typed.make},nojumpy=${typed.noJumpy ? '1' : ''})}">System</a></li>
+                </ul>
+                <p class="bg-base-300 rounded-box p-2" th:if="${systems != null and systems.isEmpty()}" th:text="#{planetary.planner.noSystem}">No system matches.</p>
+            </div>
+        </div>
         <label class="flex flex-col text-sm"><span th:text="#{planetary.planner.pilots}">Pilots</span>
             <input id="planner-pilots" class="input input-sm w-20" type="number" name="pilots" min="1" max="100" th:value="${typed.pilots}"></label>
         <label class="flex flex-col text-sm"><span th:text="#{planetary.planner.planets}">Planets per pilot</span>
@@ -37,14 +47,14 @@
             <input class="input input-sm w-24" type="number" name="broker" min="0" max="100" step="any" th:value="${typed.broker}"></label>
         <label class="flex flex-col text-sm"><span th:text="#{planetary.customsTax}">Customs tax %</span>
             <input class="input input-sm w-24" type="number" name="customs" min="0" max="100" step="any" th:value="${typed.customs}"></label>
+        <fieldset class="flex items-center gap-3 text-sm h-8"><legend class="sr-only" th:text="#{planetary.planner.make}">Make</legend>
+            <label class="flex items-center gap-1"><input id="planner-p2" type="checkbox" class="checkbox checkbox-sm" name="make" value="p2" th:checked="${typed.make.contains('p2')}"><span>P2</span></label>
+            <label class="flex items-center gap-1"><input id="planner-p3" type="checkbox" class="checkbox checkbox-sm" name="make" value="p3" th:checked="${typed.make.contains('p3')}"><span>P3</span></label>
+            <label class="flex items-center gap-1"><input id="planner-nojumpy" type="checkbox" class="checkbox checkbox-sm" name="nojumpy" value="1" th:checked="${typed.noJumpy}"><span th:text="#{planetary.planner.noJumpy}">Exclude jumpy</span></label>
+        </fieldset>
         <button id="planner-apply" class="btn btn-sm btn-primary" type="submit" th:text="#{planetary.apply}">Apply</button>
     </form>
 
-    <div id="planner-systems" class="mb-4" th:if="${systems != null}">
-        <p class="opacity-70" th:if="${#lists.isEmpty(systems)}" th:text="#{planetary.planner.noSystem}">No system matches.</p>
-        <a class="btn btn-sm btn-ghost" th:each="found : ${systems}" th:text="${found.name}"
-           th:href="@{/planetary/planner(system=${found.id},pilots=${typed.pilots},planets=${typed.planets},limit=${typed.limit},n=${typed.n},rate=${typed.rate},sales=${typed.sales},broker=${typed.broker},customs=${typed.customs})}">System</a>
-    </div>
 
     <th:block th:if="${plan != null}">
         <h2 class="text-lg font-semibold mb-2" th:text="${plan.system}">System</h2>
@@ -53,6 +63,9 @@
             <button th:replace="~{fragments/dismiss :: close}"></button>
         </div>
         <p class="text-sm opacity-70 mb-3" th:text="#{planetary.planner.assumed(${typed.rate})}">Assumed, not measured.</p>
+
+        <p id="planner-left-out" class="text-sm mb-3" th:if="${!plan.leftOutJumpy.isEmpty()}"
+           th:text="#{planetary.planner.leftOut(${#strings.listJoin(plan.leftOutJumpy, ', ')})}">Left out</p>
 
         <div class="stats stats-vertical sm:stats-horizontal shadow mb-4 w-full">
             <div class="stat"><div class="stat-title" th:text="#{planetary.planner.perPilot}">ISK per pilot, 30 days</div>
@@ -72,6 +85,56 @@
             <button th:replace="~{fragments/dismiss :: close}"></button>
         </div>
 
+        <th:block th:if="${plan.placed > 0}" th:with="colours=${ {'bg-sky-500','bg-amber-400','bg-emerald-400','bg-purple-400','bg-teal-300','bg-rose-400','bg-lime-400','bg-orange-400'} }">
+            <div class="card card-border mb-4"><div class="card-body p-3">
+                <p id="planner-stress" th:text="#{planetary.planner.stress(${#numbers.formatDecimal(plan.perPilot / 1000000, 1, 'COMMA', 1, 'POINT')}, ${#numbers.formatDecimal(plan.stressedPerPilot / 1000000, 1, 'COMMA', 1, 'POINT')}, ${#numbers.formatDecimal((plan.stressedPerPilot / plan.perPilot - 1) * 100, 1, 0)})}">stress</p>
+                <div class="flex h-5 rounded overflow-hidden gap-px" aria-hidden="true">
+                    <span th:each="line, at : ${plan.products}" th:classappend="${colours[at.index % colours.size()]}"
+                          th:style="|width: ${line.iskSharePercent}%|" th:title="${line.product}"></span>
+                </div>
+                <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                    <li th:each="line, at : ${plan.products}">
+                        <span class="inline-block w-2.5 h-2.5 rounded-sm mr-1" th:classappend="${colours[at.index % colours.size()]}"></span>
+                        <span th:text="|${line.product} (P${line.tier}) ${#numbers.formatDecimal(line.iskSharePercent, 1, 0)}%|">product</span>
+                        <span class="badge badge-outline badge-error badge-sm whitespace-nowrap ml-1" th:if="${line.risk.falling()}" th:text="#{planetary.planner.falling}">falling</span>
+                        <span class="badge badge-outline badge-warning badge-sm whitespace-nowrap ml-1" th:if="${line.risk.jumpy()}" th:text="#{planetary.planner.jumpy}">jumpy</span>
+                    </li>
+                </ul>
+            </div></div>
+
+            <h2 class="font-semibold mb-2" th:text="#{planetary.planner.risk}">Price risk of what the plan makes</h2>
+            <div class="overflow-x-auto"><table id="planner-risk" class="table table-sm" data-sortable>
+                <thead><tr class="align-bottom [&_th]:whitespace-normal [&_button]:[text-align:inherit]">
+                <th data-sort="text" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span th:text="#{planetary.product}">product</span> <span data-sort-mark class="inline-block w-3" aria-hidden="true"></span></button></th>
+                <th data-sort="text" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span th:text="#{planetary.tier}">Tier</span> <span data-sort-mark class="inline-block w-3" aria-hidden="true"></span></button></th>
+                <th class="text-right" data-sort="num" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span data-sort-mark class="inline-block w-3" aria-hidden="true"></span> <span th:text="#{planetary.planner.colonies}">colonies</span></button></th>
+                <th class="text-right" data-sort="num" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span data-sort-mark class="inline-block w-3" aria-hidden="true"></span> <span th:text="#{planetary.planner.iskShare}">iskShare</span></button></th>
+                <th class="text-right" data-sort="num" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span data-sort-mark class="inline-block w-3" aria-hidden="true"></span> <span th:text="#{planetary.worst}">worst</span></button></th>
+                <th class="text-right" data-sort="num" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span data-sort-mark class="inline-block w-3" aria-hidden="true"></span> <span th:text="#{planetary.swing}">swing</span></button></th>
+                <th class="text-right" data-sort="num" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span data-sort-mark class="inline-block w-3" aria-hidden="true"></span> <span th:text="#{planetary.change}">change</span></button></th>
+                <th class="text-right" data-sort="num" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span data-sort-mark class="inline-block w-3" aria-hidden="true"></span> <span th:text="#{planetary.slope}">slope</span></button></th>
+                </tr></thead>
+                <tbody>
+                <tr th:each="line : ${plan.products}">
+                    <td th:attr="data-value=${line.product}"><span th:text="${line.product}">product</span>
+                        <span class="badge badge-outline badge-error badge-sm whitespace-nowrap ml-1" th:if="${line.risk.falling()}" th:text="#{planetary.planner.falling}">falling</span>
+                        <span class="badge badge-outline badge-warning badge-sm whitespace-nowrap ml-1" th:if="${line.risk.jumpy()}" th:text="#{planetary.planner.jumpy}">jumpy</span></td>
+                    <td th:text="|P${line.tier}|">P2</td>
+                    <td class="num text-right" th:text="${line.colonies}">1</td>
+                    <td class="num text-right" th:attr="data-value=${line.iskSharePercent}" th:text="|${#numbers.formatDecimal(line.iskSharePercent, 1, 0)}%|">30%</td>
+                    <td class="num text-right" th:attr="data-value=${line.risk.worstPercent}" th:classappend="${line.risk.worstPercent != null and line.risk.worstPercent.signum() < 0} ? 'text-error'"
+                        th:text="${line.risk.worstPercent == null} ? '' : ${((line.risk.worstPercent.signum() > 0 ? '+' : '') + #numbers.formatDecimal(line.risk.worstPercent, 1, 'COMMA', 1, 'POINT') + '%')}">0%</td>
+                    <td class="num text-right" th:attr="data-value=${line.risk.swingPercent}" th:text="|${#numbers.formatDecimal(line.risk.swingPercent, 1, 'COMMA', 1, 'POINT')}%|">4%</td>
+                    <td class="num text-right" th:attr="data-value=${line.risk.changePercent}" th:classappend="${line.risk.changePercent != null and line.risk.changePercent.signum() < 0} ? 'text-error'"
+                        th:text="${line.risk.changePercent == null} ? '' : ${((line.risk.changePercent.signum() > 0 ? '+' : '') + #numbers.formatDecimal(line.risk.changePercent, 1, 'COMMA', 1, 'POINT') + '%')}">0%</td>
+                    <td class="num text-right" th:attr="data-value=${line.risk.slopePercent}" th:classappend="${line.risk.slopePercent != null and line.risk.slopePercent.signum() < 0} ? 'text-error'"
+                        th:text="${line.risk.slopePercent == null} ? '' : ${((line.risk.slopePercent.signum() > 0 ? '+' : '') + #numbers.formatDecimal(line.risk.slopePercent, 1, 'COMMA', 1, 'POINT') + '%')}">0%</td>
+                </tr>
+                </tbody>
+            </table></div>
+            <p class="text-sm opacity-70 mt-2 mb-4" th:text="#{planetary.planner.riskNote}">What the marks mean.</p>
+        </th:block>
+
         <h2 class="font-semibold mb-2" th:text="#{planetary.planner.byPlanet}">Colonies by planet</h2>
         <div id="planner-planet-list" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mb-4">
             <div class="card card-border" th:each="planet : ${plan.planets}"><div class="card-body p-3">
@@ -79,7 +142,7 @@
                     <span class="badge badge-outline badge-sm" th:text="${planet.kind} ?: #{planetary.planner.noPi}">Barren</span></h3>
                 <p class="opacity-60 text-sm" th:if="${planet.kind != null and planet.colonies.isEmpty()}" th:text="#{planetary.planner.unused}">Not used</p>
                 <table class="table table-xs" th:unless="${planet.colonies.isEmpty()}">
-                    <tr th:each="line : ${planet.colonies}"><td th:text="${line.product}">Coolant</td>
+                    <tr th:each="line : ${planet.colonies}"><td><span th:text="${line.product}">Coolant</span><span class="badge badge-ghost badge-xs ml-1" th:text="|P${line.tier}|">P2</span></td>
                         <td class="num text-right" th:text="#{planetary.planner.pilotCount(${line.pilots})}">5 pilots</td>
                         <td class="num text-right" th:text="${#numbers.formatDecimal(line.isk / 1000000, 1, 'COMMA', 1, 'POINT')} + ' M'">1.0 M</td></tr>
                 </table>
@@ -98,7 +161,7 @@
                 <td th:each="slot : ${#numbers.sequence(0, plan.wanted / #lists.size(plan.pilots) - 1)}">
                     <th:block th:if="${slot < #lists.size(pilot.colonies)}">
                         <b th:text="${pilot.colonies[slot].planet}">Planet</b>
-                        <span class="block opacity-70" th:text="${pilot.colonies[slot].product}">Coolant</span>
+                        <span class="block opacity-70"><span th:text="${pilot.colonies[slot].product}">Coolant</span><span class="badge badge-ghost badge-xs ml-1" th:text="|P${pilot.colonies[slot].tier}|">P2</span></span>
                     </th:block>
                 </td>
                 <td class="num text-right" th:text="${#numbers.formatDecimal(pilot.isk / 1000000, 1, 'COMMA', 1, 'POINT')} + ' M'">1.0 M</td>
@@ -110,9 +173,10 @@
         <th:block th:unless="${plan.products.isEmpty()}">
             <h2 class="font-semibold mb-2" th:text="#{planetary.planner.makes}">What it makes</h2>
             <div class="overflow-x-auto mb-4"><table class="table table-sm">
-                <thead><tr><th th:text="#{planetary.product}">Product</th><th class="text-right" th:text="#{planetary.planner.colonies}">Colonies</th>
+                <thead><tr><th th:text="#{planetary.product}">Product</th><th th:text="#{planetary.tier}">Tier</th><th class="text-right" th:text="#{planetary.planner.colonies}">Colonies</th>
                     <th class="text-right" th:text="#{planetary.unitsPerDay}">Units / day</th><th class="text-right" th:text="#{planetary.planner.share}">Share</th></tr></thead>
                 <tbody><tr th:each="line : ${plan.products}"><td th:text="${line.product}">Coolant</td>
+                    <td th:text="|P${line.tier}|">P2</td>
                     <td class="num text-right" th:text="${line.colonies}">1</td>
                     <td class="num text-right" th:text="${#numbers.formatDecimal(line.unitsPerDay, 1, 'COMMA', 0, 'POINT')}">300</td>
                     <td class="num text-right" th:text="${line.marketSharePercent == null} ? '-' : ${#numbers.formatDecimal(line.marketSharePercent, 1, 'COMMA', 1, 'POINT')} + '%'">1%</td></tr></tbody>
@@ -123,7 +187,7 @@
             <h2 class="font-semibold mb-2" th:text="#{planetary.planner.factory}">Possible with a factory planet, not allocated</h2>
             <div id="planner-factory" class="flex flex-wrap gap-2">
                 <span class="badge badge-outline whitespace-nowrap" th:each="made : ${plan.factoryProducts}"
-                      th:text="#{planetary.planner.factoryLine(${made.product}, ${#numbers.formatDecimal(made.netPerP1, 1, 'COMMA', 0, 'POINT')})}">product</span>
+                      th:text="#{planetary.planner.factoryLine(${made.product}, ${made.tier}, ${#numbers.formatDecimal(made.netPerP1, 1, 'COMMA', 0, 'POINT')})}">product</span>
             </div>
         </th:block>
     </th:block>

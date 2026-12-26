@@ -42,13 +42,15 @@ beside the blueprint products (see [History](market-analysis.md#history)), so th
 ## System planner
 
 - `SdeService.planetsOf` gives a system's planets; a planet with no extractors has no PI.
-- Offered to each planet are the P2s whose two raw resources it has, at the mean of the monthly net. One that would lose
+- Offered to each planet are the P2s and P3s, as ticked, whose raw resources it has, at the mean of the monthly net. One that would lose
   money is not offered, so that placing as many colonies as possible is always worth it.
 - The pilot limit applies to each planet. `domain.PlanetOptions` tries every mix of a planet's products,
   `domain.ColonyAllocation` combines the planets by dynamic programming, and `domain.PilotRota` deals the colonies out
   one pilot at a time, so no pilot gets a planet twice.
-- A colony's 30 days are its net per P1 × 16 × P2 per hour × 24 × 30.
+- A colony's 30 days are its net per P1 × 16 × P2 per hour × 24 × 30, whatever it makes.
+- `GET /planetary/planner/systems` draws the list of systems under the search field.
 - The worst and best month are of the whole plan, among the months all its products traded in.
+- `domain.PriceRisk` holds a product's risk figures and marks. The stressed total takes each product's own worst month.
 - The web server's access log drops `system` and `systemSearch`, and its error messages drop the whole query
   (`Infrastructure/prod/Caddyfile`).
 
