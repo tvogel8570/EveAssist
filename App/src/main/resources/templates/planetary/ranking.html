@@ -1,0 +1,80 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, ~{::main})}">
+<head><title th:text="#{planetary.title}">Planetary industry</title></head>
+<body>
+<main class="max-w-6xl mx-auto p-4">
+    <h1 class="area-title text-xl font-semibold mb-1" th:text="#{planetary.title}">Planetary industry</h1>
+    <p class="opacity-70 mb-3" th:text="#{planetary.intro(${months})}">Which products pay best.</p>
+
+    <div id="planetary-bad-fees" class="alert alert-error mb-4" th:if="${badFees != null}">
+        <span th:text="#{planetary.badFees}">Not a percentage</span>
+        <button th:replace="~{fragments/dismiss :: close}"></button>
+    </div>
+    <div id="planetary-nothing-read" class="alert mb-4" th:if="${nothingRead}">
+        <span th:text="#{planetary.nothingRead}">The market history has not been read yet.</span>
+        <button th:replace="~{fragments/dismiss :: close}"></button>
+    </div>
+
+    <form class="flex flex-wrap items-end gap-3 mb-4" method="get" th:action="@{/planetary}">
+        <label class="flex flex-col text-sm"><span th:text="#{planetary.tier}">Tier</span>
+            <select id="planetary-tier" name="tier" class="select select-sm">
+                <option value="" th:text="#{planetary.allTiers}">All</option>
+                <option th:each="n : ${#numbers.sequence(1, 4)}" th:value="${n}" th:selected="${tier == '' + n}" th:text="|P${n}|">P1</option>
+            </select></label>
+        <label class="flex flex-col text-sm"><span th:text="#{planetary.made}">Made on</span>
+            <select id="planetary-made" name="made" class="select select-sm">
+                <option value="" th:text="#{planetary.anyway}">Anything</option>
+                <option th:each="kind : ${planetKinds}" th:value="${kind.type.value}" th:selected="${made == '' + kind.type.value}"
+                        th:text="#{planetary.onPlanet(${kind.name})}">Barren planet</option>
+                <option value="factory" th:selected="${made == 'factory'}" th:text="#{planetary.factoryOnly}">A factory only</option>
+            </select></label>
+        <label class="flex flex-col text-sm"><span th:text="#{planetary.salesTax}">Sales tax %</span>
+            <input id="planetary-sales" class="input input-sm w-24" type="number" name="sales" min="0" max="100" step="any" th:value="${fees.salesTaxPercent}"></label>
+        <label class="flex flex-col text-sm"><span th:text="#{planetary.brokerFee}">Broker fee %</span>
+            <input id="planetary-broker" class="input input-sm w-24" type="number" name="broker" min="0" max="100" step="any" th:value="${fees.brokerFeePercent}"></label>
+        <label class="flex flex-col text-sm"><span th:text="#{planetary.customsTax}">Customs tax %</span>
+            <input id="planetary-customs" class="input input-sm w-24" type="number" name="customs" min="0" max="100" step="any" th:value="${fees.customsTaxPercent}"></label>
+        <button class="btn btn-sm btn-primary" type="submit" th:text="#{planetary.apply}">Apply</button>
+    </form>
+
+    <p id="planetary-none" class="opacity-70" th:if="${#lists.isEmpty(products)}" th:text="#{planetary.none}">No product matches.</p>
+    <div class="overflow-x-auto" th:unless="${#lists.isEmpty(products)}">
+        <table id="planetary-ranking" class="table table-sm">
+            <thead><tr>
+                <th class="text-right">#</th>
+                <th th:text="#{planetary.product}">Product</th>
+                <th th:text="#{planetary.tier}">Tier</th>
+                <th class="text-right" th:text="#{planetary.perP1}">ISK per P1</th>
+                <th class="text-right hidden sm:table-cell" th:text="#{planetary.worst}">Worst month</th>
+                <th class="text-right hidden sm:table-cell" th:text="#{planetary.best}">Best month</th>
+                <th class="text-right" th:text="#{planetary.swing}">Swing</th>
+                <th class="text-right hidden md:table-cell" th:text="#{planetary.unitsPerDay}">Units / day</th>
+                <th th:text="#{planetary.planets}">One planet of</th>
+            </tr></thead>
+            <tbody>
+            <tr th:each="product, row : ${products}" th:id="|product-${product.type.value}|">
+                <td class="text-right opacity-60" th:text="${row.count}">1</td>
+                <td>
+                    <span class="whitespace-nowrap mr-1" th:text="${product.name}">Coolant</span>
+                    <span class="badge badge-ghost badge-sm whitespace-nowrap" th:unless="${product.read}" th:text="#{planetary.notRead}">not read yet</span>
+                    <span class="badge badge-ghost badge-sm whitespace-nowrap" th:if="${product.read and product.netPerP1 == null}" th:text="#{planetary.notTraded}">no trades</span>
+                    <span class="badge badge-ghost badge-sm whitespace-nowrap" th:if="${product.netPerP1 != null and product.netPerP1.months < months}"
+                          th:text="#{planetary.someMonths(${product.netPerP1.months}, ${months})}">7 of 12 months</span>
+                </td>
+                <td th:text="|P${product.tier}|">P2</td>
+                <td class="num text-right font-semibold" th:text="${product.netPerP1 == null} ? '' : ${#numbers.formatDecimal(product.netPerP1.mean, 1, 'COMMA', 0, 'POINT')}">700</td>
+                <td class="num text-right hidden sm:table-cell" th:text="${product.netPerP1 == null} ? '' : ${#numbers.formatDecimal(product.netPerP1.worst, 1, 'COMMA', 0, 'POINT')}">650</td>
+                <td class="num text-right hidden sm:table-cell" th:text="${product.netPerP1 == null} ? '' : ${#numbers.formatDecimal(product.netPerP1.best, 1, 'COMMA', 0, 'POINT')}">750</td>
+                <td class="num text-right" th:text="${product.netPerP1 == null or product.netPerP1.swingPercent == null} ? '' : ${#numbers.formatDecimal(product.netPerP1.swingPercent, 1, 0)} + '%'">5%</td>
+                <td class="num text-right hidden md:table-cell" th:text="${product.unitsPerDay == null} ? '' : ${#numbers.formatDecimal(product.unitsPerDay, 1, 'COMMA', 0, 'POINT')}">90,000</td>
+                <td>
+                    <span class="badge badge-outline badge-sm whitespace-nowrap mr-1" th:each="kind : ${product.planetKinds}" th:text="${kind.name}">Gas</span>
+                    <span class="badge badge-warning badge-sm whitespace-nowrap" th:if="${product.needsFactory()}" th:text="#{planetary.needsFactory}">needs a factory</span>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>
