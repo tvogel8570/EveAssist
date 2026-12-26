@@ -1,0 +1,63 @@
+# Planetary industry
+
+Status: draft. The developer brought planetary industry (PI) into scope on 2026-12-25, for the product ranking and the
+system planner described here.
+
+## What it answers
+
+1. **Ranking:** which PI products pay best in Jita after fees and customs tax, and how steady they are.
+2. **System planner:** which of them a system's planets can make, and how a number of pilots should split those planets.
+
+Neither reads anything about a character: both use the SDE and public market history.
+
+Later, and not agreed: tracking a character's own colonies and yields, and sharing plans in a group.
+
+## Terms
+
+| Term | Meaning |
+|---|---|
+| P0 | A raw resource extracted from a planet |
+| P1 to P4 | The four tiers of processed commodities |
+| Colony | One pilot's buildings on one planet. A pilot has one per planet, and six with maximum skills |
+| Di-way | A colony that extracts two raw resources and makes one P2 from them on the same planet |
+| Factory planet | A colony that only manufactures, from commodities hauled in from other planets |
+
+## Ranking
+
+- Lists the P1 to P4 products, ranked by **net ISK per P1 unit**: price less sales tax, broker fee and customs tax,
+  divided by the P1 units that go into one item. This compares tiers on the extraction they use.
+- Through a factory planet, the tax on exporting and importing the P1 comes off too.
+- Prices are **monthly averages of The Forge**, over the last 12 finished months. Each product shows the mean, the worst
+  and best month, the swing and the units traded per day.
+- Each product says which planet types can make it on one planet, or that it needs a factory.
+- A product whose history has not been read says so. One with fewer than 12 months says how many it has.
+- Sales tax (3.375%), broker fee (1.5%) and customs tax (5%) are inputs with these defaults.
+
+## System planner
+
+- The user picks a solar system, the number of pilots and the planets per pilot (default 6).
+- It allocates **Di-way colonies only**. Products that need a factory are listed, not allocated.
+- **Pilot limit:** at most N colonies on one planet make the same thing. The user chooses whether that counts **per
+  product** or **per raw resource**, or applies no limit. The default is 5 per product.
+- Output is assumed to be **12.5 P2 per hour per planet**, an input. Every planet type is assumed to yield the same.
+- It shows the colonies on each planet, the planets of each pilot (never the same one twice), ISK per pilot for 30 days
+  with the worst and best month, what the limit costs, and each product's share of The Forge's daily volume.
+- **Nothing is saved.** The inputs are in the page address, so it can be bookmarked or shared.
+- The web server's access log does not keep the system from that address.
+
+## Layout
+
+The developer chose from [the mockup](../mockups/planetary-industry.html) on 2026-12-25: the ranking is **one table** with
+tier and "made on" filters, and the planner shows **colonies by planet first, then planets by pilot**.
+
+## The page says what is assumed
+
+Output per hour, equal richness of planets and the pilot limit have not been measured, and the pages say so beside the
+totals.
+
+## Open questions
+
+- Is the real limit per product or per raw resource, and is 5 right?
+- How much does one Di-way planet yield per day, and how much less with more pilots on it?
+- Should a later version allocate factory chains, once their yield is measured?
+- Should a later version save plans?
