@@ -15,6 +15,7 @@ import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,8 +34,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Reads the history of every item the market sells that a blueprint makes, once for each of ESI's days (see
- * {@link HistoryRules#dueBefore}), and keeps what {@link HistoryRules} says. It needs no signed-in user: the data is
+ * Reads the history of every item the market sells that a blueprint makes, and of every commodity planetary industry
+ * makes, once for each of ESI's days (see {@link HistoryRules#dueBefore}), and keeps what {@link HistoryRules} says. It needs no signed-in user: the data is
  * public and shared. One run at a time. Items are asked for a chunk at a time and each is stored in a transaction of its
  * own, so no database connection is held while ESI is being asked, and a run that is cut off loses nothing it stored.
  */
@@ -61,7 +62,14 @@ public class HistoryLoader {
     HistoryLoader(EsiClient esi, MarketHistoryRepository history, Clock clock, SdeService sde,
                   @Value("${eveassist.market.history.parallel:4}") int parallel,
                   @Value("${eveassist.market.history.shutdown-wait:PT10S}") Duration shutdownWait) {
-        this(esi, history, clock, ContractPrices.THE_FORGE, sde::marketProducts, parallel, shutdownWait);
+        this(esi, history, clock, ContractPrices.THE_FORGE, () -> itemsOf(sde), parallel, shutdownWait);
+    }
+
+    /** The items whose history is kept. */
+    public static Set<TypeId> itemsOf(SdeService sde) {
+        var result = new HashSet<>(sde.marketProducts());
+        result.addAll(sde.planetaryProducts());
+        return result;
     }
 
     public HistoryLoader(EsiClient esi, MarketHistoryRepository history, Clock clock, int regionId,

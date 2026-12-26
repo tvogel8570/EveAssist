@@ -91,6 +91,7 @@ body[data-area="facilities"], body[data-area="blueprint-copies"] { --area: #a78b
 body[data-area="inventory"], body[data-area="blueprints"] { --area: var(--color-success); }
 body[data-area="characters"], body[data-area="alerts"] { --area: #f472b6; }
 body[data-area="analysis"] { --area: #fb923c; }
+body[data-area="planetary"] { --area: #2dd4bf; }
 
 .navbar a[aria-current="page"] {
   color: var(--area);

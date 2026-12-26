@@ -14,6 +14,7 @@ import com.eveassist.identity.internal.KeycloakAdmin;
 import com.eveassist.market.internal.HistoryLoader;
 import com.eveassist.market.internal.MarketHistoryRepository;
 import com.eveassist.market.internal.MonthSummary;
+import com.eveassist.sde.SdeService;
 import com.eveassist.sde.TypeId;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -31,6 +32,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -58,6 +60,9 @@ class HistoryLoaderIT extends IntegrationTest {
     KeycloakAdmin keycloak;
 
     private final int region = REGIONS.incrementAndGet();
+
+    @Autowired
+    SdeService sde;
 
     /** An ESI that gives each item the days set for it, none for the rest, and fails the items set as broken. */
     private static class Histories implements OrdersEsi {
@@ -103,6 +108,16 @@ class HistoryLoaderIT extends IntegrationTest {
 
     private static Set<TypeId> manyItems(int count) {
         return IntStream.range(0, count).mapToObj(i -> new TypeId(9_810_000 + i)).collect(Collectors.toSet());
+    }
+
+    @Test
+    void readsWhatBlueprintsMakeAndWhatPlanetaryIndustryMakes() {
+        assertThat(HistoryLoader.itemsOf(sde))
+                .containsAll(sde.marketProducts())
+                .containsAll(sde.planetaryProducts())
+                .hasSize((int) Stream.concat(sde.marketProducts().stream(), sde.planetaryProducts().stream())
+                        .distinct().count());
+        assertThat(sde.planetaryProducts()).isNotEmpty();
     }
 
     @Test
