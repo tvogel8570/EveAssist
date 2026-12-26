@@ -1,6 +1,7 @@
 package com.eveassist.planetary.internal.web;
 
 import com.eveassist.identity.Viewer;
+import com.eveassist.market.MarketHistoryService;
 import com.eveassist.planetary.internal.application.ProductRanking;
 import com.eveassist.planetary.internal.application.RankedProduct;
 import com.eveassist.planetary.internal.domain.PlanetaryFees;
@@ -57,6 +58,7 @@ class PlanetaryController {
         model.addAttribute("nothingRead", !all.isEmpty() && all.stream().noneMatch(RankedProduct::read));
         model.addAttribute("products", filtered(all, tier, made));
         model.addAttribute("months", ProductRanking.MONTHS);
+        model.addAttribute("unitDays", MarketHistoryService.WINDOW_DAYS);
         return "planetary/ranking";
     }
 

@@ -1,6 +1,7 @@
 package com.eveassist.market.internal;
 
 import com.eveassist.esi.MarketHistoryDay;
+import com.eveassist.market.DailyPrice;
 import com.eveassist.sde.TypeId;
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -143,6 +144,32 @@ public class MarketHistoryRepository {
                                     rs.getBigDecimal("average"), rs.getBigDecimal("highest"), rs.getBigDecimal("lowest"),
                                     rs.getLong("order_count")));
                         }
+                    });
+        }
+        return result;
+    }
+
+    /**
+     * The traded days of each item, oldest first, over the {@code window} days that end with the latest day stored for
+     * the region. An item with no trade in them is left out.
+     */
+    public Map<TypeId, List<DailyPrice>> recentDays(int regionId, Collection<TypeId> types, int window) {
+        var result = new HashMap<TypeId, List<DailyPrice>>();
+        if (!types.isEmpty()) {
+            jdbc.sql("""
+                    WITH latest AS (SELECT max(day) AS day FROM market_history WHERE region_id = :region)
+                    SELECT h.type_id, latest.day - h.day AS days_back, h.average, h.volume
+                    FROM market_history h
+                    CROSS JOIN latest
+                    WHERE h.region_id = :region AND h.type_id IN (:types) AND h.volume > 0
+                        AND h.day > latest.day - :window
+                    ORDER BY h.type_id, h.day
+                    """).param("region", regionId).param("window", window)
+                    .param("types", types.stream().map(TypeId::value).toList())
+                    .query(rs -> {
+                        result.computeIfAbsent(new TypeId(rs.getInt("type_id")), type -> new ArrayList<>())
+                                .add(new DailyPrice(rs.getInt("days_back"), rs.getBigDecimal("average"),
+                                        rs.getLong("volume")));
                     });
         }
         return result;

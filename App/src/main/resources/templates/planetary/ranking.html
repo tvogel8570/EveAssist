@@ -39,22 +39,24 @@
 
     <p id="planetary-none" class="opacity-70" th:if="${#lists.isEmpty(products)}" th:text="#{planetary.none}">No product matches.</p>
     <div class="overflow-x-auto" th:unless="${#lists.isEmpty(products)}">
-        <table id="planetary-ranking" class="table table-sm">
-            <thead><tr>
+        <table id="planetary-ranking" class="table table-sm [&_td]:px-1.5 [&_th]:px-1.5" data-sortable>
+            <thead><tr class="align-bottom [&_th]:whitespace-normal [&_button]:[text-align:inherit]">
                 <th class="text-right">#</th>
-                <th th:text="#{planetary.product}">Product</th>
-                <th th:text="#{planetary.tier}">Tier</th>
-                <th class="text-right" th:text="#{planetary.perP1}">ISK per P1</th>
-                <th class="text-right hidden sm:table-cell" th:text="#{planetary.worst}">Worst month</th>
-                <th class="text-right hidden sm:table-cell" th:text="#{planetary.best}">Best month</th>
-                <th class="text-right" th:text="#{planetary.swing}">Swing</th>
-                <th class="text-right hidden md:table-cell" th:text="#{planetary.unitsPerDay}">Units / day</th>
-                <th th:text="#{planetary.planets}">One planet of</th>
+                <th data-sort="text" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span th:text="#{planetary.product}">Product</span> <span data-sort-mark class="inline-block w-3" aria-hidden="true"></span></button></th>
+                <th data-sort="text" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span th:text="#{planetary.tier}">Tier</span> <span data-sort-mark class="inline-block w-3" aria-hidden="true"></span></button></th>
+                <th class="text-right" data-sort="num" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span data-sort-mark class="inline-block w-3" aria-hidden="true"></span> <span th:text="#{planetary.perP1}">ISK per P1</span></button></th>
+                <th class="text-right hidden sm:table-cell" data-sort="num" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span data-sort-mark class="inline-block w-3" aria-hidden="true"></span> <span th:text="#{planetary.worst}">Worst month</span></button></th>
+                <th class="text-right hidden sm:table-cell" data-sort="num" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span data-sort-mark class="inline-block w-3" aria-hidden="true"></span> <span th:text="#{planetary.best}">Best month</span></button></th>
+                <th class="text-right" data-sort="num" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span data-sort-mark class="inline-block w-3" aria-hidden="true"></span> <span th:text="#{planetary.swing}">Swing</span></button></th>
+                <th class="text-right hidden md:table-cell" data-sort="num" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span data-sort-mark class="inline-block w-3" aria-hidden="true"></span> <span th:text="#{planetary.change}">30 day change</span></button></th>
+                <th class="text-right hidden md:table-cell" data-sort="num" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span data-sort-mark class="inline-block w-3" aria-hidden="true"></span> <span th:text="#{planetary.slope}">30 day slope</span></button></th>
+                <th class="text-right hidden md:table-cell" data-sort="num" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span data-sort-mark class="inline-block w-3" aria-hidden="true"></span> <span th:text="#{planetary.unitsPerDay}">Units / day</span></button></th>
+                <th data-sort="text" aria-sort="none"><button type="button" class="cursor-pointer select-none hover:underline"><span th:text="#{planetary.planets}">One planet of</span> <span data-sort-mark class="inline-block w-3" aria-hidden="true"></span></button></th>
             </tr></thead>
             <tbody>
             <tr th:each="product, row : ${products}" th:id="|product-${product.type.value}|">
                 <td class="text-right opacity-60" th:text="${row.count}">1</td>
-                <td>
+                <td th:attr="data-value=${product.name}">
                     <span class="whitespace-nowrap mr-1" th:text="${product.name}">Coolant</span>
                     <span class="badge badge-ghost badge-sm whitespace-nowrap" th:unless="${product.read}" th:text="#{planetary.notRead}">not read yet</span>
                     <span class="badge badge-ghost badge-sm whitespace-nowrap" th:if="${product.read and product.netPerP1 == null}" th:text="#{planetary.notTraded}">no trades</span>
@@ -62,11 +64,13 @@
                           th:text="#{planetary.someMonths(${product.netPerP1.months}, ${months})}">7 of 12 months</span>
                 </td>
                 <td th:text="|P${product.tier}|">P2</td>
-                <td class="num text-right font-semibold" th:text="${product.netPerP1 == null} ? '' : ${#numbers.formatDecimal(product.netPerP1.mean, 1, 'COMMA', 0, 'POINT')}">700</td>
-                <td class="num text-right hidden sm:table-cell" th:text="${product.netPerP1 == null} ? '' : ${#numbers.formatDecimal(product.netPerP1.worst, 1, 'COMMA', 0, 'POINT')}">650</td>
-                <td class="num text-right hidden sm:table-cell" th:text="${product.netPerP1 == null} ? '' : ${#numbers.formatDecimal(product.netPerP1.best, 1, 'COMMA', 0, 'POINT')}">750</td>
-                <td class="num text-right" th:text="${product.netPerP1 == null or product.netPerP1.swingPercent == null} ? '' : ${#numbers.formatDecimal(product.netPerP1.swingPercent, 1, 0)} + '%'">5%</td>
-                <td class="num text-right hidden md:table-cell" th:text="${product.unitsPerDay == null} ? '' : ${#numbers.formatDecimal(product.unitsPerDay, 1, 'COMMA', 0, 'POINT')}">90,000</td>
+                <td class="num text-right font-semibold" th:attr="data-value=${product.netPerP1?.mean}" th:text="${product.netPerP1 == null} ? '' : ${#numbers.formatDecimal(product.netPerP1.mean, 1, 'COMMA', 0, 'POINT')}">700</td>
+                <td class="num text-right hidden sm:table-cell" th:attr="data-value=${product.netPerP1?.worst}" th:text="${product.netPerP1 == null} ? '' : ${#numbers.formatDecimal(product.netPerP1.worst, 1, 'COMMA', 0, 'POINT')}">650</td>
+                <td class="num text-right hidden sm:table-cell" th:attr="data-value=${product.netPerP1?.best}" th:text="${product.netPerP1 == null} ? '' : ${#numbers.formatDecimal(product.netPerP1.best, 1, 'COMMA', 0, 'POINT')}">750</td>
+                <td class="num text-right" th:attr="data-value=${product.netPerP1?.swingPercent}" th:text="${product.netPerP1 == null or product.netPerP1.swingPercent == null} ? '' : ${#numbers.formatDecimal(product.netPerP1.swingPercent, 1, 0)} + '%'">5%</td>
+                <td class="num text-right hidden md:table-cell" th:attr="data-value=${product.trend.changePercent}" th:text="${product.trend.changePercent == null} ? '' : ${(product.trend.changePercent.signum() > 0 ? '+' : '') + #numbers.formatDecimal(product.trend.changePercent, 1, 'COMMA', 1, 'POINT') + '%'}">+1.0%</td>
+                <td class="num text-right hidden md:table-cell" th:attr="data-value=${product.trend.slopePercent}" th:text="${product.trend.slopePercent == null} ? '' : ${(product.trend.slopePercent.signum() > 0 ? '+' : '') + #numbers.formatDecimal(product.trend.slopePercent, 1, 'COMMA', 1, 'POINT') + '%'}">+1.0%</td>
+                <td class="num text-right hidden md:table-cell" th:attr="data-value=${product.unitsPerDay}" th:text="${product.unitsPerDay == null} ? '' : ${#numbers.formatDecimal(product.unitsPerDay, 1, 'COMMA', 0, 'POINT')}">90,000</td>
                 <td>
                     <span class="badge badge-outline badge-sm whitespace-nowrap mr-1" th:each="kind : ${product.planetKinds}" th:text="${kind.name}">Gas</span>
                     <span class="badge badge-warning badge-sm whitespace-nowrap" th:if="${product.needsFactory()}" th:text="#{planetary.needsFactory}">needs a factory</span>
@@ -74,6 +78,9 @@
             </tr>
             </tbody>
         </table>
+        <p id="planetary-trend-note" class="text-sm opacity-70 mt-2 hidden md:block" th:text="#{planetary.trendNote}">What the trend columns measure.</p>
+        <p id="planetary-units-note" class="text-sm opacity-70 mt-2 hidden md:block"
+           th:text="#{planetary.unitsNote(${unitDays})}">Units / day is a 15-day average.</p>
     </div>
 </main>
 </body>

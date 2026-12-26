@@ -45,6 +45,15 @@ public class MarketHistoryService {
     }
 
     /**
+     * The traded days of each item, oldest first, over the {@code count} days that end with the latest day stored for
+     * any item. An item with no trade in them, or not read yet, is left out.
+     */
+    @Transactional(readOnly = true)
+    public Map<TypeId, List<DailyPrice>> recentDays(Collection<TypeId> types, int count) {
+        return history.recentDays(TradeHub.JITA.regionId(), types, count);
+    }
+
+    /**
      * The finished months of each item whose history has been read, oldest first, over the {@code count} months that end
      * with the latest month stored for any item. A month with no trade has no entry. An item that has not been read yet
      * is left out, which is not the same as not traded.

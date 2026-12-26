@@ -18,7 +18,8 @@ It is not part of `industry`, which is about blueprints, plans and projects.
 | What each planet type can extract | the extractors (group 1026): attribute 709 is the resource, 1632 the planet type |
 | What a customs office counts a unit as worth | attribute 1640 on each commodity |
 | Prices | The Forge's monthly history, from `MarketHistoryService.months` |
-| Units a day | `MarketHistoryService.figures` |
+| Units a day | `MarketHistoryService.figures`, over 15 days |
+| The two trends | The Forge's daily history of the last 60 days, from `MarketHistoryService.recentDays` |
 
 `sde.internal.PlanetaryData` reads the SDE's part once, at start-up. The history loader reads the planetary products
 beside the blueprint products (see [History](market-analysis.md#history)), so there is no new table.
@@ -33,6 +34,10 @@ beside the blueprint products (see [History](market-analysis.md#history)), so th
   P3s, though running that many extractors on one planet has not been tried. Everything else goes through a factory.
 - The monthly price is ESI's daily averages weighted by volume. It is of all trades in The Forge, not only sell orders
   in Jita.
+
+- The **30 day change** takes the volume-weighted price of each 30 days, then the net of it. The **30 day slope** is a
+  least-squares line through each traded day's net, and each day counts once whatever its volume (`domain.Trend`).
+  Both are left empty when what they divide by is not above 0.
 
 ## Page
 

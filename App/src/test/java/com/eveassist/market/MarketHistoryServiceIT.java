@@ -87,6 +87,21 @@ class MarketHistoryServiceIT extends IntegrationTest {
         assertThat(history.months(List.of(), 3)).isEmpty();
     }
 
+    @Test
+    void givesEachItemsTradedDaysCountedBackFromTheLatestDayStored() {
+        // three days counted back from the 28th are the 26th to the 28th
+        store(BUSY, day("2026-11-25", "5", 1), day("2026-11-26", "10", 20), day("2026-11-28", "40", 10));
+        store(QUIET, new MarketHistoryDay[0]);
+
+        var days = history.recentDays(List.of(BUSY, QUIET, UNREAD), 3);
+
+        assertThat(days).containsOnlyKeys(BUSY);
+        assertThat(days.get(BUSY)).extracting(DailyPrice::daysBack, DailyPrice::volume)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(2, 20L),
+                        org.assertj.core.groups.Tuple.tuple(0, 10L));
+        assertThat(history.recentDays(List.of(), 3)).isEmpty();
+    }
+
     private static MonthSummary month(String date, String average, long volume) {
         return new MonthSummary(LocalDate.parse(date), volume, 1, new BigDecimal(average), new BigDecimal(average),
                 new BigDecimal(average), 1);

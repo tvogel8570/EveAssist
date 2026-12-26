@@ -75,6 +75,7 @@ class PlanetaryPagesIT extends IntegrationTest {
 
         assertThat(page).doesNotContain("planetary-nothing-read", "??");
         assertThat(page).contains("Test Rock", "needs a factory", "1 of 12 months", "572", "834");
+        assertThat(page).contains("average of the last 15 days", "30 day change", "30 day slope");
         assertThat(page.indexOf("Test Assembly")).isLessThan(page.indexOf("Test Alloy"));
     }
 

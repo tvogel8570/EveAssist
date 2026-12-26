@@ -28,7 +28,10 @@ Later, and not agreed: tracking a character's own colonies and yields, and shari
   divided by the P1 units that go into one item. This compares tiers on the extraction they use.
 - Through a factory planet, the tax on exporting and importing the P1 comes off too.
 - Prices are **monthly averages of The Forge**, over the last 12 finished months. Each product shows the mean, the worst
-  and best month, the swing and the units traded per day.
+  and best month, the swing and the units traded per day. The units are a 15-day average, and the page says so.
+- Two figures show recent movement of net ISK per P1: **30 day change**, the last 30 days of history against the 30
+  before, and **30 day slope**, how far a straight line through the last 30 days moves, as a part of their average.
+  The developer could not choose between them on 2026-12-26 and asked for both.
 - Each product says which planet types can make it on one planet, or that it needs a factory.
 - A product whose history has not been read says so. One with fewer than 12 months says how many it has.
 - Sales tax (3.375%), broker fee (1.5%) and customs tax (5%) are inputs with these defaults.
