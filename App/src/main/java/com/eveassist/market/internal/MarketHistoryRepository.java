@@ -7,6 +7,7 @@ import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -110,6 +111,38 @@ public class MarketHistoryRepository {
                     .query(rs -> {
                         result.put(new TypeId(rs.getInt("type_id")),
                                 new Total(rs.getInt("days"), rs.getBigDecimal("units"), rs.getBigDecimal("value")));
+                    });
+        }
+        return result;
+    }
+
+    /**
+     * The month summaries of each item that has been read, oldest first, over the {@code count} months that end with the
+     * latest month stored for the region. An item read with nothing in them has an empty list. An item never read is left
+     * out.
+     */
+    public Map<TypeId, List<MonthSummary>> months(int regionId, Collection<TypeId> types, int count) {
+        var result = new HashMap<TypeId, List<MonthSummary>>();
+        if (!types.isEmpty()) {
+            jdbc.sql("""
+                    WITH latest AS (SELECT max(month) AS month FROM market_history_month WHERE region_id = :region)
+                    SELECT f.type_id, m.month, m.volume, m.days_traded, m.average, m.highest, m.lowest, m.order_count
+                    FROM market_history_fetch f
+                    CROSS JOIN latest
+                    LEFT JOIN market_history_month m ON m.region_id = f.region_id AND m.type_id = f.type_id
+                        AND m.month > latest.month - make_interval(months => :count) AND m.month <= latest.month
+                    WHERE f.region_id = :region AND f.type_id IN (:types)
+                    ORDER BY f.type_id, m.month
+                    """).param("region", regionId).param("count", count)
+                    .param("types", types.stream().map(TypeId::value).toList())
+                    .query(rs -> {
+                        var of = result.computeIfAbsent(new TypeId(rs.getInt("type_id")), type -> new ArrayList<>());
+                        var month = rs.getDate("month");
+                        if (month != null) {
+                            of.add(new MonthSummary(month.toLocalDate(), rs.getLong("volume"), rs.getInt("days_traded"),
+                                    rs.getBigDecimal("average"), rs.getBigDecimal("highest"), rs.getBigDecimal("lowest"),
+                                    rs.getLong("order_count")));
+                        }
                     });
         }
         return result;

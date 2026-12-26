@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.eveassist.IntegrationTest;
 import com.eveassist.esi.MarketHistoryDay;
 import com.eveassist.market.internal.MarketHistoryRepository;
+import com.eveassist.market.internal.MonthSummary;
 import com.eveassist.sde.TypeId;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -34,7 +35,7 @@ class MarketHistoryServiceIT extends IntegrationTest {
 
     @BeforeEach
     void emptyTheForge() {
-        for (var table : new String[] {"market_history", "market_history_fetch"}) {
+        for (var table : new String[] {"market_history", "market_history_month", "market_history_fetch"}) {
             jdbc.sql("DELETE FROM " + table + " WHERE region_id = :region").param("region", THE_FORGE).update();
         }
     }
@@ -52,7 +53,7 @@ class MarketHistoryServiceIT extends IntegrationTest {
     void worksOutTheLastFifteenDaysEndingWithTheLatestDayStored() {
         // 14 November is the 15th day counted back from the 28th; the 13th is outside
         store(BUSY, day("2026-11-13", "1000", 1000), day("2026-11-14", "10", 20), day("2026-11-28", "40", 10));
-        store(QUIET);
+        store(QUIET, new MarketHistoryDay[0]);
 
         var figures = history.figures(List.of(BUSY, QUIET, UNREAD));
 
@@ -70,8 +71,34 @@ class MarketHistoryServiceIT extends IntegrationTest {
     }
 
     @Test
+    void givesEachItemsMonthsUpToTheLatestMonthStored() {
+        store(BUSY, month("2026-08-01", "10", 5), month("2026-09-01", "20", 6), month("2026-11-01", "30", 7));
+        store(QUIET, new MarketHistoryDay[0]);
+
+        var months = history.months(List.of(BUSY, QUIET, UNREAD), 3);
+
+        // November is the latest month stored, so three months are September to November
+        assertThat(months).containsOnlyKeys(BUSY, QUIET);
+        assertThat(months.get(BUSY)).extracting(MonthlyPrice::month, MonthlyPrice::volume)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(LocalDate.parse("2026-09-01"), 6L),
+                        org.assertj.core.groups.Tuple.tuple(LocalDate.parse("2026-11-01"), 7L));
+        assertThat(months.get(BUSY).getFirst().averagePrice()).isEqualByComparingTo("20");
+        assertThat(months.get(QUIET)).isEmpty();
+        assertThat(history.months(List.of(), 3)).isEmpty();
+    }
+
+    private static MonthSummary month(String date, String average, long volume) {
+        return new MonthSummary(LocalDate.parse(date), volume, 1, new BigDecimal(average), new BigDecimal(average),
+                new BigDecimal(average), 1);
+    }
+
+    private void store(TypeId type, MonthSummary... months) {
+        repository.store(THE_FORGE, type, List.of(), List.of(months), Instant.parse("2026-11-29T12:00:00Z"));
+    }
+
+    @Test
     void anItemReadBeforeAnyHistoryIsStoredHasTradedNothingAndNoItemsAskedGivesNone() {
-        store(QUIET);
+        store(QUIET, new MarketHistoryDay[0]);
 
         assertThat(history.figures(List.of(QUIET)).get(QUIET).daysTraded()).isZero();
         assertThat(history.figures(List.of())).isEmpty();
