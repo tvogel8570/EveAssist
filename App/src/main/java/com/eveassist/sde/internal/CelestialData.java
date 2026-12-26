@@ -1,5 +1,8 @@
 package com.eveassist.sde.internal;
 
+import com.eveassist.sde.Planet;
+import com.eveassist.sde.TypeId;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -12,6 +15,17 @@ public class CelestialData {
 
     CelestialData(JdbcClient jdbc) {
         this.jdbc = jdbc;
+    }
+
+    /** The planets of a solar system, from the sun outwards. */
+    public List<Planet> planetsOf(long solarSystemId) {
+        return jdbc.sql("""
+                SELECT "itemName", "typeID" FROM sde."mapDenormalize"
+                WHERE "solarSystemID" = ? AND "groupID" = 7 ORDER BY "itemID"
+                """)
+                .param(solarSystemId)
+                .query((rs, row) -> new Planet(rs.getString("itemName"), new TypeId(rs.getInt("typeID"))))
+                .list();
     }
 
     public Optional<String> name(long itemId) {

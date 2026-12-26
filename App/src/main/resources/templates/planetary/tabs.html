@@ -1,0 +1,11 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<nav th:fragment="tabs(current)" role="tablist" class="tabs tabs-border mb-3">
+    <a role="tab" class="tab" th:classappend="${current == 'ranking'} ? 'tab-active'" th:attr="aria-current=${current == 'ranking'} ? 'page'"
+       th:href="@{/planetary}" th:text="#{planetary.tab.ranking}">Ranking</a>
+    <a role="tab" class="tab" th:classappend="${current == 'planner'} ? 'tab-active'" th:attr="aria-current=${current == 'planner'} ? 'page'"
+       th:href="@{/planetary/planner}" th:text="#{planetary.tab.planner}">System planner</a>
+</nav>
+</body>
+</html>

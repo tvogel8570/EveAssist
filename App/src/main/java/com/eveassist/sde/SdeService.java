@@ -199,6 +199,11 @@ public class SdeService {
     }
 
     /** The kinds of planet that have extractors, by name. */
+    /** The planets of a solar system, from the sun outwards; empty for a system that has none or is not known. */
+    public List<Planet> planetsOf(long solarSystemId) {
+        return celestials.planetsOf(solarSystemId);
+    }
+
     public List<PlanetType> planetTypes() {
         return planetary.planetTypes();
     }

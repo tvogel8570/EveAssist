@@ -38,14 +38,14 @@ public class ProductRanking {
     }
 
     /**
-     * Every product, the most valuable per P1 first; those with no figures last, by name. A product is taken to be made
-     * on one planet when a kind of planet has all its raw resources, and otherwise through a factory planet.
+     * Every product, the most valuable per P1 first; those with no figures last, by name. A P1 or P2 is taken to be
+     * made on one planet when a kind of planet has all its raw resources. Everything else, and every P3 and P4, goes
+     * through a factory planet.
      */
     public List<RankedProduct> rank(Viewer viewer, PlanetaryFees fees) {
         var commodities = sde.planetaryCommodities();
         var tree = new ProductTree(sde.planetarySchematics(), commodities);
-        var p1CustomsValue = commodities.values().stream().filter(commodity -> commodity.tier() == 1)
-                .map(PlanetaryCommodity::customsValue).findFirst().orElse(BigDecimal.ZERO);
+        var p1CustomsValue = p1CustomsValue(commodities);
         var products = sde.planetaryProducts();
         var months = history.months(products, MONTHS);
         var figures = history.figures(products);
@@ -66,7 +66,7 @@ public class ProductRanking {
             Map<TypeId, List<DailyPrice>> days) {
         var commodity = tree.commodity(product);
         var planetKinds = planetTypes.stream()
-                .filter(planet -> planet.resources().containsAll(tree.rawResources(product)))
+                .filter(planet -> tree.madeOnOnePlanet(product, planet.resources()))
                 .map(planet -> new RankedProduct.PlanetKind(planet.id(), kind(planet.name())))
                 .toList();
         UnaryOperator<BigDecimal> net = price -> NetValue.perP1(price, commodity.customsValue(), tree.p1Units(product),
@@ -82,8 +82,14 @@ public class ProductRanking {
                 traded == null ? null : traded.unitsPerDay(), trend);
     }
 
+    /** Every P1 is counted at the same value by a customs office. */
+    static BigDecimal p1CustomsValue(Map<TypeId, PlanetaryCommodity> commodities) {
+        return commodities.values().stream().filter(commodity -> commodity.tier() == 1)
+                .map(PlanetaryCommodity::customsValue).findFirst().orElse(BigDecimal.ZERO);
+    }
+
     /** "Planet (Barren)" is a Barren planet. */
-    private static String kind(String planetTypeName) {
+    static String kind(String planetTypeName) {
         var open = planetTypeName.indexOf('(');
         return open < 0 || !planetTypeName.endsWith(")") ? planetTypeName
                 : planetTypeName.substring(open + 1, planetTypeName.length() - 1);

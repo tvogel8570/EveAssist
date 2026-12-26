@@ -32,19 +32,30 @@ Later, and not agreed: tracking a character's own colonies and yields, and shari
 - Two figures show recent movement of net ISK per P1: **30 day change**, the last 30 days of history against the 30
   before, and **30 day slope**, how far a straight line through the last 30 days moves, as a part of their average.
   The developer could not choose between them on 2026-12-26 and asked for both.
-- Each product says which planet types can make it on one planet, or that it needs a factory.
+- Each product says which planet types can make it on one planet, or that it needs a factory. Every P3 and P4 needs a
+  factory (the developer decided on 2026-12-26).
 - A product whose history has not been read says so. One with fewer than 12 months says how many it has.
 - Sales tax (3.375%), broker fee (1.5%) and customs tax (5%) are inputs with these defaults.
 
 ## System planner
 
-- The user picks a solar system, the number of pilots and the planets per pilot (default 6).
-- It allocates **Di-way colonies only**. Products that need a factory are listed, not allocated.
+- The user picks a solar system from a list that fills as its name is typed, the number of pilots and the planets per
+  pilot (default 6).
+- It allocates colonies that make their product **on one planet**, and only P2. Products that need a factory are listed,
+  not allocated.
+- **No P3 colonies on one planet** (the developer decided on 2026-12-26): they reviewed the power requirements, and a P3
+  colony producing as much as a P2 one does not fit even with a fully upgraded command center.
+- **Exclude jumpy** leaves out products whose price swings by 8% or more, and says which.
 - **Pilot limit:** at most N colonies on one planet make the same thing. The user chooses whether that counts **per
   product** or **per raw resource**, or applies no limit. The default is 5 per product.
 - Output is assumed to be **12.5 P2 per hour per planet**, an input. Every planet type is assumed to yield the same.
 - It shows the colonies on each planet, the planets of each pilot (never the same one twice), ISK per pilot for 30 days
   with the worst and best month, what the limit costs, and each product's share of The Forge's daily volume.
+- **Price risk**, above the colonies: for each product of the plan its share of the ISK, worst month, swing and both
+  30 day figures, marked **falling** (a 30 day figure of -10% or worse) or **jumpy** (a swing of 8% or more). A bar shows
+  where the ISK comes from, with what a pilot would earn if every product were at its own worst month at once. The
+  developer chose this from [a mockup](../mockups/planetary-planner-risk.html) on 2026-12-26, because a colony takes
+  effort to set up and prices move while it produces. The limits of the two marks are the proposed ones, not measured.
 - **Nothing is saved.** The inputs are in the page address, so it can be bookmarked or shared.
 - The web server's access log does not keep the system from that address.
 

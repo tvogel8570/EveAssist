@@ -296,8 +296,12 @@ INSERT INTO sde."dgmTypeAttributes" VALUES
     (1001, 14, 2, NULL), (1001, 13, 1, NULL), (1001, 12, NULL, 1.0),
     (990010, 1137, 3, NULL), (990004, 1374, NULL, 7.0);
 
-CREATE TABLE sde."mapDenormalize" ("itemID" bigint PRIMARY KEY, "itemName" varchar(100));
-INSERT INTO sde."mapDenormalize" VALUES (40000001, 'Fixture I'), (40000002, 'Fixture I - Moon 1');
+CREATE TABLE sde."mapDenormalize" ("itemID" bigint PRIMARY KEY, "itemName" varchar(100), "typeID" integer,
+    "groupID" integer, "solarSystemID" integer);
+-- a rock planet, its moon, a wet planet and one of a kind that no extractor goes on
+INSERT INTO sde."mapDenormalize" VALUES (40000001, 'Fixture I', 980101, 7, 30000142),
+    (40000002, 'Fixture I - Moon 1', 14, 8, 30000142), (40000004, 'Fixture III', 980103, 7, 30000142),
+    (40000003, 'Fixture II', 980102, 7, 30000142);
 
 -- Planetary industry: an invented chain. Ore and Water make the P2 Alloy on a rock planet, Water and Spore make the P2
 -- Medium on a wet planet, and the P3 Assembly needs both. The group and attribute ids are the real ones.
@@ -334,3 +338,8 @@ INSERT INTO sde."planetSchematicsTypeMap" VALUES
     (9811, 980011, 40, true), (9811, 980012, 40, true), (9811, 980021, 5, false),
     (9812, 980012, 40, true), (9812, 980013, 40, true), (9812, 980022, 5, false),
     (9821, 980021, 10, true), (9821, 980022, 10, true), (9821, 980031, 3, false);
+-- a P3 whose raw resources one rock planet has
+INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published) VALUES (980032, 1040, 'Test Solo', true);
+INSERT INTO sde."dgmTypeAttributes" VALUES (980032, 1640, NULL, 60000);
+INSERT INTO sde."planetSchematics" VALUES (9822, 'Test Solo', 3600);
+INSERT INTO sde."planetSchematicsTypeMap" VALUES (9822, 980021, 10, true), (9822, 980032, 3, false);
