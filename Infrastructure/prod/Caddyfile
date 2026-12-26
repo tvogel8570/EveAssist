@@ -5,6 +5,17 @@
 # compose.yaml). Change that page before logging anything more here.
 {
 	email {$ACME_EMAIL}
+	# Caddy's own messages, such as an error when the app cannot be reached, do not pass through a site's log filter,
+	# and they carry the request. So the whole query and the headers are dropped from them.
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>uri regexp \?.* ""
+			}
+		}
+	}
 }
 
 (security_headers) {
@@ -20,7 +31,7 @@
 # One access line per request: time, client address, method, host, path, status, size, duration and the browser's
 # User-Agent. Every request and response header is dropped (cookies and Authorization included), and the User-Agent is
 # added back as its own field. The query string is kept on the app's host for spotting attack payloads, minus the
-# OAuth parameters of the sign-in callback. The Route 53 health check of /privacy is not logged.
+# OAuth parameters of the sign-in callback and the solar system asked for, which can say where someone lives. The Route 53 health check of /privacy is not logged.
 (access_log) {
 	@healthcheck {
 		path /privacy
@@ -39,6 +50,8 @@
 					delete state
 					delete session_state
 					delete iss
+					delete system
+					delete systemSearch
 				}
 			}
 		}
