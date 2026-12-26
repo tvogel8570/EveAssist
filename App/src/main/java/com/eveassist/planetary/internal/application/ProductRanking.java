@@ -44,8 +44,7 @@ public class ProductRanking {
     public List<RankedProduct> rank(Viewer viewer, PlanetaryFees fees) {
         var commodities = sde.planetaryCommodities();
         var tree = new ProductTree(sde.planetarySchematics(), commodities);
-        var p1CustomsValue = commodities.values().stream().filter(commodity -> commodity.tier() == 1)
-                .map(PlanetaryCommodity::customsValue).findFirst().orElse(BigDecimal.ZERO);
+        var p1CustomsValue = p1CustomsValue(commodities);
         var products = sde.planetaryProducts();
         var months = history.months(products, MONTHS);
         var figures = history.figures(products);
@@ -82,8 +81,14 @@ public class ProductRanking {
                 traded == null ? null : traded.unitsPerDay(), trend);
     }
 
+    /** Every P1 is counted at the same value by a customs office. */
+    static BigDecimal p1CustomsValue(Map<TypeId, PlanetaryCommodity> commodities) {
+        return commodities.values().stream().filter(commodity -> commodity.tier() == 1)
+                .map(PlanetaryCommodity::customsValue).findFirst().orElse(BigDecimal.ZERO);
+    }
+
     /** "Planet (Barren)" is a Barren planet. */
-    private static String kind(String planetTypeName) {
+    static String kind(String planetTypeName) {
         var open = planetTypeName.indexOf('(');
         return open < 0 || !planetTypeName.endsWith(")") ? planetTypeName
                 : planetTypeName.substring(open + 1, planetTypeName.length() - 1);

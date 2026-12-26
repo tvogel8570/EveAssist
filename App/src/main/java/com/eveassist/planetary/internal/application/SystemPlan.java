@@ -1,0 +1,47 @@
+package com.eveassist.planetary.internal.application;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+/**
+ * Who builds what in a system. ISK is for {@value SystemPlanner#DAYS} days.
+ *
+ * @param perPilot what a pilot earns on average over the months, or null when no colony was placed
+ * @param worstPerPilot that in the month that paid the plan least, among those all its products traded in; or null
+ * @param bestPerPilot that in the month that paid most; or null
+ * @param leastPilot what the pilot with the least earns on average
+ * @param mostPilot what the pilot with the most earns on average
+ * @param unlimitedPerPilot what a pilot would earn with no pilot limit
+ * @param historyRead false while no planetary product's history has been read, so there is nothing to plan with
+ */
+public record SystemPlan(String system, List<PlanetPlan> planets, List<PilotPlan> pilots, int placed, int wanted,
+        BigDecimal perPilot, BigDecimal worstPerPilot, BigDecimal bestPerPilot, BigDecimal leastPilot,
+        BigDecimal mostPilot, BigDecimal unlimitedPerPilot, List<ProductLine> products, List<SharedResource> shared,
+        List<FactoryProduct> factoryProducts, boolean historyRead) {
+
+    /** A planet; its kind is null when no extractor goes on it. */
+    public record PlanetPlan(String name, String kind, List<ColonyLine> colonies) {
+    }
+
+    /** The colonies of one product on a planet, one to a pilot. */
+    public record ColonyLine(String product, int pilots, BigDecimal isk) {
+    }
+
+    public record PilotPlan(int number, List<PilotColony> colonies, BigDecimal isk) {
+    }
+
+    public record PilotColony(String planet, String product) {
+    }
+
+    /** What the plan makes of one product, and its share of The Forge's daily volume, or null when none traded. */
+    public record ProductLine(String product, int colonies, BigDecimal unitsPerDay, BigDecimal marketSharePercent) {
+    }
+
+    /** More colonies on a planet extract a resource than the per-product limit allows of one product. */
+    public record SharedResource(String planet, String resource, int colonies) {
+    }
+
+    /** A product the system has the resources for, which needs a factory planet, so it is not allocated. */
+    public record FactoryProduct(String product, BigDecimal netPerP1) {
+    }
+}
