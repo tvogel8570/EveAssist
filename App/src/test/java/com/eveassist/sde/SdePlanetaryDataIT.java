@@ -42,6 +42,13 @@ class SdePlanetaryDataIT extends IntegrationTest {
     }
 
     @Test
+    void aSystemsPlanetsComeFromTheSunOutwardsWithoutItsMoons() {
+        assertThat(sde.planetsOf(30000142)).containsExactly(new Planet("Fixture I", new TypeId(980101)),
+                new Planet("Fixture II", new TypeId(980102)), new Planet("Fixture III", new TypeId(980103)));
+        assertThat(sde.planetsOf(30002187)).isEmpty();
+    }
+
+    @Test
     void aPlanetTypeHasWhatItsExtractorsTake() {
         assertThat(sde.planetTypes()).extracting(PlanetType::name, PlanetType::resources).containsExactly(
                 org.assertj.core.groups.Tuple.tuple("Planet (Test Rock)", Set.of(ORE, WATER)),

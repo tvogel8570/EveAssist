@@ -296,8 +296,12 @@ INSERT INTO sde."dgmTypeAttributes" VALUES
     (1001, 14, 2, NULL), (1001, 13, 1, NULL), (1001, 12, NULL, 1.0),
     (990010, 1137, 3, NULL), (990004, 1374, NULL, 7.0);
 
-CREATE TABLE sde."mapDenormalize" ("itemID" bigint PRIMARY KEY, "itemName" varchar(100));
-INSERT INTO sde."mapDenormalize" VALUES (40000001, 'Fixture I'), (40000002, 'Fixture I - Moon 1');
+CREATE TABLE sde."mapDenormalize" ("itemID" bigint PRIMARY KEY, "itemName" varchar(100), "typeID" integer,
+    "groupID" integer, "solarSystemID" integer);
+-- a rock planet, its moon, a wet planet and one of a kind that no extractor goes on
+INSERT INTO sde."mapDenormalize" VALUES (40000001, 'Fixture I', 980101, 7, 30000142),
+    (40000002, 'Fixture I - Moon 1', 14, 8, 30000142), (40000004, 'Fixture III', 980103, 7, 30000142),
+    (40000003, 'Fixture II', 980102, 7, 30000142);
 
 -- Planetary industry: an invented chain. Ore and Water make the P2 Alloy on a rock planet, Water and Spore make the P2
 -- Medium on a wet planet, and the P3 Assembly needs both. The group and attribute ids are the real ones.
