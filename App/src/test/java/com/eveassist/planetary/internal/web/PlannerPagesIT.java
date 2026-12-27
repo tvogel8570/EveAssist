@@ -144,5 +144,6 @@ class PlannerPagesIT extends IntegrationTest {
     @Test
     void isForSignedInPeople() throws Exception {
         mvc.perform(get("/planetary/planner")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/planetary/planner/systems?systemSearch=jit")).andExpect(status().is3xxRedirection());
     }
 }
