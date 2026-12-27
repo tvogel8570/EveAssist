@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planetary colonies</title>
+<style>
+:root{--bg:#1d232a;--panel:#232a33;--line:#38424f;--text:#e6ebf2;--dim:#9aa7b8;--ok:#35c28d;--warn:#e8b64a;--err:#ee6b7e;--area:#2dd4bf}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+.bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:#3a2f12;border-bottom:1px solid #6b5518;color:#f3d98a}
+.bar button{background:#2a2410;color:#f3d98a;border:1px solid #6b5518;border-radius:6px;padding:4px 10px;cursor:pointer}
+.bar button.on{background:#f3d98a;color:#2a2410}
+main{max-width:1150px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 2px;border-left:4px solid var(--area);padding-left:10px}h2{font-size:16px;margin:18px 0 6px}h3{font-size:14px;margin:0 0 6px}
+.dim{color:var(--dim)}
+.tabs{display:flex;gap:16px;margin:10px 0 14px;border-bottom:1px solid var(--line)}
+.tabs span{color:var(--dim);padding:4px 2px 6px}.tabs span.on{color:var(--text);border-bottom:2px solid var(--area)}
+.tiles{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 16px;min-width:11rem}
+.tile b{display:block;font-size:22px}
+.note{border:1px solid #6b5518;background:#2a2410;color:#f3d98a;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:13px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(19rem,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.badge{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:12px;color:var(--dim);white-space:nowrap}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}
+.nw{white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Mockup, fake data</b><span style="width:14px"></span><span>Layout:</span>
+  <button data-v="1">1 One table, soonest first</button><button data-v="2">2 By character</button><button data-v="3">3 By system</button>
+</div>
+<main>
+  <h1>Planetary industry</h1>
+  <p class="dim">What your colonies are doing. Read while you are signed out too.</p>
+  <div class="tabs"><span>Ranking</span><span>System planner</span><span class="on">Colonies</span></div>
+  <div class="tiles">
+    <div class="tile"><span class="dim">Extractors expired</span><b class="err">2</b></div>
+    <div class="tile"><span class="dim">Expire within a day</span><b class="warn">2</b></div>
+    <div class="tile"><span class="dim">Colonies</span><b>6</b></div>
+  </div>
+  <div class="note">Sample Pilot C has not granted the planets permission. <u>Re-authorize</u></div>
+  <p class="dim">The game recalculates a colony only when you view it there. "Seen in game" says how old each one is.</p>
+  <div id="page"></div>
+</main>
+<script>
+// invented colonies; h = hours to expiry (negative: expired), rate = average raw per hour of the program,
+// basic = Basic facilities (each uses 6,000 raw an hour), seen = days since the game recalculated it
+const C=[
+ {who:'Sample Pilot A',sys:'Sample One',planet:'I',type:'Barren',basic:4,adv:2,seen:1,x:[['Microorganisms',52,15800],['Aqueous Liquids',52,14900]]},
+ {who:'Sample Pilot A',sys:'Sample One',planet:'III',type:'Lava',basic:4,adv:2,seen:5,x:[['Base Metals',-20,13100],['Heavy Metals',-20,12600]]},
+ {who:'Sample Pilot A',sys:'Sample Two',planet:'IV',type:'Gas',basic:4,adv:2,seen:2,x:[['Noble Gas',7,9100],['Reactive Gas',7,8800]]},
+ {who:'Sample Pilot B',sys:'Sample One',planet:'I',type:'Barren',basic:4,adv:2,seen:1,x:[['Microorganisms',76,11200],['Aqueous Liquids',76,10100]]},
+ {who:'Sample Pilot B',sys:'Sample Two',planet:'II',type:'Ice',basic:4,adv:2,seen:9,x:[['Heavy Metals',19,5200],['Noble Gas',19,6400]]},
+ {who:'Sample Pilot B',sys:'Sample Two',planet:'V',type:'Temperate',basic:2,adv:1,seen:3,x:[['Autotrophs',130,12400]]}];
+const soon=c=>Math.min(...c.x.map(e=>e[1]));
+const when=h=>h<0?`<span class="err">expired ${fmt(-h)} ago</span>`:`<span class="${h<24?'warn':''}">in ${fmt(h)}</span>`;
+const fmt=h=>h<24?h+' h':Math.floor(h/24)+' d '+(h%24)+' h';
+// fed when every extractor averages at least what the Basic facilities on it use
+const fed=c=>{const need=c.basic*6000/c.x.length,low=Math.min(...c.x.map(e=>e[2]));
+ return low>=need?'<span class="ok nw">keeps them fed</span>':`<span class="warn nw">${Math.round(low/need*100)}% of what they use</span>`};
+const ex=c=>c.x.map(e=>`<div class="nw">${e[0]} <span class="dim">${e[2].toLocaleString('en')}/h</span></div>`).join('');
+const expiry=c=>c.x.map(e=>`<div class="nw">${when(e[1])}</div>`).join('');
+const fac=c=>`<span class="nw">${c.basic} basic, ${c.adv} advanced</span>`;
+const seen=c=>`<span class="nw ${c.seen>7?'warn':'dim'}">${c.seen} d ago</span>`;
+const where=c=>`<span class="nw">${c.sys} ${c.planet}</span> <span class="badge">${c.type}</span>`;
+const table=(rows,cols)=>`<div class="scroll"><table><tr>${cols.map(x=>`<th>${x[0]}</th>`).join('')}</tr>${rows.map(c=>`<tr>${cols.map(x=>`<td>${x[1](c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+const WHO=['Character',c=>`<span class="nw">${c.who}</span>`],PL=['Planet',where],
+ REST=[['Extracting',ex],['Expires',expiry],['Factories',fac],['Extraction',fed],['Seen in game',seen]];
+const group=(key)=>[...new Set(C.map(key))].map(k=>[k,C.filter(c=>key(c)===k).sort((a,b)=>soon(a)-soon(b))]);
+const V={
+ 1:()=>table([...C].sort((a,b)=>soon(a)-soon(b)),[REST[1],WHO,PL,REST[0],...REST.slice(2)]),
+ 2:()=>group(c=>c.who).map(([k,r])=>`<h2>${k}</h2><div class="grid">${r.map(c=>`<div class="card"><h3>${where(c)}</h3><table>${c.x.map(e=>`<tr><td>${e[0]}<div class="dim">${e[2].toLocaleString('en')}/h</div></td><td class="nw">${when(e[1])}</td></tr>`).join('')}</table><p>${fac(c)}<br>${fed(c)}<br><span class="dim">Seen in game</span> ${seen(c)}</p></div>`).join('')}</div>`).join(''),
+ 3:()=>group(c=>c.sys).map(([k,r])=>`<h2>${k}</h2>`+table(r,[['Planet',c=>`${c.planet} <span class="badge">${c.type}</span>`],WHO,...REST])).join('')};
+function draw(v){document.getElementById('page').innerHTML=V[v]();document.querySelectorAll('.bar button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
+document.querySelectorAll('.bar button').forEach(b=>b.onclick=()=>{location.hash=b.dataset.v;draw(b.dataset.v)});
+draw(['1','2','3'].includes(location.hash.slice(1))?location.hash.slice(1):'1');
+</script>
+</body>
+</html>
