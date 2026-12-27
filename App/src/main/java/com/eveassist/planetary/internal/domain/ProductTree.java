@@ -43,6 +43,14 @@ public class ProductTree {
         return require(rawResources.get(type), type);
     }
 
+    /**
+     * Whether one colony on a planet with these resources can make a product from the ground up. A P3 or P4 never can:
+     * the extractors and factories for it do not fit under one command center.
+     */
+    public boolean madeOnOnePlanet(TypeId product, Set<TypeId> planetResources) {
+        return commodity(product).tier() <= 2 && planetResources.containsAll(rawResources(product));
+    }
+
     private BigDecimal countP1Units(TypeId type) {
         if (commodity(type).tier() == 1) {
             return BigDecimal.ONE;

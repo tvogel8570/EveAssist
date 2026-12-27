@@ -30,6 +30,8 @@ class ProductRankingIT extends IntegrationTest {
     private static final TypeId ALLOY = new TypeId(980021);
     private static final TypeId ASSEMBLY = new TypeId(980031);
 
+    private static final TypeId SOLO = new TypeId(980032);
+
     @Autowired
     ProductRanking ranking;
 
@@ -95,5 +97,16 @@ class ProductRankingIT extends IntegrationTest {
         assertThat(assembly.netPerP1().mean().doubleValue()).isCloseTo(833.671875, within(0.0001));
         assertThat(assembly.netPerP1().months()).isEqualTo(2);
         assertThat(alloy.planetKinds()).extracting(RankedProduct.PlanetKind::name).containsExactly("Test Rock");
+    }
+
+    @Test
+    void aP3GoesThroughAFactoryEvenWhenOnePlanetHasItsResources() {
+        store(SOLO, "100000");
+
+        var solo = of(rank(), SOLO);
+
+        assertThat(solo.needsFactory()).isTrue();
+        // 95,125 less 3,000 tax and 1,600 for moving 160/3 units of P1
+        assertThat(solo.netPerP1().mean().doubleValue()).isCloseTo(1697.34375, within(0.0001));
     }
 }

@@ -5,6 +5,7 @@
 <main class="max-w-6xl mx-auto p-4">
     <h1 class="area-title text-xl font-semibold mb-1" th:text="#{planetary.title}">Planetary industry</h1>
     <p class="opacity-70 mb-3" th:text="#{planetary.intro(${months})}">Which products pay best.</p>
+    <nav th:replace="~{planetary/tabs :: tabs('ranking')}"></nav>
 
     <div id="planetary-bad-fees" class="alert alert-error mb-4" th:if="${badFees != null}">
         <span th:text="#{planetary.badFees}">Not a percentage</span>
