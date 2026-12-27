@@ -1,6 +1,7 @@
 package com.eveassist.planetary.internal.application;
 
 import com.eveassist.planetary.internal.domain.PriceRisk;
+import com.eveassist.sde.TypeId;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -17,12 +18,17 @@ import java.util.List;
  *        colony was placed
  * @param products by the part of the plan's ISK they bring, the largest first
  * @param leftOutJumpy the products the system could have made that were left out because their price swings
+ * @param excluded the products the user left out
  * @param historyRead false while no planetary product's history has been read, so there is nothing to plan with
  */
 public record SystemPlan(String system, List<PlanetPlan> planets, List<PilotPlan> pilots, int placed, int wanted,
         BigDecimal perPilot, BigDecimal worstPerPilot, BigDecimal bestPerPilot, BigDecimal leastPilot,
         BigDecimal mostPilot, BigDecimal unlimitedPerPilot, BigDecimal stressedPerPilot, List<ProductLine> products, List<SharedResource> shared,
-        List<FactoryProduct> factoryProducts, List<String> leftOutJumpy, boolean historyRead) {
+        List<FactoryProduct> factoryProducts, List<String> leftOutJumpy, List<Excluded> excluded, boolean historyRead) {
+
+    /** A product the user does not want made. */
+    public record Excluded(TypeId type, String product) {
+    }
 
     /** A planet; its kind is null when no extractor goes on it. */
     public record PlanetPlan(String name, String kind, List<ColonyLine> colonies) {
@@ -44,7 +50,7 @@ public record SystemPlan(String system, List<PlanetPlan> planets, List<PilotPlan
      * @param marketSharePercent its share of The Forge's daily volume, or null when none traded
      * @param iskSharePercent the part of the plan's ISK it brings
      */
-    public record ProductLine(String product, int colonies, BigDecimal unitsPerDay, BigDecimal marketSharePercent,
+    public record ProductLine(TypeId type, String product, int colonies, BigDecimal unitsPerDay, BigDecimal marketSharePercent,
             BigDecimal iskSharePercent, PriceRisk risk) {
     }
 

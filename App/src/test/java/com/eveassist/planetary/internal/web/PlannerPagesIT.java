@@ -131,6 +131,31 @@ class PlannerPagesIT extends IntegrationTest {
     }
 
     @Test
+    void assumesWhatTwoAdvancedFacilitiesMakeUnlessToldOtherwise() throws Exception {
+        assertThat(page("/planetary/planner?system=30000142")).contains("10 P2 per hour from each colony");
+        assertThat(page("/planetary/planner/systems?systemSearch=jit")).contains("rate=10");
+    }
+
+    @Test
+    void leavesOutAnExcludedProductAndGivesItsColoniesToTheOthers() throws Exception {
+        store(980021, "10000");
+        store(980022, "8000");
+        var address = "/planetary/planner?system=30000142&pilots=2&planets=2";
+
+        var before = page(address);
+        var after = page(address + "&exclude=980021");
+
+        assertThat(before).contains("exclude=980021", "Exclude Test Alloy").doesNotContain("planner-excluded");
+        assertThat(planetsOf(after)).contains("Test Medium").doesNotContain("Test Alloy");
+        // the chip brings it back, and the form keeps it out
+        assertThat(after).contains("planner-excluded", "Put Test Alloy back", "name=\"exclude\" value=\"980021\"")
+                .doesNotContain("??", "planner-bad-input");
+        assertThat(page(address + "&exclude=980021&exclude=980022")).contains("0 of 4", "Put Test Medium back");
+        assertThat(page("/planetary/planner/systems?systemSearch=jit&exclude=980021")).contains("exclude=980021");
+        assertThat(page(address + "&exclude=abc")).contains("planner-bad-input");
+    }
+
+    @Test
     void refusesWhatIsOutOfRange() throws Exception {
         for (var bad : new String[] {"pilots=0", "pilots=101", "planets=7", "n=11", "limit=other", "rate=0",
                 "rate=abc", "sales=101"}) {

@@ -42,6 +42,12 @@ class PlannerBrowserIT extends IntegrationTest {
             assertThat(page.isChecked("#planner-nojumpy")).isTrue();
             assertThat(page.inputValue("#planner-pilots")).isEqualTo("4");
             assertThat(page.locator("#planner-planet-list").textContent()).isEqualTo(planets).contains("Fixture I");
+
+            // excluding is a link: with no history here nothing is placed, so the address stands in for the click
+            page.navigate(address + "&exclude=980021");
+            page.locator("#planner-excluded a").click();
+            page.locator("#planner-placed").waitFor();
+            assertThat(page.url()).doesNotContain("exclude=980021").contains("pilots=4", "nojumpy=1");
         }
         assertThat(errors).isEmpty();
     }

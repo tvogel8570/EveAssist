@@ -109,6 +109,7 @@ public class SystemPlanner {
                 mean.forEach((product, value) -> {
                     // a colony that would lose money is not offered
                     if (tree.commodity(product).tier() == 2 && value.signum() > 0
+                            && !request.excluded().contains(product)
                             && tree.madeOnOnePlanet(product, type.resources())) {
                         var swing = Steadiness.of(List.copyOf(monthly.get(product).values())).orElseThrow()
                                 .swingPercent();
@@ -183,7 +184,7 @@ public class SystemPlanner {
             var share = traded == null || traded.unitsPerDay().signum() == 0 ? null
                     : perDay.movePointRight(2).divide(traded.unitsPerDay(), MathContext.DECIMAL64);
             var product = byName.get(entry.getKey());
-            return new SystemPlan.ProductLine(entry.getKey(), entry.getValue(), perDay, share, shareOfIsk.get(product),
+            return new SystemPlan.ProductLine(product, entry.getKey(), entry.getValue(), perDay, share, shareOfIsk.get(product),
                     risks.get(product));
         }).sorted(Comparator.comparing(SystemPlan.ProductLine::iskSharePercent).reversed()
                 .thenComparing(SystemPlan.ProductLine::product)).toList();
@@ -209,7 +210,11 @@ public class SystemPlanner {
                 pilotPay.stream().max(BigDecimal::compareTo).orElseThrow(),
                 worth(unlimited).divide(pilotCount, MathContext.DECIMAL64),
                 colonies.isEmpty() ? null : stressed.divide(pilotCount, MathContext.DECIMAL64), productLines,
-                sharedResources(colonies, request.limit()), factoryProducts, List.copyOf(leftOut), !monthly.isEmpty());
+                sharedResources(colonies, request.limit()), factoryProducts, List.copyOf(leftOut),
+                request.excluded().stream().filter(products::contains)
+                        .map(type -> new SystemPlan.Excluded(type, name(type)))
+                        .sorted(Comparator.comparing(SystemPlan.Excluded::product)).toList(),
+                !monthly.isEmpty());
     }
 
     private static BigDecimal worth(List<ColonyAllocation.Colony> colonies) {

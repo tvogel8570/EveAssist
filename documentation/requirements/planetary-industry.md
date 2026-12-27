@@ -46,9 +46,14 @@ Later, and not agreed: tracking a character's own colonies and yields, and shari
 - **No P3 colonies on one planet** (the developer decided on 2026-12-26): they reviewed the power requirements, and a P3
   colony producing as much as a P2 one does not fit even with a fully upgraded command center.
 - **Exclude jumpy** leaves out products whose price swings by 8% or more, and says which.
+- **Excluding a product** (the developer decided on 2026-12-27): the × beside a product in the price risk table leaves
+  it out of the whole plan, and its colonies go to other products. The excluded products are listed above the plan, each
+  a link that brings it back.
 - **Pilot limit:** at most N colonies on one planet make the same thing. The user chooses whether that counts **per
   product** or **per raw resource**, or applies no limit. The default is 5 per product.
-- Output is assumed to be **12.5 P2 per hour per planet**, an input. Every planet type is assumed to yield the same.
+- Output is assumed to be **10 P2 per hour per planet**, an input: what two Advanced facilities make, fed by four
+  Basic ones, two to each raw resource (the developer decided on 2026-12-27). It takes the extractors to keep them
+  fed. Every planet type is assumed to yield the same.
 - It shows the colonies on each planet, the planets of each pilot (never the same one twice), ISK per pilot for 30 days
   with the worst and best month, what the limit costs, and each product's share of The Forge's daily volume.
 - **Price risk**, above the colonies: for each product of the plan its share of the ISK, worst month, swing and both

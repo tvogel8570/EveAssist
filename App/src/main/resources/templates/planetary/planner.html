@@ -14,6 +14,7 @@
 
     <form id="planner-form" class="flex flex-wrap items-end gap-3 mb-4" method="get" th:action="@{/planetary/planner}">
         <input type="hidden" name="system" th:value="${system}">
+        <input type="hidden" name="exclude" th:each="type : ${typed.exclude}" th:value="${type}">
         <div class="flex flex-col text-sm relative"><label for="planner-search" th:text="#{planetary.planner.system}">Solar system</label>
             <input id="planner-search" class="input input-sm w-44" type="search" name="systemSearch" autocomplete="off" th:value="${systemSearch}"
                    th:placeholder="${systemName}" th:attr="hx-get=@{/planetary/planner/systems}" hx-trigger="input changed delay:250ms"
@@ -22,7 +23,7 @@
             <div th:fragment="systemResults" id="planner-systems" class="absolute top-full left-0 z-10 w-56">
                 <ul class="menu menu-sm bg-base-300 rounded-box w-full" th:if="${systems != null and !systems.isEmpty()}">
                     <li th:each="found : ${systems}"><a th:text="${found.name}"
-                        th:href="@{/planetary/planner(system=${found.id},pilots=${typed.pilots},planets=${typed.planets},limit=${typed.limit},n=${typed.n},rate=${typed.rate},sales=${typed.sales},broker=${typed.broker},customs=${typed.customs},nojumpy=${typed.noJumpy ? '1' : ''})}">System</a></li>
+                        th:href="@{/planetary/planner(system=${found.id},pilots=${typed.pilots},planets=${typed.planets},limit=${typed.limit},n=${typed.n},rate=${typed.rate},sales=${typed.sales},broker=${typed.broker},customs=${typed.customs},nojumpy=${typed.noJumpy ? '1' : ''},exclude=${typed.exclude})}">System</a></li>
                 </ul>
                 <p class="bg-base-300 rounded-box p-2" th:if="${systems != null and systems.isEmpty()}" th:text="#{planetary.planner.noSystem}">No system matches.</p>
             </div>
@@ -62,6 +63,14 @@
 
         <p id="planner-left-out" class="text-sm mb-3" th:if="${!plan.leftOutJumpy.isEmpty()}"
            th:text="#{planetary.planner.leftOut(${#strings.listJoin(plan.leftOutJumpy, ', ')})}">Left out</p>
+
+        <div id="planner-excluded" class="flex flex-wrap items-center gap-2 text-sm mb-3" th:if="${!plan.excluded.isEmpty()}">
+            <span th:text="#{planetary.planner.excluded}">Excluded:</span>
+            <a class="badge badge-outline whitespace-nowrap hover:badge-primary" th:each="out : ${plan.excluded}"
+               th:attr="aria-label=#{planetary.planner.putBack(${out.product})},title=#{planetary.planner.putBack(${out.product})}"
+               th:href="@{/planetary/planner(system=${system},pilots=${typed.pilots},planets=${typed.planets},limit=${typed.limit},n=${typed.n},rate=${typed.rate},sales=${typed.sales},broker=${typed.broker},customs=${typed.customs},nojumpy=${typed.noJumpy ? '1' : ''},exclude=${typed.without(out.type.value)})}"
+               th:text="|${out.product} ×|">Coolant ×</a>
+        </div>
 
         <div class="stats stats-vertical sm:stats-horizontal shadow mb-4 w-full">
             <div class="stat"><div class="stat-title" th:text="#{planetary.planner.perPilot}">ISK per pilot, 30 days</div>
@@ -111,7 +120,9 @@
                 </tr></thead>
                 <tbody>
                 <tr th:each="line : ${plan.products}">
-                    <td th:attr="data-value=${line.product}"><span th:text="${line.product}">product</span>
+                    <td th:attr="data-value=${line.product}"><a class="btn btn-ghost btn-xs px-1 mr-1"
+                           th:attr="aria-label=#{planetary.planner.exclude(${line.product})},title=#{planetary.planner.exclude(${line.product})}"
+                           th:href="@{/planetary/planner(system=${system},pilots=${typed.pilots},planets=${typed.planets},limit=${typed.limit},n=${typed.n},rate=${typed.rate},sales=${typed.sales},broker=${typed.broker},customs=${typed.customs},nojumpy=${typed.noJumpy ? '1' : ''},exclude=${typed.with(line.type.value)})}">×</a><span th:text="${line.product}">product</span>
                         <span class="badge badge-outline badge-error badge-sm whitespace-nowrap ml-1" th:if="${line.risk.falling()}" th:text="#{planetary.planner.falling}">falling</span>
                         <span class="badge badge-outline badge-warning badge-sm whitespace-nowrap ml-1" th:if="${line.risk.jumpy()}" th:text="#{planetary.planner.jumpy}">jumpy</span></td>
                     <td class="num text-right" th:text="${line.colonies}">1</td>
