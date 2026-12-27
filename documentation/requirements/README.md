@@ -23,12 +23,13 @@ The tool is built in phases, and later phases must not need a rewrite of earlier
 - [Pilot inventory](pilot-inventory.md)
 - [Users, accounts and roles](users.md)
 - [Attack watch](attack-watch.md) (replaces the Pekka prototype)
+- [Planetary industry](planetary-industry.md) (product ranking and system planner)
 - [ESI access and tokens](esi-access.md)
 - [Groups and corporations](groups.md) (phase 2)
 - [Non-functional requirements](non-functional.md)
 - [Gaining players' trust](gain-trust.md)
 
-Reactions, planetary industry, mining and reprocessing are out of scope for now.
+Reactions, mining and reprocessing are out of scope for now. So is tracking planetary colonies.
 
 These features, common in other OOG tools, are also left for later phases: Upwell structure management (fuel and
 timers), appraisal, skill planning, stock levels and restocking, corporation buyback and freight services, fitting,

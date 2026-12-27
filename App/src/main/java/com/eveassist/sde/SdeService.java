@@ -2,12 +2,14 @@ package com.eveassist.sde;
 
 import com.eveassist.sde.internal.CelestialData;
 import com.eveassist.sde.internal.IndustryData;
+import com.eveassist.sde.internal.PlanetaryData;
 import com.eveassist.sde.internal.StructureData;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /** Read-only industry data from the SDE, held in memory. */
@@ -18,7 +20,10 @@ public class SdeService {
     private final StructureData structures;
     private final CelestialData celestials;
 
-    SdeService(IndustryData data, StructureData structures, CelestialData celestials) {
+    private final PlanetaryData planetary;
+
+    SdeService(IndustryData data, StructureData structures, CelestialData celestials, PlanetaryData planetary) {
+        this.planetary = planetary;
         this.data = data;
         this.structures = structures;
         this.celestials = celestials;
@@ -175,6 +180,27 @@ public class SdeService {
      */
     public List<MarketProduct> marketProductsUnder(Collection<Integer> marketGroups) {
         return data.marketProductsUnder(marketGroups);
+    }
+
+    /** The planetary industry recipes, by what they make. */
+    public Map<TypeId, PlanetarySchematic> planetarySchematics() {
+        return planetary.schematics();
+    }
+
+    /** Everything planetary industry extracts or makes, by type. */
+    public Map<TypeId, PlanetaryCommodity> planetaryCommodities() {
+        return planetary.commodities();
+    }
+
+    /** The commodities planetary industry makes (P1 to P4), which are sold on the market. */
+    public Set<TypeId> planetaryProducts() {
+        return planetary.commodities().values().stream().filter(commodity -> commodity.tier() > 0)
+                .map(PlanetaryCommodity::type).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** The kinds of planet that have extractors, by name. */
+    public List<PlanetType> planetTypes() {
+        return planetary.planetTypes();
     }
 
     public Set<TypeId> materialTypes() {
