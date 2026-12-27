@@ -131,6 +131,12 @@ class PlannerPagesIT extends IntegrationTest {
     }
 
     @Test
+    void assumesWhatTwoAdvancedFacilitiesMakeUnlessToldOtherwise() throws Exception {
+        assertThat(page("/planetary/planner?system=30000142")).contains("10 P2 per hour from each colony");
+        assertThat(page("/planetary/planner/systems?systemSearch=jit")).contains("rate=10");
+    }
+
+    @Test
     void refusesWhatIsOutOfRange() throws Exception {
         for (var bad : new String[] {"pilots=0", "pilots=101", "planets=7", "n=11", "limit=other", "rate=0",
                 "rate=abc", "sales=101"}) {

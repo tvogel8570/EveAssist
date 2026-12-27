@@ -45,7 +45,7 @@ class PlannerController {
     @GetMapping("/systems")
     String systems(@RequestParam(defaultValue = "") String systemSearch, @RequestParam(defaultValue = "1") String pilots,
             @RequestParam(defaultValue = "6") String planets, @RequestParam(defaultValue = "product") String limit,
-            @RequestParam(defaultValue = "5") String n, @RequestParam(defaultValue = "12.5") String rate,
+            @RequestParam(defaultValue = "5") String n, @RequestParam(defaultValue = "10") String rate,
             @RequestParam(defaultValue = "3.375") String sales, @RequestParam(defaultValue = "1.5") String broker,
             @RequestParam(defaultValue = "5") String customs,
             @RequestParam(defaultValue = "") String nojumpy, Model model) {
@@ -61,7 +61,7 @@ class PlannerController {
     String planner(Viewer viewer, @RequestParam(defaultValue = "") String system,
             @RequestParam(defaultValue = "") String systemSearch, @RequestParam(defaultValue = "1") String pilots,
             @RequestParam(defaultValue = "6") String planets, @RequestParam(defaultValue = "product") String limit,
-            @RequestParam(defaultValue = "5") String n, @RequestParam(defaultValue = "12.5") String rate,
+            @RequestParam(defaultValue = "5") String n, @RequestParam(defaultValue = "10") String rate,
             @RequestParam(defaultValue = "3.375") String sales, @RequestParam(defaultValue = "1.5") String broker,
             @RequestParam(defaultValue = "5") String customs,
             @RequestParam(defaultValue = "") String nojumpy, Model model) {
