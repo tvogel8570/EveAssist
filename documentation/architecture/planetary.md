@@ -44,6 +44,7 @@ beside the blueprint products (see [History](market-analysis.md#history)), so th
 - `SdeService.planetsOf` gives a system's planets; a planet with no extractors has no PI.
 - Offered to each planet are the P2s whose raw resources it has, at the mean of the monthly net. One that would lose
   money is not offered, so that placing as many colonies as possible is always worth it.
+- A product in `exclude` (a type id, repeated in the address) is not offered to any planet.
 - The pilot limit applies to each planet. `domain.PlanetOptions` tries every mix of a planet's products,
   `domain.ColonyAllocation` combines the planets by dynamic programming, and `domain.PilotRota` deals the colonies out
   one pilot at a time, so no pilot gets a planet twice.
