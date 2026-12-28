@@ -66,7 +66,13 @@ Input that is out of range gets a message and no plan.
 
 ## Colony tracking
 
-The collection is built. The page that shows it is not.
+The collection and the page are built.
+
+`GET /planetary/colonies` is one table, soonest expiry first; colonies with no extractor come last and show what their
+factories make and when one last began a cycle, since ESI has no "running" flag. A visit makes the account's
+characters due if they were read more than 10 minutes ago, for the reader's next look. `domain.Extraction` is the
+formula from ESI's documentation, with each cycle rounded down. "Feeds factories" is the program's yield of the
+resource that runs out first, against what that colony's factories take of it.
 
 - The account turns on `Feature.PLANETARY` ("Track colonies"). `ColonySchedule` looks every 5 minutes, and
   `ColonyPoller` reads each tracked character that is due: hourly, or 10 minutes after a failure. It reads with nobody

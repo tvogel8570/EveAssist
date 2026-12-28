@@ -71,7 +71,7 @@ public class PlanetaryData {
         lines.stream().collect(Collectors.groupingBy(Line::schematic)).values().forEach(of -> {
             var inputs = of.stream().filter(Line::input).map(line -> new RecipeMaterial(line.type(), line.quantity())).toList();
             of.stream().filter(line -> !line.input()).findFirst().ifPresent(output -> result.put(output.type(),
-                    new PlanetarySchematic(output.type(), output.quantity(), output.seconds(), inputs)));
+                    new PlanetarySchematic(output.schematic(), output.type(), output.quantity(), output.seconds(), inputs)));
         });
         return result;
     }

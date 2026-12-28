@@ -68,7 +68,8 @@ Later, and not agreed: sharing plans in a group.
 
 ## Colony tracking
 
-Brought into scope by the developer on 2026-12-27. Not built.
+Brought into scope by the developer on 2026-12-27. Built. A colony with only factories is listed too, with their recipes and
+when they last began a cycle.
 
 - An account turns on **Track colonies**. It asks each character for `esi-planets.manage_planets.v1`, and every
   character that granted it is read. It says that it reads while the user is signed out.
