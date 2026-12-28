@@ -1,6 +1,8 @@
 package com.eveassist;
 
 import com.eveassist.esi.CharacterAsset;
+import com.eveassist.esi.CharacterColony;
+import com.eveassist.esi.ColonyPin;
 import com.eveassist.esi.CharacterBlueprint;
 import com.eveassist.esi.CharacterNotification;
 import com.eveassist.esi.EsiClient;
@@ -41,9 +43,48 @@ public class TestEsi implements EsiClient {
         runs.add(org.slf4j.MDC.get("task") + " " + org.slf4j.MDC.get("runId"));
     }
 
+    private final Map<Long, EsiResult<List<CharacterColony>>> colonies = new ConcurrentHashMap<>();
+    private final Map<String, EsiResult<List<ColonyPin>>> colonyPins = new ConcurrentHashMap<>();
+    private final List<Long> coloniesAsked = new CopyOnWriteArrayList<>();
+
+    public void colonies(long eveCharacterId, EsiResult<List<CharacterColony>> answer) {
+        colonies.put(eveCharacterId, answer);
+    }
+
+    public void colony(long eveCharacterId, long planetId, EsiResult<List<ColonyPin>> answer) {
+        colonyPins.put(eveCharacterId + "/" + planetId, answer);
+    }
+
+    /** The characters whose colony list was asked for, one entry a call. */
+    public List<Long> coloniesAsked() {
+        return List.copyOf(coloniesAsked);
+    }
+
+    @Override
+    public EsiResult<List<CharacterColony>> characterColonies(long eveCharacterId) {
+        coloniesAsked.add(eveCharacterId);
+        return colonies.getOrDefault(eveCharacterId, EsiResult.failed("no colonies set for this test"));
+    }
+
+    @Override
+    public EsiResult<List<ColonyPin>> characterColony(long eveCharacterId, long planetId) {
+        return colonyPins.getOrDefault(eveCharacterId + "/" + planetId, EsiResult.failed("no colony set for this test"));
+    }
+
+    @Override
+    public void forgetCharacterColonies(long eveCharacterId) {
+        forgottenColonies.add(eveCharacterId);
+    }
+
+    private final List<Long> forgottenColonies = new CopyOnWriteArrayList<>();
+
     /** Tritanium and Pilot's Mineral have a price, as they did in the shared prices these tests used to rely on. */
     public void reset() {
         hangarFailure = null;
+        colonies.clear();
+        colonyPins.clear();
+        coloniesAsked.clear();
+        forgottenColonies.clear();
         contractListFailure = null;
         runs.clear();
         sells.clear();

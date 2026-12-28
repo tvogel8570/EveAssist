@@ -26,7 +26,8 @@ public final class LogContext {
         BLUEPRINT_FETCH("blueprint-fetch"),
         CORPORATION_FETCH("corporation-fetch"),
         WATCH_POLL("watch-poll"),
-        WATCH_SEND("watch-send");
+        WATCH_SEND("watch-send"),
+        COLONY_POLL("colony-poll");
 
         private final String label;
 

@@ -139,6 +139,21 @@ interface OrdersEsi extends EsiClient {
     }
 
     @Override
+    default EsiResult<java.util.List<com.eveassist.esi.CharacterColony>> characterColonies(long eveCharacterId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    default EsiResult<java.util.List<com.eveassist.esi.ColonyPin>> characterColony(long eveCharacterId, long planetId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    default void forgetCharacterColonies(long eveCharacterId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     default void forgetCharacterNotifications(long eveCharacterId) {
         throw new UnsupportedOperationException();
     }

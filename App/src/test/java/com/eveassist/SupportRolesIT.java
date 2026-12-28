@@ -37,6 +37,8 @@ class SupportRolesIT {
             "project_quote", "project_costing", "project_trace",
             // analyses are an account's own choices, which the privacy statement does not cover yet either
             "analysis", "analysis_branch", "analysis_skill", "analysis_result", "analysis_mark",
+            // planetary colonies say where someone lives, and the privacy statement does not offer them to support
+            "planetary_fetch", "planetary_colony", "planetary_pin", "planetary_extractor_program",
             // a display colour; support has no use for it
             "holder_color");
 

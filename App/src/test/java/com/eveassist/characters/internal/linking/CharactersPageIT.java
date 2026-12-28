@@ -454,6 +454,24 @@ class CharactersPageIT extends IntegrationTest {
     }
 
     @Test
+    void asksBeforeTurningColonyTrackingOffBecauseItDeletes() throws Exception {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        mvc.perform(get("/characters").with(signedInAs(sub)))
+                .andExpect(content().string(not(containsString("id=\"turn-off-PLANETARY\""))));
+
+        features.turnOn(viewer.accountId(), Feature.PLANETARY);
+
+        var page = mvc.perform(get("/characters").with(signedInAs(sub))).andReturn().getResponse().getContentAsString();
+        assertThat(page).containsPattern("id=\"feature-PLANETARY\"[^>]*disabled")
+                .contains("id=\"turn-off-PLANETARY\"", "id=\"turn-off-confirm-PLANETARY\"", "action=\"/characters/features/PLANETARY\"");
+        // the question's form sends no "on", which is what turns a feature off
+        mvc.perform(post("/characters/features/PLANETARY").with(signedInAs(sub)).with(csrf()))
+                .andExpect(status().isSeeOther());
+        assertThat(features.turnedOn(viewer.accountId())).isEmpty();
+    }
+
+    @Test
     void refusesAnUnknownFeatureAndAMissingCsrfToken() throws Exception {
         var sub = newSub();
         viewerFor(sub);

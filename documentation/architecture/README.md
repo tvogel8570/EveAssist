@@ -115,7 +115,7 @@ Module boundaries inside the application are enforced (with Spring Modulith, see
 | `alerts` | Stored alerts, the SSE stream, job-finish and contract timers |
 | `watch` | Attack alerts to Slack: consent, rules, destinations, polling and sending (see [Attack watch](attack-watch.md), added 2026-12-13) |
 | `secrets` | The data key and the cipher for stored secrets (added 2026-12-13) |
-| `planetary` | Planetary industry: the product ranking and the system planner (see [Planetary industry](planetary.md), added 2026-12-25) |
+| `planetary` | Planetary industry: the product ranking, the system planner and colony tracking (see [Planetary industry](planetary.md), added 2026-12-25) |
 | `groups` | Phase 2: groups, membership, group roles and sharing |
 | `api` | Later: the external REST API's controllers, tokens and rate limits (see [External REST API](api.md)) |
 

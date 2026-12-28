@@ -30,6 +30,7 @@ public class CharacterService {
     private final CharacterRepository characters;
     private final FeatureRepository features;
     private final List<CharacterScopeSource> extraScopes;
+    private final List<com.eveassist.characters.FeatureDataOwner> featureData;
     private final TokenRevoker revoker;
     private final CharacterAccessTokens accessTokens;
     private final MembershipRepository memberships;
@@ -41,7 +42,8 @@ public class CharacterService {
 
     CharacterService(CharacterRepository characters, FeatureRepository features, TokenRevoker revoker,
             CharacterAccessTokens accessTokens, MembershipRepository memberships, com.eveassist.esi.EsiClient esi,
-            List<CharacterScopeSource> extraScopes) {
+            List<CharacterScopeSource> extraScopes, List<com.eveassist.characters.FeatureDataOwner> featureData) {
+        this.featureData = featureData;
         this.extraScopes = extraScopes;
         this.esi = esi;
         this.memberships = memberships;
@@ -99,6 +101,7 @@ public class CharacterService {
 
     private void turnOffFeatureAndDependents(Viewer viewer, Feature feature) {
         features.turnOff(viewer.accountId(), feature);
+        featureData.forEach(owner -> owner.turnedOff(viewer.accountId(), feature));
         for (var other : Feature.values()) {
             if (other.requires() == feature) {
                 turnOffFeatureAndDependents(viewer, other);

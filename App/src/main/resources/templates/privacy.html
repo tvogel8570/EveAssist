@@ -4,7 +4,7 @@
 <body>
 <main class="max-w-3xl mx-auto p-4 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:mt-8 [&_h2]:mb-2 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:ml-6 [&_ul]:mb-3 [&_li]:mb-1">
     <h1 class="text-2xl font-semibold mb-1">Privacy policy</h1>
-    <p class="text-sm opacity-70">Last updated 2026-12-26. EveAssist is an early preview, so this policy may change as it grows. We change the date above when it does.</p>
+    <p class="text-sm opacity-70">Last updated 2026-12-27. EveAssist is an early preview, so this policy may change as it grows. We change the date above when it does.</p>
 
     <h2 id="who">Who runs EveAssist</h2>
     <p><span th:text="${@siteInfo.operatorName}">The operator</span> runs EveAssist and decides what is stored and why. You can reach us at
@@ -32,12 +32,17 @@
         <li><strong>Attack alerts</strong>, only if you set them up. The destinations you add: their name and the Slack token you typed (<em>encrypted</em>,
             and never shown again). For a character you turned "notification alert" on for: when you turned it on and the rules you made (which
             notifications, which channel, whom to ping and your intro line). While the character has a rule, we then read its EVE notifications about every
-            ten minutes, also while you are signed out. For an alert about a structure we may also ask EVE for the structure's name. We use your permission
-            while you are signed out for nothing else. The notifications a rule asks for wait with
+            ten minutes, also while you are signed out. For an alert about a structure we may also ask EVE for the structure's name. The notifications a rule asks for wait with
             their text, which can name other players, their corporations and alliances, until Slack accepts the alert; after that we keep only the
             notification's number, type and time, so that we know it was sent. If Slack keeps refusing, we stop
             sending for that rule, but we go on reading and keeping the notifications it asks for until you start it again, delete it or turn the alert off. Turning the alert off deletes that character's rules and notifications at once.
             Your destinations stay until you delete them or your account.</li>
+        <li><strong>Planetary colonies</strong>, only if you turn "Track colonies" on. For each of your characters that granted the permission: each
+            colony's solar system, planet, planet type and size, when it last changed, and its buildings with what its factories make; and every extractor
+            program we read: its product, when it started and ends, its cycle, amount, heads and head radius. We read them from EVE about once an hour,
+            also while you are signed out. The programs build up into a history, because EVE only gives the current one. Turning "Track colonies" off deletes
+            all of it at once, as does removing the character or your account. Besides attack alerts, this is the only thing we use your permission for while
+            you are signed out.</li>
         <li><strong>Your plans</strong>: their names, products, quantities and the parts you buy, and the costs worked out from public market prices. A plan you archive is kept, marked as archived, like your other plans.</li>
         <li><strong>Your facilities and projects</strong>: the facility values you typed (the solar system it is in, its structure, rigs and services, taxes and cost indices); each project's products, settings, skill levels and prices; its
             quotes, including any buyer's name and note you type; and the costings and calculation records made for it. An archived project is kept.</li>
@@ -52,13 +57,13 @@
             the other details a browser sends. We use it only to notice and stop attacks on the site, never to follow what you do. The web server's error
             messages, which can also include the visitor's address, are kept in the same log.</li>
     </ul>
-    <p>We read EVE data only for characters you linked, with your consent through EVE's own sign-in, and all permissions we ask for are read-only:
-        EveAssist cannot act as your character. Public market and contract data is not about you and is shared by everyone.</p>
+    <p>We read EVE data only for characters you linked, with your consent through EVE's own sign-in, and all permissions we ask for are read-only
+        (EVE's name for the colony permission says "manage", but it only allows reading): EveAssist cannot act as your character. Public market and contract data is not about you and is shared by everyone.</p>
 
     <h2 id="support">When we look at your data to fix a problem</h2>
     <p>If something does not work for you, the operator may look at the data stored for your account to find out why: the account, the characters you
-        linked, the EVE data we fetched for them, and your plans, but not your attack alerts. We do this only to find and fix a problem, never to look at you, and we share nothing.
-        The login the operator uses for this cannot read your facilities, projects, quotes, project defaults or market analyses.</p>
+        linked, the EVE data we fetched for them, and your plans, but not your attack alerts or planetary colonies. We do this only to find and fix a problem, never to look at you, and we share nothing.
+        The login the operator uses for this cannot read your planetary colonies, facilities, projects, quotes, project defaults or market analyses.</p>
     <ul>
         <li><strong>Never readable by this access:</strong> the refresh tokens and the sign-in sessions. The login the operator uses for support cannot read them, so it
             cannot act as you in EveAssist or as your character at EVE. Our sign-in service's own database is out of its reach too.</li>
@@ -94,10 +99,10 @@
     <ul>
         <li><strong>See and take your data.</strong> On your <a class="link" th:href="@{/account}">account page</a>, "Download my data" gives you one JSON file with
             your account, your characters (never their tokens), the features you turned on, your plans, your facilities, your projects with their quotes, your
-            project defaults, your market analyses (their settings and the items you marked, not their results) and your attack alerts' rules and
+            project defaults, your market analyses (their settings and the items you marked, not their results), your extractor programs and your attack alerts' rules and
             destinations (never the Slack token or waiting notifications). It leaves out what is worked out from these (costings, calculation
-            records and results) and the EVE data we fetched for your characters (assets and the like): EVE holds that and we fetch it again whenever you
-            link a character.</li>
+            records and results) and the EVE data we fetched for your characters (assets, colonies as they are now and the like): EVE holds that and we fetch it
+            again.</li>
         <li><strong>Remove a character</strong> at any time on the Characters page. Its token is revoked at EVE and its stored data is deleted at once.</li>
         <li><strong>Delete your account</strong> on the same page. We revoke every saved token at EVE, delete the account with everything it holds, and delete your sign-in
             record. If our sign-in service cannot be reached at that moment, your data is still deleted, we say on the page that your sign-in record
