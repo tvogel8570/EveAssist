@@ -24,7 +24,7 @@ Slice C of planetary industry (colony tracking) is finished: PR #155 (collect) a
 1. Release to production by `documentation/runbooks/update-deployment.md`. The developer added the colony scope to the
    EVE developer applications.
 2. Compare the stored extractor programs with the planner's assumption of 10 P2 per hour (issue #151).
-3. Slice D: groups.
+3. Slice D is pending: it needs groups, which are not ready for implementation.
 
 Before PR #139 (`market-orders-collect`) merges: give its two migrations timestamps later than `20261228.0026`, or Flyway
 refuses to start wherever colony tracking was applied first. A dev database that already ran them then needs their tables

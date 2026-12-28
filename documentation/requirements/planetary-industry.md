@@ -12,7 +12,8 @@ system planner described here.
 
 The first two read nothing about a character: both use the SDE and public market history.
 
-Later, and not agreed: sharing plans in a group.
+**Pending, not ready for implementation:** allocation and yields across several accounts (slice D). It needs
+[groups](groups.md), which are not ready for implementation (the developer decided on 2026-12-27).
 
 ## Terms
 
