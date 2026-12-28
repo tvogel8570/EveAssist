@@ -8,9 +8,11 @@ system planner described here.
 1. **Ranking:** which PI products pay best in Jita after fees and customs tax, and how steady they are.
 2. **System planner:** which of them a system's planets can make, and how a number of pilots should split those planets.
 
-Neither reads anything about a character: both use the SDE and public market history.
+3. **Colony tracking:** what a user's own colonies are doing and how much they really yield (see below).
 
-Later, and not agreed: tracking a character's own colonies and yields, and sharing plans in a group.
+The first two read nothing about a character: both use the SDE and public market history.
+
+Later, and not agreed: sharing plans in a group.
 
 ## Terms
 
@@ -63,6 +65,27 @@ Later, and not agreed: tracking a character's own colonies and yields, and shari
   effort to set up and prices move while it produces. The limits of the two marks are the proposed ones, not measured.
 - **Nothing is saved.** The inputs are in the page address, so it can be bookmarked or shared.
 - The web server's access log does not keep the system from that address.
+
+## Colony tracking
+
+Brought into scope by the developer on 2026-12-27. Not built.
+
+- An account turns on **Track colonies**. It asks each character for `esi-planets.manage_planets.v1`, and every
+  character that granted it is read. It says that it reads while the user is signed out.
+- Colonies are read **also while the user is signed out**, because ESI keeps no past extractor programs: one replaced
+  between two reads is lost. This is a second exception to the rule in [ESI access and tokens](esi-access.md).
+- A Colonies page shows each character's colonies: extractors and when they expire, factories, how long each program
+  feeds the factories (for example 5.1 days from a 4 day program), and when the colony was last changed in the game.
+  Stored contents are not shown as current.
+- ESI gives a colony as it was at its owner's last change there, and the page says so. ESI's spec says it is
+  recalculated when the colony is viewed in the game, but on 2026-12-27 viewing an expired colony changed nothing and
+  only a submitted change did (one colony observed).
+- Every extractor program that was read is kept, so that real yield can be compared with what the planner assumes.
+  Programs are kept until the character or the account is deleted, or tracking is turned off.
+- **Turning tracking off deletes** the stored colonies and programs.
+- No alerts in the first release.
+- The developer chose the layout from [the mockup](../mockups/planetary-colonies.html) on 2026-12-27: **one table** of
+  every colony, the soonest expiry first.
 
 ## Layout
 
