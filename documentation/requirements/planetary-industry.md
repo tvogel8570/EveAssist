@@ -74,9 +74,12 @@ Brought into scope by the developer on 2026-12-27. Not built.
   character that granted it is read. It says that it reads while the user is signed out.
 - Colonies are read **also while the user is signed out**, because ESI keeps no past extractor programs: one replaced
   between two reads is lost. This is a second exception to the rule in [ESI access and tokens](esi-access.md).
-- A Colonies page shows each character's colonies: extractors and when they expire, factories, how old ESI's data is,
-  and whether extraction keeps the factories fed. ESI recalculates a colony only when its owner views it in the game,
-  and the page says so.
+- A Colonies page shows each character's colonies: extractors and when they expire, factories, how long each program
+  feeds the factories (for example 5.1 days from a 4 day program), and when the colony was last changed in the game.
+  Stored contents are not shown as current.
+- ESI gives a colony as it was at its owner's last change there, and the page says so. ESI's spec says it is
+  recalculated when the colony is viewed in the game, but on 2026-12-27 viewing an expired colony changed nothing and
+  only a submitted change did (one colony observed).
 - Every extractor program that was read is kept, so that real yield can be compared with what the planner assumes.
   Programs are kept until the character or the account is deleted, or tracking is turned off.
 - **Turning tracking off deletes** the stored colonies and programs.
