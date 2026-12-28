@@ -43,20 +43,30 @@
                 <span th:text="#{characters.features}">Features</span>
                 <span class="font-normal text-sm opacity-70" th:text="#{characters.features.note}">(they apply to all your characters)</span>
             </h2>
-            <label class="flex gap-3 items-start cursor-pointer" th:each="row : ${features}">
-                <input type="checkbox" class="toggle toggle-primary mt-1" name="on" value="true"
-                       th:id="'feature-' + ${row.feature.name()}" th:checked="${row.on}"
-                       th:attr="hx-post=@{/characters/features/{feature}(feature=${row.feature.name()})}"
-                       hx-trigger="change" hx-swap="none" hx-sync="this:replace">
-                <span>
-                    <strong th:text="#{'feature.' + ${row.feature.name()}}">Feature</strong><br>
-                    <span class="text-sm opacity-70" th:text="#{'feature.' + ${row.feature.name()} + '.what'}">What it does</span><br>
-                    <span class="text-xs opacity-60">
-                        <span th:text="#{characters.asks}">Asks EVE for:</span>
-                        <span th:each="scope, it : ${row.scopes}"><code th:text="${scope}">scope</code><span th:unless="${it.last}">, </span></span>
+            <div th:each="row : ${features}">
+                <label class="flex gap-3 items-start cursor-pointer">
+                    <input type="checkbox" class="toggle toggle-primary mt-1" name="on" value="true"
+                           th:id="'feature-' + ${row.feature.name()}" th:checked="${row.on}" th:disabled="${row.asksFirst}"
+                           th:attr="hx-post=@{/characters/features/{feature}(feature=${row.feature.name()})}"
+                           hx-trigger="change" hx-swap="none" hx-sync="this:replace">
+                    <span>
+                        <strong th:text="#{'feature.' + ${row.feature.name()}}">Feature</strong><br>
+                        <span class="text-sm opacity-70" th:text="#{'feature.' + ${row.feature.name()} + '.what'}">What it does</span><br>
+                        <span class="text-xs opacity-60">
+                            <span th:text="#{characters.asks}">Asks EVE for:</span>
+                            <span th:each="scope, it : ${row.scopes}"><code th:text="${scope}">scope</code><span th:unless="${it.last}">, </span></span>
+                        </span>
                     </span>
-                </span>
-            </label>
+                </label>
+                <details class="dropdown ml-14 mt-1" data-autoclose th:if="${row.asksFirst}">
+                    <summary class="btn btn-ghost btn-xs text-error" th:id="'turn-off-' + ${row.feature.name()}" th:text="#{characters.turnOff}">Turn off</summary>
+                    <form class="dropdown-content card bg-base-300 shadow z-30 w-72 p-3 gap-2" method="post"
+                          th:action="@{/characters/features/{feature}(feature=${row.feature.name()})}">
+                        <p class="text-sm" th:text="#{'characters.turnOff.' + ${row.feature.name()}}">Turn it off?</p>
+                        <div th:replace="~{fragments/confirm :: buttons(#{characters.turnOff.yes}, 'turn-off-confirm-' + ${row.feature.name()}, 'btn-error', null)}"></div>
+                    </form>
+                </details>
+            </div>
         </div>
     </section>
 

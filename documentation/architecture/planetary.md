@@ -5,8 +5,9 @@ Status: **proposed**. The product ranking and the system planner are built. This
 
 ## Module
 
-`planetary`, depending on `identity`, `sde` and `market`. It has calculations of its own, so it is layered:
-`internal/domain`, `internal/application` and `internal/web`. It stores nothing.
+`planetary`, depending on `identity`, `characters`, `esi`, `sde`, `market` and `logging`. It has calculations of its
+own, so it is layered: `internal/domain`, `internal/application` and `internal/web`. The ranking and the planner store
+nothing. Colony tracking adds `internal/background` and `internal/persistence`.
 
 It is not part of `industry`, which is about blueprints, plans and projects.
 
@@ -62,3 +63,22 @@ a message and the usual fees.
 
 `GET /planetary/planner` has the system and every input in its address. A search lists systems as links. Nothing is saved.
 Input that is out of range gets a message and no plan.
+
+## Colony tracking
+
+The collection is built. The page that shows it is not.
+
+- The account turns on `Feature.PLANETARY` ("Track colonies"). `ColonySchedule` looks every 5 minutes, and
+  `ColonyPoller` reads each tracked character that is due: hourly, or 10 minutes after a failure. It reads with nobody
+  signed in (see [Work with no signed-in person](code-structure.md#work-with-no-signed-in-person)).
+- One character costs the colony list and one call a colony, at most 7, in the `char-industry` rate group.
+- Only the list is stored in `esi_cache`. A colony's route is asked without an `ETag`, because its cache key would name
+  the planet beside the character in a table that support can read. The hourly schedule keeps calls behind ESI's
+  10 minute cache.
+- `planetary_fetch` has one row a character, and the other tables cascade from it. `planetary_pin` is replaced at each
+  read. `planetary_extractor_program` has one row for each start of each extractor (`install_time`) and stays when the
+  colony is gone. Contents, links, routes and positions are not stored.
+- Turning the feature off deletes the account's rows at once (`characters.FeatureDataOwner`), and each run deletes what
+  belongs to no tracked character, which covers a read that finished just after.
+- The export holds the extractor programs. Support can read none of these tables.
+- No log line names a system or a planet.

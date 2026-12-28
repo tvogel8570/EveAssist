@@ -42,6 +42,11 @@ class CharactersController {
 
     /** A feature as the page shows it. The scopes are listed on the page, so the user sees what is asked for. */
     record FeatureRow(Feature feature, boolean on, List<String> scopes) {
+
+        /** Turning it off deletes data, so the page asks first. */
+        public boolean asksFirst() {
+            return on && feature.deletesDataWhenOff();
+        }
     }
 
     @GetMapping("/characters")
