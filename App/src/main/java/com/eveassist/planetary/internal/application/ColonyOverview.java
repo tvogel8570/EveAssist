@@ -6,7 +6,7 @@ import com.eveassist.characters.LinkedCharacters;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.identity.Viewer;
 import com.eveassist.planetary.internal.domain.Extraction;
-import com.eveassist.planetary.internal.domain.NextProgram;
+import com.eveassist.planetary.internal.domain.Shortfall;
 import com.eveassist.planetary.internal.persistence.ColonyRepository;
 import com.eveassist.sde.PlanetarySchematic;
 import com.eveassist.sde.SdeService;
@@ -66,8 +66,8 @@ public class ColonyOverview {
         }
     }
 
-    /** What the next program of one raw resource has to give, and the units of it already held, processed or not. */
-    public record Next(String resource, long units, long stored) {
+    /** A raw resource that runs out before the restart: the units missing, and those held, processed or not. */
+    public record Shortage(String resource, long units, long stored) {
     }
 
     /**
@@ -76,7 +76,7 @@ public class ColonyOverview {
      */
     public record Colony(String character, String system, String planet, String planetType, List<Extractor> extractors,
             List<Factories> factories, long factoryCount, LocalDate lastCycled, Fed fed, Instant changed,
-            Span changedAgo, List<Next> next) {
+            Span changedAgo, List<Shortage> shortages) {
 
         private Instant firstExpiry() {
             return extractors.stream().map(Extractor::expires).filter(Objects::nonNull)
@@ -217,7 +217,7 @@ public class ColonyOverview {
                 sde.celestialName(colony.planetId()).orElse(String.valueOf(colony.planetId())), colony.planetType(),
                 extractors, factories, bySchematic.values().stream().mapToLong(Long::longValue).sum(), lastCycled,
                 fed(running, bySchematic, recipes), colony.lastUpdate(), Span.between(colony.lastUpdate(), now),
-                next(running, bySchematic, recipes, stored, colony.lastUpdate()));
+                shortages(running, bySchematic, recipes, stored, colony.lastUpdate()));
     }
 
     private static long total(ColonyRepository.Pin pin) {
@@ -263,32 +263,40 @@ public class ColonyOverview {
         return anHour;
     }
 
-    /** For each raw resource the factories use. What was stored is as of when ESI last worked the colony out. */
-    private List<Next> next(List<ColonyRepository.Pin> running, Map<Integer, Long> factories,
+    /**
+     * The raw resources the factories use that run out before the restart, including one nothing extracts. What was
+     * stored is as of when ESI last worked the colony out.
+     */
+    private List<Shortage> shortages(List<ColonyRepository.Pin> running, Map<Integer, Long> factories,
             Map<Integer, PlanetarySchematic> recipes, Map<Integer, Long> stored, Instant worked) {
-        var result = new ArrayList<Next>();
-        for (var resource : running.stream().collect(Collectors.groupingBy(ColonyRepository.Pin::productTypeId))
-                .entrySet()) {
-            double anHour = takenAnHour(resource.getKey(), factories, recipes);
-            if (anHour == 0) {
-                continue;
-            }
-            long held = stored.getOrDefault(resource.getKey(), 0L);
+        var commodities = sde.planetaryCommodities();
+        var used = factories.keySet().stream().filter(recipes::containsKey)
+                .flatMap(id -> recipes.get(id).inputs().stream()).map(input -> input.material())
+                .filter(type -> commodities.containsKey(type) && commodities.get(type).tier() == 0)
+                .map(TypeId::value).collect(Collectors.toSet());
+        // the extractors are restarted together; once that is overdue, ask whether what is left covers another run
+        var restart = running.stream().map(ColonyRepository.Pin::installed).max(Comparator.naturalOrder())
+                .map(installed -> installed.plus(RUN)).filter(at -> at.isAfter(worked)).orElse(worked.plus(RUN));
+        var hours = Duration.between(worked, restart).toSeconds() / 3600.0;
+        var result = new ArrayList<Shortage>();
+        for (int resource : used) {
+            long held = stored.getOrDefault(resource, 0L);
             // what has already been made of it counts as the raw resource that went into it
             for (var recipe : recipes.values()) {
                 if (factories.containsKey(recipe.id()) && recipe.inputs().size() == 1
-                        && recipe.inputs().getFirst().material().value() == resource.getKey()) {
+                        && recipe.inputs().getFirst().material().value() == resource) {
                     held += stored.getOrDefault(recipe.output().value(), 0L) * recipe.inputs().getFirst().quantity()
                             / recipe.quantity();
                 }
             }
-            long toCome = resource.getValue().stream().mapToLong(pin -> total(pin) - totalBy(pin, worked)).sum();
-            var restart = resource.getValue().stream().map(ColonyRepository.Pin::installed)
-                    .max(Comparator.naturalOrder()).orElseThrow().plus(RUN);
-            result.add(new Next(name(new TypeId(resource.getKey())), NextProgram.units(anHour,
-                    RUN.toHours(), held, toCome, Duration.between(worked, restart).toSeconds() / 3600.0), held));
+            long toCome = running.stream().filter(pin -> pin.productTypeId() == resource)
+                    .mapToLong(pin -> total(pin) - totalBy(pin, worked)).sum();
+            long missing = Shortfall.units(takenAnHour(resource, factories, recipes), hours, held, toCome);
+            if (missing > 0) {
+                result.add(new Shortage(name(new TypeId(resource)), missing, held));
+            }
         }
-        result.sort(Comparator.comparing(Next::resource));
+        result.sort(Comparator.comparing(Shortage::resource));
         return result;
     }
 

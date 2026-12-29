@@ -90,22 +90,31 @@ class ColoniesPageIT extends IntegrationTest {
                 .doesNotContain("??");
     }
 
-    @Test
-    void saysWhatTheNextProgramHasToGiveLessWhatWillBeLeft() throws Exception {
-        var sub = tracked("Sample Planner");
+    /** The colony worked out as its program started, holding this much ore and 2,000 of what it is made into. */
+    private String holding(String name, long ore) throws Exception {
+        var sub = tracked(name);
         var character = characterOf(sub);
-        // worked out after the program ended, with 1,000,000 of the ore and 2,000 of what it is made into
         jdbc.sql("""
-                UPDATE planetary_pin SET install_time = now() - interval '5 days', expiry_time = now() - interval '1 day'
-                WHERE character_id = ? AND pin_id = 1""").param(character).update();
-        jdbc.sql("UPDATE planetary_colony SET last_update = now() WHERE character_id = ?").param(character).update();
+                UPDATE planetary_colony SET last_update =
+                    (SELECT install_time FROM planetary_pin WHERE character_id = ? AND pin_id = 1)
+                WHERE character_id = ? AND planet_id = 40000001""").params(character, character).update();
         jdbc.sql("""
                 INSERT INTO planetary_pin_content (character_id, planet_id, pin_id, type_id, amount)
-                VALUES (?, 40000001, 2, 980001, 1000000), (?, 40000001, 3, 980011, 2000)""")
-                .params(character, character).update();
+                VALUES (?, 40000001, 2, 980001, ?), (?, 40000001, 3, 980011, 2000)""")
+                .params(character, ore, character).update();
+        return page(sub);
+    }
 
-        // 24,000 an hour for 120 hours and 2% to spare is 2,937,600, less 1,300,000 held
-        assertThat(page(sub)).contains("Test Raw Ore: 1,638,000");
+    // four factories take 24,000 an hour, 2,880,000 over five days, and the program gives 1,619,153
+
+    @Test
+    void namesAResourceThatRunsOutBeforeTheRestartAndByHowMuch() throws Exception {
+        assertThat(holding("Sample Short", 700_000)).contains("Test Raw Ore: 261,000");
+    }
+
+    @Test
+    void saysNothingOfAResourceThereIsEnoughOf() throws Exception {
+        assertThat(holding("Sample Stocked", 1_000_000)).contains("Sample Stocked").doesNotContain("Test Raw Ore: ");
     }
 
     @Test

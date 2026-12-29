@@ -52,7 +52,7 @@
                 </form>
             </div>
         </details>
-        <p class="text-sm opacity-70" th:text="#{planetary.colonies.next.how}">Next program.</p>
+        <p class="text-sm opacity-70" th:text="#{planetary.colonies.short.how}">Short before restart.</p>
         <p class="text-sm opacity-70 mb-2" th:text="#{planetary.colonies.asOf}">As of your last change.</p>
         <div class="overflow-x-auto">
             <table id="colonies" class="table table-sm">
@@ -60,7 +60,7 @@
                     <th th:text="#{planetary.colonies.expires}">Expires</th><th th:text="#{planetary.colonies.character}">Character</th>
                     <th th:text="#{planetary.colonies.planet}">Planet</th><th th:text="#{planetary.colonies.extracting}">Extracting</th>
                     <th th:text="#{planetary.colonies.factories}">Factories</th><th th:text="#{planetary.colonies.fed}">Feeds factories</th>
-                    <th th:text="#{planetary.colonies.next}">Next program</th><th th:text="#{planetary.colonies.changed}">Last changed in game</th>
+                    <th th:text="#{planetary.colonies.short}">Short before restart</th><th th:text="#{planetary.colonies.changed}">Last changed in game</th>
                 </tr></thead>
                 <tbody>
                 <tr th:each="colony : ${page.colonies}" class="align-top">
@@ -94,8 +94,8 @@
                         </th:block>
                     </td>
                     <td class="whitespace-nowrap">
-                        <div th:each="line : ${colony.next}" th:title="#{planetary.colonies.next.held(${#numbers.formatInteger(line.stored, 1, 'DEFAULT')})}"
-                             th:text="#{planetary.colonies.next.line(${line.resource}, ${#numbers.formatInteger(line.units, 1, 'DEFAULT')})}">Resource</div>
+                        <div class="text-warning" th:each="line : ${colony.shortages}" th:title="#{planetary.colonies.short.held(${#numbers.formatInteger(line.stored, 1, 'DEFAULT')})}"
+                             th:text="#{planetary.colonies.short.line(${line.resource}, ${#numbers.formatInteger(line.units, 1, 'DEFAULT')})}">Resource</div>
                     </td>
                     <td class="whitespace-nowrap opacity-70" th:title="${colony.changed.toString()}"
                         th:text="#{planetary.colonies.ago(${colony.changedAgo.days}, ${colony.changedAgo.hours})}">1 d ago</td>
