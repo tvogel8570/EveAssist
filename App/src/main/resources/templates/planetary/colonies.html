@@ -32,6 +32,27 @@
             <span th:text="#{planetary.colonies.failed(${#strings.listJoin(page.failed, ', ')})}">Failed</span>
             <button th:replace="~{fragments/dismiss :: close}"></button>
         </div>
+        <div id="colonies-reading" class="alert alert-info mb-3" th:if="${reading != null}"
+             th:attr="hx-get=@{/planetary/colonies(reading=${reading.characterId},since=${since})}"
+             hx-trigger="load delay:3s" hx-target="main" hx-select="main" hx-swap="outerHTML">
+            <span class="loading loading-spinner loading-sm"></span>
+            <span th:text="#{planetary.colonies.reading(${reading.character})}">Reading</span>
+            <button th:replace="~{fragments/dismiss :: close}"></button>
+        </div>
+        <details id="colonies-reads" class="mb-3" th:unless="${page.readings.isEmpty()}" open>
+            <summary class="cursor-pointer text-sm" th:text="#{planetary.colonies.reads}">Read from EVE</summary>
+            <p class="text-xs opacity-60 my-1" th:text="#{planetary.colonies.reads.how}">Open the colony in game first.</p>
+            <div class="flex flex-wrap gap-2">
+                <form th:each="read : ${page.readings}" method="post" th:action="@{/planetary/colonies/refresh}"
+                      class="flex items-center gap-2 bg-base-200 rounded px-2 py-1 text-sm">
+                    <input type="hidden" name="character" th:value="${read.characterId}">
+                    <span th:text="${read.character}">Character</span>
+                    <span class="opacity-60" th:if="${read.minutesAgo != null}" th:text="#{planetary.colonies.reads.ago(${read.minutesAgo})}">0 min ago</span>
+                    <button class="btn btn-xs" type="submit" th:disabled="${!read.mayRefresh}" th:text="#{planetary.colonies.reads.refresh}">Refresh</button>
+                </form>
+            </div>
+        </details>
+        <p class="text-sm opacity-70" th:text="#{planetary.colonies.short.how}">Short before restart.</p>
         <p class="text-sm opacity-70 mb-2" th:text="#{planetary.colonies.asOf}">As of your last change.</p>
         <div class="overflow-x-auto">
             <table id="colonies" class="table table-sm">
@@ -39,7 +60,7 @@
                     <th th:text="#{planetary.colonies.expires}">Expires</th><th th:text="#{planetary.colonies.character}">Character</th>
                     <th th:text="#{planetary.colonies.planet}">Planet</th><th th:text="#{planetary.colonies.extracting}">Extracting</th>
                     <th th:text="#{planetary.colonies.factories}">Factories</th><th th:text="#{planetary.colonies.fed}">Feeds factories</th>
-                    <th th:text="#{planetary.colonies.changed}">Last changed in game</th>
+                    <th th:text="#{planetary.colonies.short}">Short before restart</th><th th:text="#{planetary.colonies.changed}">Last changed in game</th>
                 </tr></thead>
                 <tbody>
                 <tr th:each="colony : ${page.colonies}" class="align-top">
@@ -71,6 +92,10 @@
                             <span th:classappend="${colony.fed.runsDry} ? 'text-warning' : 'text-success'" th:text="#{planetary.colonies.fedDays(${#numbers.formatDecimal(colony.fed.days, 1, 1)})}">0 d</span>
                             <span class="opacity-60" th:text="#{planetary.colonies.ofProgram(${#numbers.formatDecimal(colony.fed.programDays, 1, 1)})}">of 0 d</span>
                         </th:block>
+                    </td>
+                    <td class="whitespace-nowrap">
+                        <div class="text-warning" th:each="line : ${colony.shortages}" th:title="#{planetary.colonies.short.held(${#numbers.formatInteger(line.stored, 1, 'DEFAULT')})}"
+                             th:text="#{planetary.colonies.short.line(${line.resource}, ${#numbers.formatInteger(line.units, 1, 'DEFAULT')})}">Resource</div>
                     </td>
                     <td class="whitespace-nowrap opacity-70" th:title="${colony.changed.toString()}"
                         th:text="#{planetary.colonies.ago(${colony.changedAgo.days}, ${colony.changedAgo.hours})}">1 d ago</td>

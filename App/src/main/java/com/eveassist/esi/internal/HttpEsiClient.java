@@ -346,7 +346,10 @@ class HttpEsiClient implements EsiClient {
         return new ColonyPin(pin.pinId(), pin.typeId(), schematic, pin.lastCycleStart(), pin.installTime(),
                 pin.expiryTime(), details == null ? null : new ColonyPin.Extractor(details.productTypeId(),
                         details.cycleTime(), details.qtyPerCycle(),
-                        details.heads() == null ? 0 : details.heads().size(), details.headRadius()));
+                        details.heads() == null ? List.of() : details.heads().stream()
+                                .map(head -> new ColonyPin.Head(head.headId(), head.latitude(), head.longitude())).toList(),
+                        details.headRadius()), pin.contents() == null ? List.of() : pin.contents().stream()
+                        .map(content -> new ColonyPin.Content(content.typeId(), content.amount())).toList());
     }
 
     @Override
@@ -939,7 +942,12 @@ class HttpEsiClient implements EsiClient {
             @JsonProperty("last_cycle_start") Instant lastCycleStart,
             @JsonProperty("install_time") Instant installTime,
             @JsonProperty("expiry_time") Instant expiryTime,
-            @JsonProperty("extractor_details") EsiExtractor extractor) {
+            @JsonProperty("extractor_details") EsiExtractor extractor,
+            @JsonProperty("contents") List<EsiContent> contents) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiContent(@JsonProperty("type_id") int typeId, @JsonProperty("amount") long amount) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -952,7 +960,14 @@ class HttpEsiClient implements EsiClient {
             @JsonProperty("cycle_time") Integer cycleTime,
             @JsonProperty("qty_per_cycle") Integer qtyPerCycle,
             @JsonProperty("head_radius") Double headRadius,
-            @JsonProperty("heads") List<Object> heads) {
+            @JsonProperty("heads") List<EsiHead> heads) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiHead(
+            @JsonProperty("head_id") int headId,
+            @JsonProperty("latitude") double latitude,
+            @JsonProperty("longitude") double longitude) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

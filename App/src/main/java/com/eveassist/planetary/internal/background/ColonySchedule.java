@@ -1,7 +1,9 @@
 package com.eveassist.planetary.internal.background;
 
+import com.eveassist.planetary.internal.application.ColonyReadAsked;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
@@ -24,5 +26,11 @@ class ColonySchedule {
             fixedDelayString = "${eveassist.planetary.check-every:PT5M}")
     void run() {
         Thread.ofVirtual().name("colony-poller").start(poller::pollDue);
+    }
+
+    /** A user asked for a read now. A run already going leaves it for the next look. */
+    @EventListener
+    void on(ColonyReadAsked asked) {
+        run();
     }
 }

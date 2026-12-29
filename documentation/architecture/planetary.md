@@ -78,12 +78,20 @@ resource that runs out first, against what that colony's factories take of it.
   `ColonyPoller` reads each tracked character that is due: hourly, or 10 minutes after a failure. It reads with nobody
   signed in (see [Work with no signed-in person](code-structure.md#work-with-no-signed-in-person)).
 - One character costs the colony list and one call a colony, at most 7, in the `char-industry` rate group.
+- A character can also be read on request (`POST /planetary/colonies/refresh`): it is made due and
+  `ColonyReadAsked` starts the reader at once. Not within 10 minutes of its last complete read, which
+  `list_read_at` records whether or not anything changed. A request during a run waits for the next look.
 - Only the list is stored in `esi_cache`. A colony's route is asked without an `ETag`, because its cache key would name
-  the planet beside the character in a table that support can read. The hourly schedule keeps calls behind ESI's
+  the planet beside the character in a table that support can read. The hourly schedule and the 10 minutes above keep calls behind ESI's
   10 minute cache.
 - `planetary_fetch` has one row a character, and the other tables cascade from it. `planetary_pin` is replaced at each
   read. `planetary_extractor_program` has one row for each start of each extractor (`install_time`) and stays when the
-  colony is gone. Contents, links, routes and positions are not stored.
+  colony is gone. `planetary_extractor_head` holds where each head of a program was, as last read, and goes with
+  its program. `planetary_pin_content` holds what each building held, replaced with the buildings. Links, routes and
+  building positions are not stored.
+- The page also names a raw resource that runs out before the extractors are restarted, with the units missing
+  (`domain.Shortfall`), for a restart 5 days after the last. A resource the factories use and nothing extracts counts.
+  It takes the contents to be as of the colony's `last_update`, which has not been checked against the game.
 - Turning the feature off deletes the account's rows at once (`characters.FeatureDataOwner`), and each run deletes what
   belongs to no tracked character, which covers a read that finished just after.
 - The export holds the extractor programs. Support can read none of these tables.

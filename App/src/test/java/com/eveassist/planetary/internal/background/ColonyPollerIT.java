@@ -67,8 +67,10 @@ class ColonyPollerIT extends IntegrationTest {
     private void esiHasExtractor(Instant installed, int quantity) {
         esi.colony(eveId, PLANET, EsiResult.updated(List.of(
                 new ColonyPin(1, 2848, null, installed, installed, installed.plus(4, ChronoUnit.DAYS),
-                        new ColonyPin.Extractor(2308, 3600, quantity, 5, 0.02)),
-                new ColonyPin(2, 2471, 129, installed, null, null, null)), Instant.now()));
+                        new ColonyPin.Extractor(2308, 3600, quantity,
+                                List.of(new ColonyPin.Head(0, 1.65, 0.95), new ColonyPin.Head(1, 1.74, 1.01)), 0.02), List.of()),
+                new ColonyPin(2, 2471, 129, installed, null, null, null,
+                        List.of(new ColonyPin.Content(2308, 4200)))), Instant.now()));
     }
 
     private void pollAgain() {
@@ -88,6 +90,25 @@ class ColonyPollerIT extends IntegrationTest {
         assertThat(count("planetary_colony")).isEqualTo(1);
         assertThat(count("planetary_pin")).isEqualTo(2);
         assertThat(count("planetary_extractor_program")).isEqualTo(1);
+    }
+
+    @Test
+    void keepsWhereEachHeadOfAProgramWasAndReadingAgainDoesNotAddMore() {
+        poller.pollDue();
+        pollAgain();
+
+        assertThat(jdbc.sql("""
+                SELECT latitude FROM planetary_extractor_head WHERE character_id = ? ORDER BY head_id""")
+                .param(character).query(Double.class).list()).containsExactly(1.65, 1.74);
+    }
+
+    @Test
+    void keepsWhatABuildingHoldsAsLastRead() {
+        poller.pollDue();
+        pollAgain();
+
+        assertThat(jdbc.sql("SELECT amount FROM planetary_pin_content WHERE character_id = ?").param(character)
+                .query(Long.class).list()).containsExactly(4200L);
     }
 
     @Test
@@ -124,6 +145,19 @@ class ColonyPollerIT extends IntegrationTest {
     }
 
     @Test
+    void anUnchangedReadCountsAsARead() {
+        poller.pollDue();
+        jdbc.sql("UPDATE planetary_fetch SET list_read_at = now() - interval '1 hour' WHERE character_id = ?")
+                .param(character).update();
+        esi.colonies(eveId, EsiResult.unchanged(Instant.now()));
+        pollAgain();
+
+        assertThat(jdbc.sql("""
+                SELECT list_read_at > now() - interval '1 minute' FROM planetary_fetch WHERE character_id = ?""")
+                .param(character).query(Boolean.class).single()).isTrue();
+    }
+
+    @Test
     void aCharacterIsNotAskedAgainBeforeItIsDue() {
         poller.pollDue();
         poller.pollDue();
@@ -152,6 +186,7 @@ class ColonyPollerIT extends IntegrationTest {
         assertThat(count("planetary_fetch")).isZero();
         assertThat(count("planetary_colony")).isZero();
         assertThat(count("planetary_extractor_program")).isZero();
+        assertThat(count("planetary_extractor_head")).isZero();
     }
 
     @Test
@@ -170,7 +205,7 @@ class ColonyPollerIT extends IntegrationTest {
 
         var mine = accountData.export(accounts.findByKeycloakSub(sub()).orElseThrow()).get("extractorPrograms");
 
-        assertThat(mine.toString()).contains("Colony Alt", "9897", "2026-12-27T23:48:38Z");
+        assertThat(mine.toString()).contains("Colony Alt", "9897", "2026-12-27T23:48:38Z", "headPositions", "1.74");
     }
 
     private String sub() {

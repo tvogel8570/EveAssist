@@ -117,6 +117,7 @@ public class ColonyPoller {
             giveUp(id, problem);
             return;
         }
+        colonies.markRead(id, clock.instant());
         colonies.finish(id, clock.instant().plus(every), null);
     }
 

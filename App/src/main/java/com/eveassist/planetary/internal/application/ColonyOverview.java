@@ -6,6 +6,7 @@ import com.eveassist.characters.LinkedCharacters;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.identity.Viewer;
 import com.eveassist.planetary.internal.domain.Extraction;
+import com.eveassist.planetary.internal.domain.Shortfall;
 import com.eveassist.planetary.internal.persistence.ColonyRepository;
 import com.eveassist.sde.PlanetarySchematic;
 import com.eveassist.sde.SdeService;
@@ -23,6 +24,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 /** What a viewer's colonies are doing, as ESI last showed them. */
@@ -32,6 +34,8 @@ public class ColonyOverview {
     /** ESI's own cache time for colonies. */
     private static final Duration CACHE_TIME = Duration.ofMinutes(10);
     private static final Duration SOON = Duration.ofDays(1);
+    /** From one restart of the extractors to the next. */
+    private static final Duration RUN = Duration.ofDays(5);
 
     /** A length of time in whole days and hours. */
     public record Span(long days, long hours) {
@@ -62,13 +66,17 @@ public class ColonyOverview {
         }
     }
 
+    /** A raw resource that runs out before the restart: the units missing, and those held, processed or not. */
+    public record Shortage(String resource, long units, long stored) {
+    }
+
     /**
      * One colony. {@code lastCycled} is when a factory of it last began a cycle, for a colony with no extractor, and
      * {@code fed} is null where no factory uses what is extracted.
      */
     public record Colony(String character, String system, String planet, String planetType, List<Extractor> extractors,
             List<Factories> factories, long factoryCount, LocalDate lastCycled, Fed fed, Instant changed,
-            Span changedAgo) {
+            Span changedAgo, List<Shortage> shortages) {
 
         private Instant firstExpiry() {
             return extractors.stream().map(Extractor::expires).filter(Objects::nonNull)
@@ -77,12 +85,20 @@ public class ColonyOverview {
     }
 
     /**
+     * When a character was last read. {@code minutesAgo} is null while its last read has a problem, and
+     * {@code mayRefresh} is false inside ESI's cache time.
+     */
+    public record Reading(UUID characterId, String character, Long minutesAgo, boolean mayRefresh, Instant readAt) {
+    }
+
+    /**
      * @param withoutPermission characters that have not granted the planets permission, or need authorizing again
      * @param waiting           characters not read yet
      * @param failed            characters whose last read did not get everything
      */
     public record Page(boolean on, List<Colony> colonies, long expired, long soon,
-            List<LinkedCharacter> withoutPermission, List<String> waiting, List<String> failed) {
+            List<LinkedCharacter> withoutPermission, List<String> waiting, List<String> failed,
+            List<Reading> readings) {
     }
 
     private final ColonyRepository repository;
@@ -90,7 +106,11 @@ public class ColonyOverview {
     private final SdeService sde;
     private final Clock clock = Clock.systemUTC();
 
-    ColonyOverview(ColonyRepository repository, LinkedCharacters characters, SdeService sde) {
+    private final ApplicationEventPublisher events;
+
+    ColonyOverview(ColonyRepository repository, LinkedCharacters characters, SdeService sde,
+            ApplicationEventPublisher events) {
+        this.events = events;
         this.repository = repository;
         this.characters = characters;
         this.sde = sde;
@@ -99,7 +119,7 @@ public class ColonyOverview {
     /** Also asks for a fresh read, which the background task makes when it next looks. */
     public Page of(Viewer viewer) {
         if (!characters.featuresOn(viewer).contains(Feature.PLANETARY)) {
-            return new Page(false, List.of(), 0, 0, List.of(), List.of(), List.of());
+            return new Page(false, List.of(), 0, 0, List.of(), List.of(), List.of(), List.of());
         }
         var now = clock.instant();
         repository.queueRead(viewer, now.minus(CACHE_TIME));
@@ -121,6 +141,9 @@ public class ColonyOverview {
         }
         var pins = repository.pins(viewer).stream()
                 .collect(Collectors.groupingBy(pin -> new At(pin.characterId(), pin.planetId())));
+        var stored = repository.stored(viewer).stream()
+                .collect(Collectors.groupingBy(row -> new At(row.characterId(), row.planetId()),
+                        Collectors.toMap(ColonyRepository.Stored::typeId, ColonyRepository.Stored::amount)));
         var colonies = new ArrayList<Colony>();
         for (var colony : repository.colonies(viewer)) {
             var name = names.get(colony.characterId());
@@ -128,17 +151,42 @@ public class ColonyOverview {
                 continue;
             }
             colonies.add(colony(name, colony,
-                    pins.getOrDefault(new At(colony.characterId(), colony.planetId()), List.of()), recipes, now));
+                    pins.getOrDefault(new At(colony.characterId(), colony.planetId()), List.of()), recipes,
+                    stored.getOrDefault(new At(colony.characterId(), colony.planetId()), Map.of()), now));
         }
         colonies.sort(Comparator.comparing(Colony::firstExpiry).thenComparing(Colony::character)
                 .thenComparing(Colony::planet));
         var extractors = colonies.stream().flatMap(colony -> colony.extractors().stream()).toList();
         return new Page(true, colonies, extractors.stream().filter(Extractor::expired).count(),
-                extractors.stream().filter(Extractor::soon).count(), lacking, waiting, failed);
+                extractors.stream().filter(Extractor::soon).count(), lacking, waiting, failed,
+                readings(all.stream().filter(character -> !lacking.contains(character)).toList(), reads, now));
+    }
+
+    /** Asks for one character to be read now. Does nothing when it may not be yet. */
+    public void refresh(Viewer viewer, UUID characterId) {
+        var now = clock.instant();
+        if (characters.featuresOn(viewer).contains(Feature.PLANETARY)
+                && repository.queueRead(viewer, characterId, now, now.minus(CACHE_TIME))) {
+            events.publishEvent(new ColonyReadAsked());
+        }
+    }
+
+    private static List<Reading> readings(List<LinkedCharacter> readable, Map<UUID, ColonyRepository.Read> reads,
+            Instant now) {
+        return readable.stream()
+                .filter(character -> reads.containsKey(character.id()) && reads.get(character.id()).listed())
+                .map(character -> {
+                    var read = reads.get(character.id());
+                    var fine = read.problem() == null;
+                    return new Reading(character.id(), character.name(),
+                            fine ? Duration.between(read.readAt(), now).toMinutes() : null,
+                            fine && read.readAt().isBefore(now.minus(CACHE_TIME)), read.readAt());
+                })
+                .sorted(Comparator.comparing(Reading::character, String.CASE_INSENSITIVE_ORDER)).toList();
     }
 
     private Colony colony(String character, ColonyRepository.Colony colony, List<ColonyRepository.Pin> pins,
-            Map<Integer, PlanetarySchematic> recipes, Instant now) {
+            Map<Integer, PlanetarySchematic> recipes, Map<Integer, Long> stored, Instant now) {
         var running = pins.stream().filter(pin -> pin.productTypeId() != null && pin.cycleSeconds() != null
                 && pin.quantityPerCycle() != null && pin.installed() != null && pin.expires() != null).toList();
         var extractors = new ArrayList<Extractor>();
@@ -168,7 +216,8 @@ public class ColonyOverview {
                         .orElse(String.valueOf(colony.solarSystemId())),
                 sde.celestialName(colony.planetId()).orElse(String.valueOf(colony.planetId())), colony.planetType(),
                 extractors, factories, bySchematic.values().stream().mapToLong(Long::longValue).sum(), lastCycled,
-                fed(running, bySchematic, recipes), colony.lastUpdate(), Span.between(colony.lastUpdate(), now));
+                fed(running, bySchematic, recipes), colony.lastUpdate(), Span.between(colony.lastUpdate(), now),
+                shortages(running, bySchematic, recipes, stored, colony.lastUpdate()));
     }
 
     private static long total(ColonyRepository.Pin pin) {
@@ -182,18 +231,7 @@ public class ColonyOverview {
         Fed first = null;
         var byResource = running.stream().collect(Collectors.groupingBy(ColonyRepository.Pin::productTypeId));
         for (var resource : byResource.entrySet()) {
-            double anHour = 0;
-            for (var factory : factories.entrySet()) {
-                var recipe = recipes.get(factory.getKey());
-                if (recipe == null) {
-                    continue;
-                }
-                for (var input : recipe.inputs()) {
-                    if (input.material().value() == resource.getKey()) {
-                        anHour += factory.getValue() * input.quantity() * 3600.0 / recipe.cycleSeconds();
-                    }
-                }
-            }
+            double anHour = takenAnHour(resource.getKey(), factories, recipes);
             if (anHour == 0) {
                 continue;
             }
@@ -206,6 +244,66 @@ public class ColonyOverview {
             }
         }
         return first;
+    }
+
+    private static double takenAnHour(int resource, Map<Integer, Long> factories,
+            Map<Integer, PlanetarySchematic> recipes) {
+        double anHour = 0;
+        for (var factory : factories.entrySet()) {
+            var recipe = recipes.get(factory.getKey());
+            if (recipe == null) {
+                continue;
+            }
+            for (var input : recipe.inputs()) {
+                if (input.material().value() == resource) {
+                    anHour += factory.getValue() * input.quantity() * 3600.0 / recipe.cycleSeconds();
+                }
+            }
+        }
+        return anHour;
+    }
+
+    /**
+     * The raw resources the factories use that run out before the restart, including one nothing extracts. What was
+     * stored is as of when ESI last worked the colony out.
+     */
+    private List<Shortage> shortages(List<ColonyRepository.Pin> running, Map<Integer, Long> factories,
+            Map<Integer, PlanetarySchematic> recipes, Map<Integer, Long> stored, Instant worked) {
+        var commodities = sde.planetaryCommodities();
+        var used = factories.keySet().stream().filter(recipes::containsKey)
+                .flatMap(id -> recipes.get(id).inputs().stream()).map(input -> input.material())
+                .filter(type -> commodities.containsKey(type) && commodities.get(type).tier() == 0)
+                .map(TypeId::value).collect(Collectors.toSet());
+        // the extractors are restarted together; once that is overdue, ask whether what is left covers another run
+        var restart = running.stream().map(ColonyRepository.Pin::installed).max(Comparator.naturalOrder())
+                .map(installed -> installed.plus(RUN)).filter(at -> at.isAfter(worked)).orElse(worked.plus(RUN));
+        var hours = Duration.between(worked, restart).toSeconds() / 3600.0;
+        var result = new ArrayList<Shortage>();
+        for (int resource : used) {
+            long held = stored.getOrDefault(resource, 0L);
+            // what has already been made of it counts as the raw resource that went into it
+            for (var recipe : recipes.values()) {
+                if (factories.containsKey(recipe.id()) && recipe.inputs().size() == 1
+                        && recipe.inputs().getFirst().material().value() == resource) {
+                    held += stored.getOrDefault(recipe.output().value(), 0L) * recipe.inputs().getFirst().quantity()
+                            / recipe.quantity();
+                }
+            }
+            long toCome = running.stream().filter(pin -> pin.productTypeId() == resource)
+                    .mapToLong(pin -> total(pin) - totalBy(pin, worked)).sum();
+            long missing = Shortfall.units(takenAnHour(resource, factories, recipes), hours, held, toCome);
+            if (missing > 0) {
+                result.add(new Shortage(name(new TypeId(resource)), missing, held));
+            }
+        }
+        result.sort(Comparator.comparing(Shortage::resource));
+        return result;
+    }
+
+    private static long totalBy(ColonyRepository.Pin pin, Instant at) {
+        var until = at.isBefore(pin.expires()) ? at : pin.expires();
+        var cycles = Math.max(0, Duration.between(pin.installed(), until).toSeconds()) / pin.cycleSeconds();
+        return Extraction.total(pin.quantityPerCycle(), pin.cycleSeconds(), cycles);
     }
 
     private String name(TypeId type) {

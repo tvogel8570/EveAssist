@@ -23,8 +23,12 @@ public class ColonyRepository {
             Integer quantityPerCycle, Instant installed, Instant expires, Instant lastCycleStart) {
     }
 
+    /** Units of one type that a colony holds, over all its buildings. */
+    public record Stored(UUID characterId, long planetId, int typeId, long amount) {
+    }
+
     /** What the last read of a character said: whether its colonies were ever listed, and what went wrong. */
-    public record Read(boolean listed, String problem) {
+    public record Read(boolean listed, Instant readAt, String problem) {
     }
 
     private final JdbcClient jdbc;
@@ -58,12 +62,24 @@ public class ColonyRepository {
                 .list();
     }
 
+    public List<Stored> stored(Viewer viewer) {
+        return jdbc.sql("""
+                SELECT s.character_id, s.planet_id, s.type_id, sum(s.amount) AS amount
+                FROM planetary_pin_content s JOIN planetary_fetch f ON f.character_id = s.character_id
+                WHERE f.account_id = :account GROUP BY s.character_id, s.planet_id, s.type_id""")
+                .param("account", viewer.accountId().value())
+                .query((rs, n) -> new Stored(rs.getObject("character_id", UUID.class), rs.getLong("planet_id"),
+                        rs.getInt("type_id"), rs.getLong("amount")))
+                .list();
+    }
+
     public Map<UUID, Read> reads(Viewer viewer) {
         return jdbc.sql("""
-                SELECT character_id, list_read_at IS NOT NULL, problem FROM planetary_fetch
+                SELECT character_id, list_read_at, problem FROM planetary_fetch
                 WHERE account_id = :account""")
                 .param("account", viewer.accountId().value())
-                .query((rs, n) -> Map.entry(rs.getObject(1, UUID.class), new Read(rs.getBoolean(2), rs.getString(3))))
+                .query((rs, n) -> Map.entry(rs.getObject(1, UUID.class), new Read(rs.getObject(2) != null,
+                        instant(rs.getObject(2, OffsetDateTime.class)), rs.getString(3))))
                 .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
@@ -78,6 +94,23 @@ public class ColonyRepository {
                 .param("account", viewer.accountId().value())
                 .param("before", readBefore.atOffset(ZoneOffset.UTC))
                 .update();
+    }
+
+    /**
+     * Makes one of the viewer's characters due now, on the same terms as {@link #queueRead}.
+     *
+     * @return false when it is not the viewer's, was read too recently, or has a problem that is retried by itself
+     */
+    public boolean queueRead(Viewer viewer, UUID characterId, Instant now, Instant readBefore) {
+        return jdbc.sql("""
+                UPDATE planetary_fetch SET next_read_at = :now
+                WHERE account_id = :account AND character_id = :character AND problem IS NULL
+                    AND list_read_at < :before""")
+                .param("account", viewer.accountId().value())
+                .param("character", characterId)
+                .param("now", now.atOffset(ZoneOffset.UTC))
+                .param("before", readBefore.atOffset(ZoneOffset.UTC))
+                .update() > 0;
     }
 
     private static Instant instant(OffsetDateTime time) {
