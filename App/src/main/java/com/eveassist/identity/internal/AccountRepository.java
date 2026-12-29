@@ -1,7 +1,10 @@
 package com.eveassist.identity.internal;
 
 import com.eveassist.identity.AccountId;
+import java.time.Instant;
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -26,6 +29,24 @@ class AccountRepository {
                 .param("sub", keycloakSub)
                 .param("displayName", displayName)
                 .update();
+    }
+
+    void signedInNow(String keycloakSub) {
+        jdbc.sql("UPDATE account SET last_signed_in_at = now() WHERE keycloak_sub = :sub").param("sub", keycloakSub).update();
+    }
+
+    /** A session's principal name is the Keycloak subject, and its expiry is in milliseconds. */
+    Set<AccountId> signedInNow(Instant now) {
+        return new HashSet<>(jdbc.sql("""
+                SELECT DISTINCT a.public_id FROM account a JOIN spring_session s ON s.principal_name = a.keycloak_sub
+                WHERE s.expiry_time > :now""")
+                .param("now", now.toEpochMilli())
+                .query((rs, row) -> new AccountId(rs.getObject(1, UUID.class))).list());
+    }
+
+    Optional<Instant> lastSignedIn(AccountId id) {
+        return jdbc.sql("SELECT last_signed_in_at FROM account WHERE public_id = :id").param("id", id.value())
+                .query((rs, row) -> rs.getTimestamp(1).toInstant()).optional();
     }
 
     Optional<AccountDetails> findByKeycloakSub(String keycloakSub) {

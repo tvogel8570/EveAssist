@@ -132,7 +132,8 @@ The problem in a line is what ESI's client says went wrong, which can include a 
 
 The privacy statement (`App/src/main/resources/templates/privacy.html`, "Technical logs") limits what the application's
 logs may contain. It allows account, character and corporation ids, ids of things such as a structure or a market
-analysis, and the identifier the sign-in service has for a person, and rules out tokens and secrets.
+analysis, the identifier the sign-in service has for a person, and the names of a user's characters (added 2026-12-18 for
+the market order poller's lines), and rules out tokens and secrets.
 
 - The keys above need no further wording while they hold only those ids, random ids and fixed names, and while
   `esiRoute` leaves ids out.

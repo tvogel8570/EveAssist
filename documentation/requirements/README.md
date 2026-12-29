@@ -20,6 +20,7 @@ The tool is built in phases, and later phases must not need a rewrite of earlier
 - [Projects and quotes](projects.md)
 - [Market and logistics](market-logistics.md)
 - [Market analysis](market-analysis.md)
+- [Market orders](market-orders.md)
 - [Pilot inventory](pilot-inventory.md)
 - [Users, accounts and roles](users.md)
 - [Attack watch](attack-watch.md) (replaces the Pekka prototype)

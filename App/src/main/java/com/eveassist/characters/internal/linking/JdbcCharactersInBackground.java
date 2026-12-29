@@ -15,8 +15,22 @@ class JdbcCharactersInBackground implements CharactersInBackground {
 
     private final JdbcClient jdbc;
 
-    JdbcCharactersInBackground(JdbcClient jdbc) {
+    private final FeatureRepository features;
+
+    JdbcCharactersInBackground(JdbcClient jdbc, FeatureRepository features) {
         this.jdbc = jdbc;
+        this.features = features;
+    }
+
+    @Override
+    public Set<Feature> featuresOn(AccountId account) {
+        return features.turnedOn(account);
+    }
+
+    @Override
+    public List<UUID> idsOf(AccountId account) {
+        return jdbc.sql("SELECT public_id FROM character WHERE owner_account_id = ?").param(account.value())
+                .query((rs, row) -> rs.getObject(1, UUID.class)).list();
     }
 
     @Override

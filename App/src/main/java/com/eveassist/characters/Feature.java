@@ -10,6 +10,9 @@ public enum Feature {
 
     INVENTORY(null, "esi-assets.read_assets.v1", "esi-universe.read_structures.v1"),
 
+    /** The characters' own market orders, wallet transactions and journal. */
+    MARKET_ORDERS(null, "esi-markets.read_character_orders.v1", "esi-wallet.read_character_wallet.v1"),
+
     /** Blueprints held by the account's characters, matched to their inventory rows. */
     BLUEPRINTS(INVENTORY, "esi-characters.read_blueprints.v1"),
 

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market orders</title>
+<style>
+:root{--bg:#14171c;--card:#1d2128;--line:#2d333d;--text:#d7dce3;--dim:#8a93a2;--accent:#5aa9e6;--bad:#f07178;--warn:#e6b450;--good:#7fd088}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.mock{background:#3a2f12;border-bottom:1px solid #6b561d;padding:8px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,select,input{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px}
+button{cursor:pointer}
+button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#08121c;font-weight:600}
+nav{display:flex;gap:18px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;color:var(--dim)}
+nav b{color:var(--text)}
+main{max-width:1240px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 8px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--dim)}
+.tabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.bar .age{margin-left:auto;color:var(--dim)}
+.note{background:var(--card);border:1px dashed var(--line);border-radius:8px;padding:10px 12px;margin-bottom:12px;color:var(--dim)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:8px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{color:var(--dim);font-weight:500}
+.n{text-align:right;font-variant-numeric:tabular-nums}
+.sub{display:block;color:var(--dim);font-size:12px}
+.tag{border-radius:10px;padding:1px 8px;font-size:12px;border:1px solid}
+.bad{color:var(--bad)}.warn{color:var(--warn)}.good{color:var(--good)}
+h2{font-size:15px;margin:18px 0 6px}
+h2 span{color:var(--dim);font-weight:400;font-size:13px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--bad);border-radius:8px;padding:10px 12px}
+.card.warnside{border-left-color:var(--warn)}
+.card dl{display:grid;grid-template-columns:auto auto;gap:2px 12px;margin:8px 0 0}
+.card dt{color:var(--dim)}.card dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="mock">
+  <strong>Mockup, fake data</strong>
+  <span>Orders layout:</span>
+  <button data-layout="table" aria-pressed="true">A: One table (chosen)</button>
+  <button data-layout="station" aria-pressed="false">B: By station</button>
+  <button data-layout="action" aria-pressed="false">C: Needs action first</button>
+</div>
+<nav><span>Inventory</span><span>Blueprints</span><span>Plans</span><span>Projects</span><span>Market analysis</span><b>Market</b><span>Characters</span></nav>
+<main>
+  <h1>Market</h1>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="orders" aria-selected="true">Orders</button>
+    <button role="tab" data-tab="sales" aria-selected="false">Sales and profit</button>
+    <button role="tab" data-tab="history" aria-selected="false">History</button>
+  </div>
+  <div id="orders">
+    <div class="note" id="why"></div>
+    <div class="bar">
+      <select id="who"><option value="">All characters</option><option>Aria Venn</option><option>Bo Tallis</option></select>
+      <select id="side"><option value="">Buy and sell</option><option value="sell">Sell only</option><option value="buy">Buy only</option></select>
+      <input id="find" type="search" placeholder="Item name">
+      <span class="age">Orders fetched 4 min ago · prices 2 min ago</span>
+      <button id="refresh">Refresh</button>
+    </div>
+    <div id="list"></div>
+  </div>
+  <div id="sales" class="note" hidden>Later slice: what you earned per item and period, after broker fee and sales tax. Not designed yet.</div>
+  <div id="history" class="note" hidden>Later slice: how long your orders took to sell and which expired. Not designed yet.</div>
+</main>
+<script>
+"use strict";
+const JITA="Jita IV - Moon 4", AMARR="Amarr VIII (Oris)", DODIXIE="Dodixie IX - Moon 20";
+// best = the best competing price that applies at the order's station; where = that order's range (buy orders)
+const orders=[
+ {item:"Hammerhead II",who:"Aria Venn",st:JITA,side:"sell",price:712000,best:709900,left:140,total:200,days:61},
+ {item:"Damage Control II",who:"Aria Venn",st:JITA,side:"sell",price:648000,best:655000,left:35,total:100,days:80},
+ {item:"Large Shield Extender II",who:"Bo Tallis",st:AMARR,side:"sell",price:1395000,best:1395000,left:12,total:40,days:2},
+ {item:"Warrior II",who:"Bo Tallis",st:DODIXIE,side:"sell",price:498000,best:471500,left:310,total:500,days:44},
+ {item:"Tritanium",who:"Aria Venn",st:JITA,side:"buy",price:3.81,best:3.86,where:"2 jumps",left:4200000,total:10000000,days:12},
+ {item:"Morphite",who:"Aria Venn",st:JITA,side:"buy",price:9410,best:9380,where:"region",left:8000,total:20000,days:27},
+ {item:"Construction Blocks",who:"Bo Tallis",st:AMARR,side:"buy",price:612,best:640.5,where:"solar system",left:1500,total:5000,days:9}
+];
+const why={
+ table:"A: every order in one table, trouble first (column sorting would be added). Best for scanning and comparing many orders. On a phone it scrolls sideways.",
+ station:"B: a section per station, matching how you dock and fix orders. Comparing one item across stations takes scrolling.",
+ action:"C: outbid, undercut and tied orders as cards with the difference spelled out; good orders in a short table below. Readable on a phone, but long if many orders are beaten."
+};
+const fmt=v=>v.toLocaleString("en-US",{maximumFractionDigits:2});
+function state(o){
+ if(o.price===o.best) return {key:1,cls:"warn",text:"Tied"};
+ const beaten=o.side==="sell"?o.best<o.price:o.best>o.price;
+ return beaten?{key:0,cls:"bad",text:o.side==="sell"?"Undercut":"Outbid"}:{key:2,cls:"good",text:"Best"};
+}
+const diff=o=>o.price===o.best?"0":(o.best>o.price?"+":"−")+fmt(Math.abs(o.best-o.price));
+const tag=o=>{const s=state(o);return `<span class="tag ${s.cls}">${s.text}</span>`;};
+const range=o=>o.side==="buy"?`<span class="sub">best is ranged: ${o.where}</span>`:"";
+function table(rows,withStation){
+ return `<div class="scroll"><table><tr><th>State</th><th>Item</th><th class="n">Your price</th><th class="n">Best competing</th><th class="n">Difference</th><th class="n">Left</th><th class="n">Expires</th>${withStation?"<th>Station</th>":""}<th>Side</th></tr>`+
+ rows.map(o=>`<tr><td>${tag(o)}</td><td>${o.item}<span class="sub">${o.who}</span></td><td class="n">${fmt(o.price)}</td><td class="n">${fmt(o.best)}${range(o)}</td><td class="n ${state(o).cls}">${diff(o)}</td><td class="n">${fmt(o.left)} / ${fmt(o.total)}</td><td class="n">${o.days} d</td>${withStation?`<td>${o.st}</td>`:""}<td>${o.side==="sell"?"Sell":"Buy"}</td></tr>`).join("")+"</table></div>";
+}
+const card=o=>`<div class="card ${state(o).key===1?"warnside":""}">${tag(o)} <strong>${o.item}</strong><span class="sub">${o.side==="sell"?"Sell":"Buy"} · ${o.st} · ${o.who}</span><dl><dt>Your price</dt><dd>${fmt(o.price)}</dd><dt>Best competing${o.side==="buy"?" ("+o.where+")":""}</dt><dd>${fmt(o.best)}</dd><dt>Difference</dt><dd class="${state(o).cls}">${diff(o)}</dd><dt>Left</dt><dd>${fmt(o.left)} / ${fmt(o.total)}</dd></dl></div>`;
+let layout="table";
+function draw(){
+ const who=document.getElementById("who").value, side=document.getElementById("side").value, find=document.getElementById("find").value.toLowerCase();
+ const rows=orders.filter(o=>(!who||o.who===who)&&(!side||o.side===side)&&o.item.toLowerCase().includes(find)).sort((a,b)=>state(a).key-state(b).key);
+ let html;
+ if(!rows.length) html='<div class="note">No open orders match.</div>';
+ else if(layout==="table") html=table(rows,true);
+ else if(layout==="station") html=[...new Set(rows.map(o=>o.st))].map(st=>{const r=rows.filter(o=>o.st===st);return `<h2>${st} <span>${r.length} orders, ${r.filter(o=>state(o).key<2).length} need action</span></h2>`+table(r,false);}).join("");
+ else{const act=rows.filter(o=>state(o).key<2), ok=rows.filter(o=>state(o).key===2);
+  html=`<h2>Needs action <span>${act.length}</span></h2><div class="cards">${act.map(card).join("")}</div>`+(ok.length?`<h2>Best price <span>${ok.length}</span></h2>`+table(ok,true):"");}
+ document.getElementById("why").textContent=why[layout];
+ document.getElementById("list").innerHTML=html;
+}
+document.querySelectorAll("[data-layout]").forEach(b=>b.onclick=()=>{layout=b.dataset.layout;document.querySelectorAll("[data-layout]").forEach(x=>x.setAttribute("aria-pressed",x===b));draw();});
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-tab]").forEach(x=>{x.setAttribute("aria-selected",x===b);document.getElementById(x.dataset.tab).hidden=x!==b;});});
+["who","side","find"].forEach(id=>document.getElementById(id).oninput=draw);
+document.getElementById("refresh").onclick=e=>{e.target.textContent="Refreshed";};
+draw();
+</script>
+</body>
+</html>

@@ -93,6 +93,30 @@ public interface EsiClient {
 
     String CHARACTER_BLUEPRINTS_SCOPE = "esi-characters.read_blueprints.v1";
 
+    /** A character's open market orders, from {@code GET /characters/{character_id}/orders}. */
+    EsiResult<List<CharacterMarketOrder>> characterOrders(long eveCharacterId);
+
+    /** A character's cancelled and expired orders of the last 90 days, from {@code .../orders/history}, every page. */
+    EsiResult<List<CharacterMarketOrder>> characterOrderHistory(long eveCharacterId);
+
+    String CHARACTER_ORDERS_SCOPE = "esi-markets.read_character_orders.v1";
+
+    /**
+     * A character's wallet transactions, from {@code .../wallet/transactions}. The newest ones are read first, and older
+     * ones are asked for with {@code from_id} until they reach {@code newestStored} or ESI has no more.
+     *
+     * @param newestStored the highest transaction id the caller already has, or 0
+     */
+    EsiResult<List<WalletTransaction>> characterTransactions(long eveCharacterId, long newestStored);
+
+    /** A character's wallet journal of the last 30 days, from {@code .../wallet/journal}, every page. */
+    EsiResult<List<WalletJournalEntry>> characterJournal(long eveCharacterId);
+
+    String CHARACTER_WALLET_SCOPE = "esi-wallet.read_character_wallet.v1";
+
+    /** Forgets what the client remembers of a character's orders and wallet, so that the next read is in full. */
+    void forgetCharacterMarket(long eveCharacterId);
+
     /**
      * A character's newest notifications (at most 500), from {@code GET /characters/{character_id}/notifications}, asked
      * with the character's token. It needs the scope {@value #NOTIFICATIONS_SCOPE}. ESI has no way to ask for only the
