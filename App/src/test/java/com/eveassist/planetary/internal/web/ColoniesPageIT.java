@@ -91,6 +91,24 @@ class ColoniesPageIT extends IntegrationTest {
     }
 
     @Test
+    void saysWhatTheNextProgramHasToGiveLessWhatWillBeLeft() throws Exception {
+        var sub = tracked("Sample Planner");
+        var character = characterOf(sub);
+        // worked out after the program ended, with 1,000,000 of the ore and 2,000 of what it is made into
+        jdbc.sql("""
+                UPDATE planetary_pin SET install_time = now() - interval '5 days', expiry_time = now() - interval '1 day'
+                WHERE character_id = ? AND pin_id = 1""").param(character).update();
+        jdbc.sql("UPDATE planetary_colony SET last_update = now() WHERE character_id = ?").param(character).update();
+        jdbc.sql("""
+                INSERT INTO planetary_pin_content (character_id, planet_id, pin_id, type_id, amount)
+                VALUES (?, 40000001, 2, 980001, 1000000), (?, 40000001, 3, 980011, 2000)""")
+                .params(character, character).update();
+
+        // 24,000 an hour for 120 hours and 2% to spare is 2,937,600, less 1,300,000 held
+        assertThat(page(sub)).contains("Test Raw Ore: 1,638,000");
+    }
+
+    @Test
     void visitingAsksForAFreshRead() throws Exception {
         var sub = tracked("Sample Visitor");
 

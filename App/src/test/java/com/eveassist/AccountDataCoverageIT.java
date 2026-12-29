@@ -56,7 +56,8 @@ class AccountDataCoverageIT extends IntegrationTest {
         EXPORTED.put("analysis_mark", "analyses");
 
         LEFT_OUT.put("character_token", "a token is never in the export");
-        for (var table : new String[] {"planetary_fetch", "planetary_colony", "planetary_pin"}) {
+        for (var table : new String[] {"planetary_fetch", "planetary_colony", "planetary_pin",
+                "planetary_pin_content"}) {
             LEFT_OUT.put(table, "what EVE shows now, read again while tracking is on; the programs are exported");
         }
         LEFT_OUT.put("watch_character_state", "when the next poll is due");

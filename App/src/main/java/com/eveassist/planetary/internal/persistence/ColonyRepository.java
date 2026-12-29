@@ -23,6 +23,10 @@ public class ColonyRepository {
             Integer quantityPerCycle, Instant installed, Instant expires, Instant lastCycleStart) {
     }
 
+    /** Units of one type that a colony holds, over all its buildings. */
+    public record Stored(UUID characterId, long planetId, int typeId, long amount) {
+    }
+
     /** What the last read of a character said: whether its colonies were ever listed, and what went wrong. */
     public record Read(boolean listed, Instant readAt, String problem) {
     }
@@ -55,6 +59,17 @@ public class ColonyRepository {
                         instant(rs.getObject("install_time", OffsetDateTime.class)),
                         instant(rs.getObject("expiry_time", OffsetDateTime.class)),
                         instant(rs.getObject("last_cycle_start", OffsetDateTime.class))))
+                .list();
+    }
+
+    public List<Stored> stored(Viewer viewer) {
+        return jdbc.sql("""
+                SELECT s.character_id, s.planet_id, s.type_id, sum(s.amount) AS amount
+                FROM planetary_pin_content s JOIN planetary_fetch f ON f.character_id = s.character_id
+                WHERE f.account_id = :account GROUP BY s.character_id, s.planet_id, s.type_id""")
+                .param("account", viewer.accountId().value())
+                .query((rs, n) -> new Stored(rs.getObject("character_id", UUID.class), rs.getLong("planet_id"),
+                        rs.getInt("type_id"), rs.getLong("amount")))
                 .list();
     }
 

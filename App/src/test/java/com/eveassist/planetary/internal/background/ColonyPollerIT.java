@@ -68,8 +68,9 @@ class ColonyPollerIT extends IntegrationTest {
         esi.colony(eveId, PLANET, EsiResult.updated(List.of(
                 new ColonyPin(1, 2848, null, installed, installed, installed.plus(4, ChronoUnit.DAYS),
                         new ColonyPin.Extractor(2308, 3600, quantity,
-                                List.of(new ColonyPin.Head(0, 1.65, 0.95), new ColonyPin.Head(1, 1.74, 1.01)), 0.02)),
-                new ColonyPin(2, 2471, 129, installed, null, null, null)), Instant.now()));
+                                List.of(new ColonyPin.Head(0, 1.65, 0.95), new ColonyPin.Head(1, 1.74, 1.01)), 0.02), List.of()),
+                new ColonyPin(2, 2471, 129, installed, null, null, null,
+                        List.of(new ColonyPin.Content(2308, 4200)))), Instant.now()));
     }
 
     private void pollAgain() {
@@ -99,6 +100,15 @@ class ColonyPollerIT extends IntegrationTest {
         assertThat(jdbc.sql("""
                 SELECT latitude FROM planetary_extractor_head WHERE character_id = ? ORDER BY head_id""")
                 .param(character).query(Double.class).list()).containsExactly(1.65, 1.74);
+    }
+
+    @Test
+    void keepsWhatABuildingHoldsAsLastRead() {
+        poller.pollDue();
+        pollAgain();
+
+        assertThat(jdbc.sql("SELECT amount FROM planetary_pin_content WHERE character_id = ?").param(character)
+                .query(Long.class).list()).containsExactly(4200L);
     }
 
     @Test

@@ -87,7 +87,11 @@ resource that runs out first, against what that colony's factories take of it.
 - `planetary_fetch` has one row a character, and the other tables cascade from it. `planetary_pin` is replaced at each
   read. `planetary_extractor_program` has one row for each start of each extractor (`install_time`) and stays when the
   colony is gone. `planetary_extractor_head` holds where each head of a program was, as last read, and goes with
-  its program. Contents, links, routes and building positions are not stored.
+  its program. `planetary_pin_content` holds what each building held, replaced with the buildings. Links, routes and
+  building positions are not stored.
+- The page also says what the next program of each raw resource has to give (`domain.NextProgram`), for a restart every
+  5 days with 2% to spare: the factories' demand less what will be left when it starts. It takes the contents to be as
+  of the colony's `last_update`, which has not been checked against the game.
 - Turning the feature off deletes the account's rows at once (`characters.FeatureDataOwner`), and each run deletes what
   belongs to no tracked character, which covers a read that finished just after.
 - The export holds the extractor programs. Support can read none of these tables.

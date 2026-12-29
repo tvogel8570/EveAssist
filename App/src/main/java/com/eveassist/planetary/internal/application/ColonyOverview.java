@@ -6,6 +6,7 @@ import com.eveassist.characters.LinkedCharacters;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.identity.Viewer;
 import com.eveassist.planetary.internal.domain.Extraction;
+import com.eveassist.planetary.internal.domain.NextProgram;
 import com.eveassist.planetary.internal.persistence.ColonyRepository;
 import com.eveassist.sde.PlanetarySchematic;
 import com.eveassist.sde.SdeService;
@@ -33,6 +34,8 @@ public class ColonyOverview {
     /** ESI's own cache time for colonies. */
     private static final Duration CACHE_TIME = Duration.ofMinutes(10);
     private static final Duration SOON = Duration.ofDays(1);
+    /** From one restart of the extractors to the next. */
+    private static final Duration RUN = Duration.ofDays(5);
 
     /** A length of time in whole days and hours. */
     public record Span(long days, long hours) {
@@ -63,13 +66,17 @@ public class ColonyOverview {
         }
     }
 
+    /** What the next program of one raw resource has to give, and the units of it already held, processed or not. */
+    public record Next(String resource, long units, long stored) {
+    }
+
     /**
      * One colony. {@code lastCycled} is when a factory of it last began a cycle, for a colony with no extractor, and
      * {@code fed} is null where no factory uses what is extracted.
      */
     public record Colony(String character, String system, String planet, String planetType, List<Extractor> extractors,
             List<Factories> factories, long factoryCount, LocalDate lastCycled, Fed fed, Instant changed,
-            Span changedAgo) {
+            Span changedAgo, List<Next> next) {
 
         private Instant firstExpiry() {
             return extractors.stream().map(Extractor::expires).filter(Objects::nonNull)
@@ -134,6 +141,9 @@ public class ColonyOverview {
         }
         var pins = repository.pins(viewer).stream()
                 .collect(Collectors.groupingBy(pin -> new At(pin.characterId(), pin.planetId())));
+        var stored = repository.stored(viewer).stream()
+                .collect(Collectors.groupingBy(row -> new At(row.characterId(), row.planetId()),
+                        Collectors.toMap(ColonyRepository.Stored::typeId, ColonyRepository.Stored::amount)));
         var colonies = new ArrayList<Colony>();
         for (var colony : repository.colonies(viewer)) {
             var name = names.get(colony.characterId());
@@ -141,7 +151,8 @@ public class ColonyOverview {
                 continue;
             }
             colonies.add(colony(name, colony,
-                    pins.getOrDefault(new At(colony.characterId(), colony.planetId()), List.of()), recipes, now));
+                    pins.getOrDefault(new At(colony.characterId(), colony.planetId()), List.of()), recipes,
+                    stored.getOrDefault(new At(colony.characterId(), colony.planetId()), Map.of()), now));
         }
         colonies.sort(Comparator.comparing(Colony::firstExpiry).thenComparing(Colony::character)
                 .thenComparing(Colony::planet));
@@ -175,7 +186,7 @@ public class ColonyOverview {
     }
 
     private Colony colony(String character, ColonyRepository.Colony colony, List<ColonyRepository.Pin> pins,
-            Map<Integer, PlanetarySchematic> recipes, Instant now) {
+            Map<Integer, PlanetarySchematic> recipes, Map<Integer, Long> stored, Instant now) {
         var running = pins.stream().filter(pin -> pin.productTypeId() != null && pin.cycleSeconds() != null
                 && pin.quantityPerCycle() != null && pin.installed() != null && pin.expires() != null).toList();
         var extractors = new ArrayList<Extractor>();
@@ -205,7 +216,8 @@ public class ColonyOverview {
                         .orElse(String.valueOf(colony.solarSystemId())),
                 sde.celestialName(colony.planetId()).orElse(String.valueOf(colony.planetId())), colony.planetType(),
                 extractors, factories, bySchematic.values().stream().mapToLong(Long::longValue).sum(), lastCycled,
-                fed(running, bySchematic, recipes), colony.lastUpdate(), Span.between(colony.lastUpdate(), now));
+                fed(running, bySchematic, recipes), colony.lastUpdate(), Span.between(colony.lastUpdate(), now),
+                next(running, bySchematic, recipes, stored, colony.lastUpdate()));
     }
 
     private static long total(ColonyRepository.Pin pin) {
@@ -219,18 +231,7 @@ public class ColonyOverview {
         Fed first = null;
         var byResource = running.stream().collect(Collectors.groupingBy(ColonyRepository.Pin::productTypeId));
         for (var resource : byResource.entrySet()) {
-            double anHour = 0;
-            for (var factory : factories.entrySet()) {
-                var recipe = recipes.get(factory.getKey());
-                if (recipe == null) {
-                    continue;
-                }
-                for (var input : recipe.inputs()) {
-                    if (input.material().value() == resource.getKey()) {
-                        anHour += factory.getValue() * input.quantity() * 3600.0 / recipe.cycleSeconds();
-                    }
-                }
-            }
+            double anHour = takenAnHour(resource.getKey(), factories, recipes);
             if (anHour == 0) {
                 continue;
             }
@@ -243,6 +244,58 @@ public class ColonyOverview {
             }
         }
         return first;
+    }
+
+    private static double takenAnHour(int resource, Map<Integer, Long> factories,
+            Map<Integer, PlanetarySchematic> recipes) {
+        double anHour = 0;
+        for (var factory : factories.entrySet()) {
+            var recipe = recipes.get(factory.getKey());
+            if (recipe == null) {
+                continue;
+            }
+            for (var input : recipe.inputs()) {
+                if (input.material().value() == resource) {
+                    anHour += factory.getValue() * input.quantity() * 3600.0 / recipe.cycleSeconds();
+                }
+            }
+        }
+        return anHour;
+    }
+
+    /** For each raw resource the factories use. What was stored is as of when ESI last worked the colony out. */
+    private List<Next> next(List<ColonyRepository.Pin> running, Map<Integer, Long> factories,
+            Map<Integer, PlanetarySchematic> recipes, Map<Integer, Long> stored, Instant worked) {
+        var result = new ArrayList<Next>();
+        for (var resource : running.stream().collect(Collectors.groupingBy(ColonyRepository.Pin::productTypeId))
+                .entrySet()) {
+            double anHour = takenAnHour(resource.getKey(), factories, recipes);
+            if (anHour == 0) {
+                continue;
+            }
+            long held = stored.getOrDefault(resource.getKey(), 0L);
+            // what has already been made of it counts as the raw resource that went into it
+            for (var recipe : recipes.values()) {
+                if (factories.containsKey(recipe.id()) && recipe.inputs().size() == 1
+                        && recipe.inputs().getFirst().material().value() == resource.getKey()) {
+                    held += stored.getOrDefault(recipe.output().value(), 0L) * recipe.inputs().getFirst().quantity()
+                            / recipe.quantity();
+                }
+            }
+            long toCome = resource.getValue().stream().mapToLong(pin -> total(pin) - totalBy(pin, worked)).sum();
+            var restart = resource.getValue().stream().map(ColonyRepository.Pin::installed)
+                    .max(Comparator.naturalOrder()).orElseThrow().plus(RUN);
+            result.add(new Next(name(new TypeId(resource.getKey())), NextProgram.units(anHour,
+                    RUN.toHours(), held, toCome, Duration.between(worked, restart).toSeconds() / 3600.0), held));
+        }
+        result.sort(Comparator.comparing(Next::resource));
+        return result;
+    }
+
+    private static long totalBy(ColonyRepository.Pin pin, Instant at) {
+        var until = at.isBefore(pin.expires()) ? at : pin.expires();
+        var cycles = Math.max(0, Duration.between(pin.installed(), until).toSeconds()) / pin.cycleSeconds();
+        return Extraction.total(pin.quantityPerCycle(), pin.cycleSeconds(), cycles);
     }
 
     private String name(TypeId type) {

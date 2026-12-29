@@ -348,7 +348,8 @@ class HttpEsiClient implements EsiClient {
                         details.cycleTime(), details.qtyPerCycle(),
                         details.heads() == null ? List.of() : details.heads().stream()
                                 .map(head -> new ColonyPin.Head(head.headId(), head.latitude(), head.longitude())).toList(),
-                        details.headRadius()));
+                        details.headRadius()), pin.contents() == null ? List.of() : pin.contents().stream()
+                        .map(content -> new ColonyPin.Content(content.typeId(), content.amount())).toList());
     }
 
     @Override
@@ -941,7 +942,12 @@ class HttpEsiClient implements EsiClient {
             @JsonProperty("last_cycle_start") Instant lastCycleStart,
             @JsonProperty("install_time") Instant installTime,
             @JsonProperty("expiry_time") Instant expiryTime,
-            @JsonProperty("extractor_details") EsiExtractor extractor) {
+            @JsonProperty("extractor_details") EsiExtractor extractor,
+            @JsonProperty("contents") List<EsiContent> contents) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiContent(@JsonProperty("type_id") int typeId, @JsonProperty("amount") long amount) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

@@ -39,7 +39,7 @@ class SupportRolesIT {
             "analysis", "analysis_branch", "analysis_skill", "analysis_result", "analysis_mark",
             // planetary colonies say where someone lives, and the privacy statement does not offer them to support
             "planetary_fetch", "planetary_colony", "planetary_pin", "planetary_extractor_program",
-            "planetary_extractor_head",
+            "planetary_extractor_head", "planetary_pin_content",
             // a display colour; support has no use for it
             "holder_color");
 

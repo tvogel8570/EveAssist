@@ -8,7 +8,11 @@ import java.util.List;
  * times are null where ESI sends none, such as for an extractor that was never started.
  */
 public record ColonyPin(long pinId, int typeId, Integer schematicId, Instant lastCycleStart, Instant installTime,
-        Instant expiryTime, Extractor extractor) {
+        Instant expiryTime, Extractor extractor, List<Content> contents) {
+
+    /** Units of one type that a building holds. */
+    public record Content(int typeId, long amount) {
+    }
 
     /** The program of an extractor. {@code cycleTime} is in seconds. */
     public record Extractor(Integer productTypeId, Integer cycleTime, Integer qtyPerCycle, List<Head> heads,

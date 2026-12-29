@@ -41,7 +41,7 @@ class HttpEsiClientPlanetsTest {
               {"contents":[{"amount":794,"type_id":2306}],"last_cycle_start":"2026-12-11T00:18:41Z","latitude":2.08,
                "longitude":0.64,"pin_id":1000000000001,"schematic_id":129,"type_id":2471},
               {"contents":[],"latitude":2.1,"longitude":0.62,"pin_id":1000000000002,"type_id":2551},
-              {"contents":[],"expiry_time":"2026-12-31T23:48:38Z","extractor_details":{"cycle_time":3600,
+              {"contents":[{"amount":4200,"type_id":2308}],"expiry_time":"2026-12-31T23:48:38Z","extractor_details":{"cycle_time":3600,
                  "head_radius":0.021441621705889702,"heads":[{"head_id":0,"latitude":1.65,"longitude":0.95},
                  {"head_id":1,"latitude":1.74,"longitude":1.01}],"product_type_id":2308,"qty_per_cycle":9897},
                "install_time":"2026-12-27T23:48:38Z","last_cycle_start":"2026-12-27T23:48:38Z","latitude":2.09,
@@ -131,6 +131,7 @@ class HttpEsiClientPlanetsTest {
         assertThat(extractor.extractor().qtyPerCycle()).isEqualTo(9897);
         assertThat(extractor.extractor().heads()).containsExactly(new com.eveassist.esi.ColonyPin.Head(0, 1.65, 0.95),
                 new com.eveassist.esi.ColonyPin.Head(1, 1.74, 1.01));
+        assertThat(extractor.contents()).containsExactly(new com.eveassist.esi.ColonyPin.Content(2308, 4200));
         assertThat(tokens.scopesAsked).containsOnly("esi-planets.manage_planets.v1");
     }
 

@@ -104,6 +104,13 @@ class ColonyBackgroundRepository {
                     .param("heads", extractor == null ? null : extractor.heads().size())
                     .param("installed", at(pin.installTime())).param("expires", at(pin.expiryTime()))
                     .param("lastCycle", at(pin.lastCycleStart())).update();
+            for (var content : pin.contents()) {
+                jdbc.sql("""
+                        INSERT INTO planetary_pin_content (character_id, planet_id, pin_id, type_id, amount)
+                        VALUES (:character, :planet, :pin, :type, :amount)""")
+                        .param("character", characterId).param("planet", planetId).param("pin", pin.pinId())
+                        .param("type", content.typeId()).param("amount", content.amount()).update();
+            }
             if (extractor != null && pin.installTime() != null && pin.expiryTime() != null
                     && extractor.productTypeId() != null && extractor.cycleTime() != null
                     && extractor.qtyPerCycle() != null) {
