@@ -5,8 +5,10 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import com.eveassist.IntegrationTest;
+import com.eveassist.characters.internal.sso.EveSso;
 import com.eveassist.characters.internal.sso.FakeEveSso;
 import com.eveassist.watch.WatchFixture;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,7 +50,9 @@ class LinkReturnIT extends IntegrationTest {
         // the state lives in a Spring Session, so the cookie goes from the first request to the callback, as in a browser
         var session = mvc.perform(get("/characters/link").param("character", character.toString()).param("then", then)
                 .with(signedInAs(sub))).andReturn().getResponse().getCookie("SESSION");
-        sso.nextLink = sso.link(eveId, "Watched Alt", "refresh-token");
+        // EVE grants what was asked, which here includes the alerts' permissions
+        sso.nextLink = new EveSso.SsoLink(new EveSso.VerifiedToken(eveId, "Watched Alt", "owner-hash-" + eveId,
+                sso.askedScopes, Instant.now().plusSeconds(1200)), "refresh-token");
 
         var back = mvc.perform(get("/characters/link/callback").param("code", "c").param("state", sso.askedState)
                 .with(signedInAs(sub)).cookie(session)).andReturn().getResponse().getRedirectedUrl();

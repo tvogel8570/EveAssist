@@ -28,6 +28,13 @@ public class CharacterLinking {
 
     public enum Result { LINKED, RENEWED, ON_ANOTHER_ACCOUNT, STATE_MISMATCH, REFUSED, NO_FEATURE_ON }
 
+    /**
+     * How linking ended. {@code lacking} names the character when something chosen for it alone needs a scope that the
+     * new token does not hold, which happens when it is linked without being named to {@link #start}. Otherwise null.
+     */
+    public record Completed(Result result, UUID lacking) {
+    }
+
     /** Where to send the browser, and the state to keep until it comes back. */
     public record Start(String authorizeUrl, String state) {
     }
@@ -78,11 +85,11 @@ public class CharacterLinking {
         return Optional.of(new Start(sso.authorizeUrl(state, scopes), state));
     }
 
-    public Result complete(Viewer viewer, String expectedState, String state, String code) {
+    public Completed complete(Viewer viewer, String expectedState, String state, String code) {
         if (expectedState == null || state == null
                 || !MessageDigest.isEqual(expectedState.getBytes(StandardCharsets.UTF_8),
                         state.getBytes(StandardCharsets.UTF_8))) {
-            return Result.STATE_MISMATCH;
+            return new Completed(Result.STATE_MISMATCH, null);
         }
         EveSso.SsoLink link;
         try {
@@ -92,7 +99,7 @@ public class CharacterLinking {
             var cause = e.getCause();
             log.warn("Linking was refused: {}{}", e.getMessage(), cause == null ? ""
                     : " (" + cause.getClass().getSimpleName() + ": " + abbreviate(cause.getMessage()) + ")");
-            return Result.REFUSED;
+            return new Completed(Result.REFUSED, null);
         }
         var identity = link.identity();
         var outcome = characters.link(viewer.accountId(), identity.characterId(), identity.name(),
@@ -110,10 +117,17 @@ public class CharacterLinking {
                     .ifPresent(portrait -> characters.storePortrait(identity.characterId(), portrait));
         }
         return switch (outcome) {
-            case LINKED -> Result.LINKED;
-            case RENEWED -> Result.RENEWED;
-            case ON_ANOTHER_ACCOUNT -> Result.ON_ANOTHER_ACCOUNT;
+            case LINKED -> new Completed(Result.LINKED, lacking(viewer, identity));
+            case RENEWED -> new Completed(Result.RENEWED, lacking(viewer, identity));
+            case ON_ANOTHER_ACCOUNT -> new Completed(Result.ON_ANOTHER_ACCOUNT, null);
         };
+    }
+
+    private UUID lacking(Viewer viewer, EveSso.VerifiedToken identity) {
+        return characters.findOwnedId(viewer.accountId(), identity.characterId())
+                .filter(id -> extraScopes.stream()
+                        .anyMatch(source -> !identity.scopes().containsAll(source.extraScopes(id))))
+                .orElse(null);
     }
 
     public Set<Feature> featuresOn(Viewer viewer) {

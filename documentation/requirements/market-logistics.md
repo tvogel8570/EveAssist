@@ -5,7 +5,9 @@ Status: draft, interview in progress.
 ## Price source
 
 - Prices come only from Jita (The Forge region, Jita 4-4). Other trade hubs and player-owned structure markets are not
-  needed for now.
+  needed for now. A study on 2026-12-08 ([Cross-hub markets](../research/cross-hub-markets/README.md)) found that Jita is
+  the cheapest place to buy goods to resell, but not always materials, and that listing some builds in Amarr, Dodixie, Rens
+  or Hek pays more than in Jita.
 - A plan keeps the prices it was costed with, so that it can be kept as quoted to a customer. They change only when the
   user asks to refresh that plan's prices, or when a product is added whose items the plan has no price for (those are
   fetched at once, and the rest stay as they were). Opening a plan never changes its prices, and there is no

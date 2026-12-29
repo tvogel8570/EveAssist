@@ -169,7 +169,9 @@ replaced those rows in **16.5 s** (19,234 items from 344,117 orders).
 ### History
 
 **Built** (2026-11-29): `HistoryLoader`, `HistorySchedule`, `HistoryRules` and `MarketHistoryRepository` in
-`market.internal`, with `SdeService.marketProducts()` for the items.
+`market.internal`, with `SdeService.marketProducts()` for the items. From 2026-12-25 it also reads
+`SdeService.planetaryProducts()`, 68 items (see [Planetary industry](planetary.md)); the figures of the run below are
+from before that.
 
 **In the application**, run by the developer on 2026-11-29: the first pass read **4,030 items in 2 m 52 s** (about 23 a
 second at 4 at a time), with **none failed**. It stored 162,117 day rows for 3,791 items (2026-09-30 to 11-28; 239 items
@@ -177,7 +179,8 @@ had no trade in those 60 days), 44,192 month summaries for 3,919 items (the 12 m
 5.2 MB with their indexes, and an `ETag` for every item. **Not seen:** a later day's pass, and how many items it finds
 unchanged. The remaining error limit was not logged.
 
-- For each item an analysis could rank (published manufacturable products with a market group), `GET
+- For each item an analysis could rank (published manufacturable products with a market group), and each planetary
+  product, `GET
   /markets/10000002/history?type_id=`. ESI replaces the answers once a day at about 11:05 UTC (its copies were dated
   11:03 and 11:05:50), so an item is **due** when it was last read before the latest **11:10 UTC**.
 - The loader starts after 3 minutes and then every **15 minutes**. A run with nothing due asks ESI nothing, so the new

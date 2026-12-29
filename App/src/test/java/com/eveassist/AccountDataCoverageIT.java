@@ -25,6 +25,8 @@ class AccountDataCoverageIT extends IntegrationTest {
     static {
         EXPORTED.put("account", "account");
         EXPORTED.put("account_feature", "features");
+        EXPORTED.put("planetary_extractor_program", "extractorPrograms");
+        EXPORTED.put("planetary_extractor_head", "extractorPrograms");
         EXPORTED.put("watch_consent", "attackWatch");
         EXPORTED.put("watch_rule", "attackWatch");
         EXPORTED.put("watch_destination", "attackDestinations");
@@ -60,6 +62,10 @@ class AccountDataCoverageIT extends IntegrationTest {
         EXPORTED.put("analysis_mark", "analyses");
 
         LEFT_OUT.put("character_token", "a token is never in the export");
+        for (var table : new String[] {"planetary_fetch", "planetary_colony", "planetary_pin",
+                "planetary_pin_content"}) {
+            LEFT_OUT.put(table, "what EVE shows now, read again while tracking is on; the programs are exported");
+        }
         LEFT_OUT.put("watch_character_state", "when the next poll is due");
         LEFT_OUT.put("trading_poll_state", "when the next poll is due");
         LEFT_OUT.put("watch_delivery", "EVE notifications waiting to be sent, and which were sent");

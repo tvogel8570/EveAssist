@@ -22,7 +22,7 @@ class PageArea {
             new Address("/projects", "projects"), new Address("/project-defaults", "projects"),
             new Address("/analyses", "analysis"), new Address("/facilities", "facilities"), new Address("/market/blueprint-copies", "blueprint-copies"),
             new Address("/inventory", "inventory"), new Address("/blueprints", "blueprints"), new Address("/characters", "characters"),
-            new Address("/alerts", "alerts"));
+            new Address("/alerts", "alerts"), new Address("/planetary", "planetary"));
 
     /** Null for a page of no menu entry, such as the home page or the account. */
     @ModelAttribute("area")

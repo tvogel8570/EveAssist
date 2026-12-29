@@ -435,3 +435,30 @@ No build or deploy. These changes followed a review of the CloudWatch monitoring
 - **Release to main:** pull request #117 (`development` to `main`, merge commit `a2c3539`) and #118 (back, merge commit `4870365`); the trees are
   identical.
 - **Snapshot `pre-v0-6-0`** is deleted, as the developer reported once the release was accepted. Nothing is left to do for this release.
+
+## 2026-12-23: release v0.7.0 (build 53a997a)
+
+- **What was built:** commit `53a997a`, the merge of pull request #141, the tip of `development`. `./mvnw clean verify` passed on it (section 2,
+  step 1). Tag `0.7.0-53a997a`:
+  - App: `$EVEASSIST_ACCOUNT_ID.dkr.ecr.us-west-2.amazonaws.com/eveassist-app:0.7.0-53a997a`, digest
+    `sha256:12dff9fe5cc39c408f8f5223aaf80b89324bed91ec6459ed831a9c43f2779a35`.
+  - Keycloak: **unchanged**, still `0.2.0-3ec2628` (digest `sha256:c20bd8558f0a46b7ab3eb0dc86b087676e50420b274dd6d776be8e722f77002e`). Its three
+    files did not change since `3ec2628`.
+- **What changed compared with v0.6.0:** attack alerts to Slack for customs offices, structures and starbases; a page with an assembled ship's
+  fitting and cargo; an assembled or packaged filter in the inventory; a quantity of 0 leaves an item out of a project started from an analysis;
+  holder colours are kept; sign-in lasts 30 days from the last visit; Asset Safety Wraps no longer make a corporation's container names fail, and
+  spare subsystems are no longer shown as fitted. **4 migrations** (53 in all, was 49). One new ESI scope,
+  `esi-characters.read_notifications.v1`. Pull requests #116, #119, #120, #127, #129, #131, #132, #133, #140 and #141.
+- **Reviews of the range:** the `privacy-review` skill asked for wording on stopped alert rules and test messages, and found that the session
+  cookie was not renewed, so a sign-in would have ended 30 days after it began. All three were fixed in #141 (Last updated 2026-12-22). Code review
+  leads on #132 that were neither addressed nor reproduced are listed in #140.
+- **Sessions from before the deploy** are expected to keep their 30-minute timeout until the next sign-in. Not tested across an upgrade.
+- **Snapshot and rehearsal:** rehearsal successful.
+- **Host files:** `compose.yaml` changed (four optional `WATCH_GROUP_*` variables and a read-only `watch-templates` mount). `Caddyfile` and the
+  realm are as in v0.6.0. The new `compose.yaml` was copied to the instance, no group template setup.
+- **Deploy:** 02:00 UTC
+- **Checked after the deploy:** All checks pass
+- **Surprises:** none.
+- **Tag:** `v0.7.0` on `53a997a`, pushed.
+- **Release to main:** pull request #142 (`development` to `main`, merge commit `c689cd5`) and #143 (back, merge commit `a9b588e`).
+- **Snapshot:** deleted all before  0.7.0

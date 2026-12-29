@@ -45,7 +45,8 @@ with it: no SSE, no read state.
 `characters` owns a port, `CharacterScopeSource`, which `watch` implements. Re-authorizing a character
 (`/characters/link?character=...`) asks for the account's feature scopes and that character's watch scopes. With the switch on,
 the Characters page shows the character as needing them until they are granted. The plain **Link a character** button adds
-none, because it names no character. The EVE
+none, because it names no character. If it links a watched character again, the new token lacks the watch scopes, so
+linking says so and offers to re-authorize that character. The EVE
 developer application must list `esi-characters.read_notifications.v1`.
 
 **Encryption.** Destination secrets use the same data key and algorithm as refresh tokens. The associated data is the

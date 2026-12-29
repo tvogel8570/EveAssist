@@ -68,6 +68,8 @@ An account profile holds:
   with their settings, items, skills and prices, the quotes, the project defaults and the market analyses' settings.
 - A **quote** is exported as what the buyer was sent (number, dates, buyer, note, total and the price of each product),
   its delivered cost and the inputs frozen when it was issued. The developer decided this on 2026-11-29.
+- The planetary **extractor programs** are in the file: EVE gives only the current one, so past programs cannot be fetched
+  again. The colonies as they are now are not in it.
 - The file leaves out what is worked out from these: **costings, calculation traces and analysis results**. The developer
   decided this on 2026-11-29 (traces on 2026-11-18). The prices a plan was costed with are not in it either.
 - A new table that belongs to an account must be exported or listed as left out with the reason

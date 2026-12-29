@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planetary industry</title>
+<style>
+:root{--bg:#1d232a;--panel:#232a33;--panel2:#2a323d;--line:#38424f;--text:#e6ebf2;--dim:#9aa7b8;--pri:#6d78f0;--ok:#35c28d;--warn:#e8b64a;--err:#ee6b7e;--area:#2dd4bf}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+.bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:#3a2f12;border-bottom:1px solid #6b5518;color:#f3d98a}
+.bar button{background:#2a2410;color:#f3d98a;border:1px solid #6b5518;border-radius:6px;padding:4px 10px;cursor:pointer}
+.bar button.on{background:#f3d98a;color:#2a2410}
+main{max-width:1150px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 2px;border-left:4px solid var(--area);padding-left:10px}h2{font-size:16px;margin:18px 0 6px}h3{font-size:14px;margin:0 0 6px}
+.dim{color:var(--dim)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:12px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tabs{display:flex;gap:4px;margin:10px 0 14px;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--dim);padding:4px 12px 6px;cursor:pointer;font:inherit}
+.tabs button.on{color:var(--text);border-bottom-color:var(--area)}
+.form{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:12px}
+label{display:flex;flex-direction:column;font-size:12px;color:var(--dim);gap:2px}
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--text);padding:4px 8px;font:inherit}
+input[type=number]{width:6.5rem}
+.badge{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:12px;color:var(--dim);white-space:nowrap}
+.note{border:1px solid #6b5518;background:#2a2410;color:#f3d98a;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:13px}
+.tiles{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 16px;min-width:11rem}
+.tile b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr))}
+.grid .card{margin:0}
+@media (max-width:640px){.hide-s{display:none}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Mockup, fake data</b>
+  <span style="width:14px"></span><span>Ranking:</span>
+  <button data-r="1">1 One table</button><button data-r="2">2 A section per tier</button><button data-r="3">3 By planet type</button>
+  <span style="width:14px"></span><span>Planner:</span>
+  <button data-p="1">1 By planet</button><button data-p="2">2 By pilot</button><button data-p="3">3 Both, planets first</button>
+</div>
+<main>
+  <h1>Planetary industry</h1>
+  <div class="tabs"><button data-t="ranking">Ranking</button><button data-t="planner">System planner</button></div>
+  <div id="page"></div>
+</main>
+<script>
+// fake prices; the planet types and what they can make are the game's
+const PLANETS={
+ Barren:['Water-Cooled CPU','Mechanical Parts','Nanites','Biocells','Test Cultures'],
+ Temperate:['Fertilizer','Livestock','Polytextiles','Test Cultures'],
+ Storm:['Superconductors','Coolant','Rocket Fuel','Synthetic Oil','Water-Cooled CPU'],
+ Oceanic:['Viral Agent','Fertilizer','Genetically Enhanced Livestock','Livestock','Test Cultures'],
+ Ice:['Viral Agent','Test Cultures','Supertensile Plastics'],
+ Gas:['Coolant','Synthetic Oil','Oxides','Water-Cooled CPU'],
+ Plasma:['Transmitter','Mechanical Parts','Construction Blocks','Enriched Uranium','Consumer Electronics'],
+ Lava:['Transmitter','Construction Blocks','Consumer Electronics','Miniature Electronics']};
+const P2=['Supertensile Plastics','Mechanical Parts','Coolant','Miniature Electronics','Viral Agent','Transmitter','Enriched Uranium','Fertilizer','Rocket Fuel','Biocells','Livestock','Genetically Enhanced Livestock','Superconductors','Test Cultures','Construction Blocks','Consumer Electronics','Water-Cooled CPU','Nanites','Synthetic Oil','Polytextiles','Oxides','Polyaramids','Microfiber Shielding','Silicate Glass'];
+const P2V=[760,742,720,705,690,668,655,640,626,612,600,588,576,560,548,536,520,508,495,480,466,830,810,790];
+const ROWS=P2.map((n,i)=>({name:n,tier:2,v:P2V[i]}))
+ .concat([['Bacteria',520],['Water',470],['Reactive Metals',450],['Oxygen',410]].map(([name,v])=>({name,tier:1,v})))
+ .concat([['Hermetic Membranes',885],['Robotics',720],['Vaccines',665],['Condensates',610]].map(([name,v])=>({name,tier:3,v})))
+ .concat([['Self-Harmonizing Power Core',905],['Broadcast Node',888],['Nano-Factory',640]].map(([name,v])=>({name,tier:4,v})));
+ROWS.forEach((r,i)=>{const s=2+(i*7)%11;r.swing=s;r.low=Math.round(r.v*(1-s/60));r.high=Math.round(r.v*(1+s/55));r.units=4000+((i*7919)%150)*1000;r.months=r.name==='Nano-Factory'?7:12;
+ r.where=Object.keys(PLANETS).filter(p=>PLANETS[p].includes(r.name))});
+const V=Object.fromEntries(ROWS.map(r=>[r.name,r]));
+const SYSTEM=[['I','Barren'],['II','Lava'],['III','Gas'],['IV','Ice'],['V','Barren'],['VI','Gas'],['VII','Plasma']];
+let S={t:'ranking',r:'1',p:'3',tier:'all',made:'all',pilots:7,limit:'product',n:5};
+const h=new URLSearchParams(location.hash.slice(1));for(const k of ['t','r','p'])if(h.get(k))S[k]=h.get(k);
+const num=x=>Math.round(x).toLocaleString('en-US');
+const million=v=>v*16*12.5*24*30/1e6;
+const where=r=>r.where.length?r.where.map(p=>`<span class="badge">${p}</span>`).join(' '):r.tier===1?'<span class="badge">extracted</span>':'<span class="badge">needs a factory</span>';
+
+function table(rows,rank=true){
+ return `<div class="card scroll"><table><thead><tr>${rank?'<th class="n">#</th>':''}<th>Product</th><th>Tier</th><th class="n">ISK per P1</th><th class="n hide-s">Worst month</th><th class="n hide-s">Best month</th><th class="n">Swing</th><th class="n hide-s">Units / day</th><th>One planet of</th></tr></thead><tbody>`
+ +rows.map((r,i)=>`<tr>${rank?`<td class="n dim">${i+1}</td>`:''}<td>${r.name}${r.months<12?` <span class="badge">${r.months} of 12 months</span>`:''}</td><td>P${r.tier}</td><td class="n"><b>${num(r.v)}</b></td><td class="n hide-s">${num(r.low)}</td><td class="n hide-s">${num(r.high)}</td><td class="n">${r.swing}%</td><td class="n hide-s">${num(r.units)}</td><td>${where(r)}</td></tr>`).join('')+'</tbody></table></div>'}
+
+function select(id,opts){return `<select id="${id}">`+opts.map(([v,l])=>`<option value="${v}"${String(S[id])===String(v)?' selected':''}>${l}</option>`).join('')+'</select>'}
+const fees=()=>`<label>Sales tax %<input type="number" value="3.375"></label><label>Broker fee %<input type="number" value="1.5"></label><label>Customs tax %<input type="number" value="5"></label>`;
+
+function ranking(){
+ const rows=ROWS.filter(r=>(S.tier==='all'||r.tier===+S.tier)&&(S.made==='all'||(S.made==='factory'?!r.where.length&&r.tier>1:r.where.includes(S.made)))).sort((a,b)=>b.v-a.v);
+ let body;
+ const filters=S.r==='1'?`<label>Tier${select('tier',[['all','All'],[1,'P1'],[2,'P2'],[3,'P3'],[4,'P4']])}</label><label>Made on${select('made',[['all','Anything'],...Object.keys(PLANETS).map(p=>[p,p+' planet']),['factory','A factory only']])}</label>`:'';
+ if(S.r==='1')body=table(rows);
+ else if(S.r==='2')body=[2,1,3,4].map(t=>`<h2>P${t}</h2>`+table(ROWS.filter(r=>r.tier===t).sort((a,b)=>b.v-a.v))).join('');
+ else body=Object.keys(PLANETS).map(p=>`<h2>${p}</h2>`+table(ROWS.filter(r=>r.where.includes(p)).sort((a,b)=>b.v-a.v),false)).join('')+'<h2>Needs a factory</h2>'+table(ROWS.filter(r=>r.tier>1&&!r.where.length).sort((a,b)=>b.v-a.v),false);
+ return `<p class="dim">Monthly averages of The Forge, the last 12 finished months. ISK per P1 is what is left after fees and customs tax, for each P1 unit used.</p><div class="form">${filters}${fees()}</div>${body}`}
+
+// a rough greedy allocation, good enough to draw with
+function allocate(){
+ const options=[];SYSTEM.forEach(([planet,type])=>PLANETS[type].forEach(name=>options.push({planet,type,name,v:V[name].v})));
+ options.sort((a,b)=>b.v-a.v||a.planet.localeCompare(b.planet));
+ const used={},res={};let left=S.pilots*6;const chosen=[];
+ for(const o of options){let n=Math.min(S.pilots-(used[o.planet]||0),left);if(S.limit!=='none')n=Math.min(n,S.n-(S.limit==='resource'?(res[o.planet+o.name]||0):0));
+  if(S.limit==='resource'&&chosen.some(c=>c.planet===o.planet&&c.name.split(' ')[0]===o.name.split(' ')[0]))n=Math.min(n,1);
+  if(n>0){chosen.push({...o,n});used[o.planet]=(used[o.planet]||0)+n;left-=n}}
+ const order=SYSTEM.map(s=>s[0]);chosen.sort((a,b)=>order.indexOf(a.planet)-order.indexOf(b.planet)||b.v-a.v);
+ const deck=chosen.flatMap(c=>Array(c.n).fill(c));
+ const pilots=Array.from({length:S.pilots},(_,i)=>deck.filter((_,j)=>j%S.pilots===i));
+ return {chosen,pilots,left}}
+
+function planner(){
+ const a=allocate();const total=a.chosen.reduce((s,c)=>s+c.n*million(c.v),0)/S.pilots;
+ const free=SYSTEM.length?Math.max(...ROWS.filter(r=>r.tier===2&&r.where.length).map(r=>million(r.v)))*6:0;
+ const pay=a.pilots.map(p=>p.reduce((s,c)=>s+million(c.v),0));
+ const byPlanet=`<h2>Colonies by planet</h2><div class="grid">`+SYSTEM.map(([planet,type])=>{const here=a.chosen.filter(c=>c.planet===planet);
+  return `<div class="card"><h3>Planet ${planet} <span class="badge">${type}</span></h3><table>`+(here.length?here.map(c=>`<tr><td>${c.name}</td><td class="n">${c.n} ${c.n===1?"pilot":"pilots"}</td><td class="n">${num(c.n*million(c.v))} M</td></tr>`).join(''):'<tr><td class="dim">Not used</td></tr>')+'</table></div>'}).join('')+'</div>';
+ const byPilot=`<h2>Planets by pilot</h2><div class="card scroll"><table><thead><tr><th>Pilot</th>${[1,2,3,4,5,6].map(i=>`<th>Colony ${i}</th>`).join('')}<th class="n">M ISK</th></tr></thead><tbody>`
+  +a.pilots.map((p,i)=>`<tr><td>${i+1}</td>${[0,1,2,3,4,5].map(k=>p[k]?`<td><b>${p[k].planet}</b> <span class="dim">${p[k].name}</span></td>`:'<td></td>').join('')}<td class="n">${num(pay[i])}</td></tr>`).join('')+'</tbody></table></div>';
+ const sums={};a.chosen.forEach(c=>sums[c.name]=(sums[c.name]||0)+c.n);
+ const products=`<h2>What it makes</h2><div class="card scroll"><table><thead><tr><th>Product</th><th class="n">Colonies</th><th class="n">Units / day</th><th class="n">Share of The Forge's daily volume</th></tr></thead><tbody>`
+  +Object.entries(sums).sort((x,y)=>y[1]-x[1]).map(([name,n])=>`<tr><td>${name}</td><td class="n">${n}</td><td class="n">${num(n*300)}</td><td class="n">${(n*30000/V[name].units).toFixed(1)}%</td></tr>`).join('')+'</tbody></table></div>';
+ const factory=`<h2>Possible with a factory planet, not allocated</h2><div class="card">${['Silicate Glass','Hermetic Membranes','Self-Harmonizing Power Core'].map(n=>`<span class="badge">${n}: ${num(V[n].v)} ISK per P1</span>`).join(' ')}</div>`;
+ const body=S.p==='1'?byPlanet:S.p==='2'?byPilot:byPlanet+byPilot;
+ return `<div class="form"><label>Solar system<input value="Sample system" autocomplete="off"></label><label>Pilots<input id="pilots" type="number" min="1" max="100" value="${S.pilots}"></label><label>Planets per pilot<input type="number" value="6"></label>
+  <label>Pilot limit${select('limit',[['product','Per product'],['resource','Per raw resource'],['none','No limit']])}</label><label>Pilots per planet<input id="n" type="number" min="1" max="10" value="${S.n}"></label><label>P2 per hour<input type="number" value="12.5"></label>${fees()}</div>
+  <div class="note">Assumed, not measured: 12.5 P2 per hour per planet, every planet as rich as the next, and the pilot limit.</div>
+  <div class="tiles"><div class="tile">ISK per pilot, 30 days<b>${num(total)} M</b><span class="dim">worst month ${num(total*.96)} M, best ${num(total*1.04)} M</span></div>
+   <div class="tile">Between pilots<b>${num(Math.min(...pay))} to ${num(Math.max(...pay))} M</b><span class="dim">pool it or rotate</span></div>
+   <div class="tile">Without the limit<b>${num(free)} M</b><span class="dim">per pilot</span></div>
+   <div class="tile">Colonies placed<b>${S.pilots*6-a.left} of ${S.pilots*6}</b></div></div>
+  ${body}${products}${factory}`}
+
+function render(){
+ document.querySelectorAll('[data-r]').forEach(b=>b.classList.toggle('on',b.dataset.r===S.r));
+ document.querySelectorAll('[data-p]').forEach(b=>b.classList.toggle('on',b.dataset.p===S.p));
+ document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===S.t));
+ document.getElementById('page').innerHTML=S.t==='ranking'?ranking():planner();
+ for(const id of ['tier','made','limit','pilots','n']){const e=document.getElementById(id);if(e)e.onchange=()=>{S[id]=id==='pilots'?Math.max(1,Math.min(100,+e.value||1)):id==='n'?Math.max(1,Math.min(10,+e.value||1)):e.value;render()}}}
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{S.r=b.dataset.r;S.t='ranking';render()});
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{S.p=b.dataset.p;S.t='planner';render()});
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{S.t=b.dataset.t;render()});
+render();
+</script>
+</body>
+</html>

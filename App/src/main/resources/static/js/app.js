@@ -21,7 +21,7 @@
 
     // A table that says data-sortable sorts its rows when a header that says data-sort ("text" or "num") is clicked: ascending, then descending,
     // then back to the order the page gave. One column at a time: sorting another column clears the first. A cell of a "num" column says its
-    // number in data-value, because what it shows is formatted (1h 10m, 14,500,096). The state is in aria-sort, which is what a screen reader reads.
+    // number in data-value, because what it shows is formatted (1h 10m, 14,500,096). A "num" cell with no number stays last either way. The state is in aria-sort, which is what a screen reader reads.
     const SORT_MARKS = {ascending: '\u25B2', descending: '\u25BC', none: ''};
     const NEXT_SORT = {none: 'ascending', ascending: 'descending', descending: 'none'};
 
@@ -35,13 +35,14 @@
         });
         const column = header.cellIndex;
         const numeric = header.dataset.sort === 'num';
-        const valueOf = row => {
-            const cell = row.cells[column];
-            const text = cell.dataset.value ?? cell.textContent.trim();
-            return numeric ? Number(text) : text;
-        };
+        const valueText = row => row.cells[column].dataset.value ?? row.cells[column].textContent.trim();
+        const valueOf = row => numeric ? Number(valueText(row)) : valueText(row);
         const original = (a, b) => Number(a.dataset.original) - Number(b.dataset.original);
+        const blank = row => numeric && valueText(row) === '';
         const order = direction === 'none' ? original : (a, b) => {
+            if (blank(a) || blank(b)) {
+                return blank(a) - blank(b) || original(a, b);
+            }
             const x = valueOf(a);
             const y = valueOf(b);
             const compared = numeric ? x - y : x.localeCompare(y, undefined, {numeric: true, sensitivity: 'base'});

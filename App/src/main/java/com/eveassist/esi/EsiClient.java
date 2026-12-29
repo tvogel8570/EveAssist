@@ -128,6 +128,24 @@ public interface EsiClient {
     String NOTIFICATIONS_SCOPE = "esi-characters.read_notifications.v1";
 
     /**
+     * A character's planetary colonies, from {@code GET /characters/{character_id}/planets}, asked with the character's
+     * token. It needs the scope {@value #PLANETS_SCOPE}.
+     */
+    EsiResult<List<CharacterColony>> characterColonies(long eveCharacterId);
+
+    /**
+     * The buildings of one colony, from {@code GET /characters/{character_id}/planets/{planet_id}}. ESI gives a colony as
+     * it was at its owner's last change to it. Every call asks ESI and nothing about it is stored, so call it no more often
+     * than every 10 minutes. A problem never names the planet.
+     */
+    EsiResult<List<ColonyPin>> characterColony(long eveCharacterId, long planetId);
+
+    /** Forgets the stored answer of a character's colony list, so that the next call reads all of it. */
+    void forgetCharacterColonies(long eveCharacterId);
+
+    String PLANETS_SCOPE = "esi-planets.manage_planets.v1";
+
+    /**
      * Forgets the stored {@code ETag} and expiry of a character's notifications, so that the next call reads all of
      * them. For a caller that could not keep what it was given: it would otherwise be told "unchanged" and lose them.
      */

@@ -46,7 +46,12 @@ class CharacterLinkController {
         if (error != null || code == null) {
             return "redirect:/characters?linking=declined";
         }
-        var result = linking.complete(viewer, expected, state, code);
+        var completed = linking.complete(viewer, expected, state, code);
+        var result = completed.result();
+        // said before anything else: the character picked at EVE need not be the one whose page sent the browser there
+        if (completed.lacking() != null) {
+            return "redirect:/characters?linking=PERMISSION_MISSING&character=" + completed.lacking();
+        }
         return then != null && (result == CharacterLinking.Result.LINKED || result == CharacterLinking.Result.RENEWED)
                 ? "redirect:" + then + "?linked"
                 : "redirect:/characters?linking=" + result;

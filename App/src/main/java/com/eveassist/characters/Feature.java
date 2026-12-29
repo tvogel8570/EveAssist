@@ -24,7 +24,13 @@ public enum Feature {
             "esi-characters.read_corporation_roles.v1"),
 
     /** Blueprints held by the account's corporations, read through a Director alongside corporation assets. */
-    CORPORATION_BLUEPRINTS(CORPORATION_ASSETS, "esi-corporations.read_blueprints.v1");
+    CORPORATION_BLUEPRINTS(CORPORATION_ASSETS, "esi-corporations.read_blueprints.v1"),
+
+    /**
+     * The planetary colonies of the account's characters. The one feature that reads while its user is signed out, and
+     * the one whose stored data is deleted when it is turned off (see planetary-industry.md, Colony tracking).
+     */
+    PLANETARY(null, "esi-planets.manage_planets.v1");
 
     private final Feature requires;
     private final Set<String> scopes;
@@ -36,6 +42,11 @@ public enum Feature {
 
     public Set<String> scopes() {
         return scopes;
+    }
+
+    /** True when turning it off deletes what cannot be read again, so the page asks first. */
+    public boolean deletesDataWhenOff() {
+        return this == PLANETARY;
     }
 
     /** The feature this one builds on, or null. */

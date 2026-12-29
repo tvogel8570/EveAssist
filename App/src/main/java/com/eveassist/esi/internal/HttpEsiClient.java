@@ -4,6 +4,8 @@ import com.eveassist.esi.AccessTokens;
 import com.eveassist.esi.TokenGrant;
 import com.eveassist.esi.CharacterAffiliation;
 import com.eveassist.esi.CharacterAsset;
+import com.eveassist.esi.CharacterColony;
+import com.eveassist.esi.ColonyPin;
 import com.eveassist.esi.CharacterBlueprint;
 import com.eveassist.esi.CharacterNotification;
 import com.eveassist.esi.EsiClient;
@@ -365,6 +367,53 @@ class HttpEsiClient implements EsiClient {
 
     private static String notifications(long eveCharacterId) {
         return "characters/%d/notifications".formatted(eveCharacterId);
+    }
+
+    @Override
+    public EsiResult<List<CharacterColony>> characterColonies(long eveCharacterId) {
+        return paged(CHARACTER_INDUSTRY_GROUP, "/characters/%d/planets".formatted(eveCharacterId), true, false, false,
+                new ParameterizedTypeReference<List<EsiColony>>() { },
+                new Auth(eveCharacterId, PLANETS_SCOPE))
+                .map(colonies -> colonies.stream().map(colony -> new CharacterColony(colony.solarSystemId(),
+                        colony.planetId(), colony.planetType(), colony.upgradeLevel(), colony.numPins(),
+                        colony.lastUpdate())).toList());
+    }
+
+    @Override
+    public EsiResult<List<ColonyPin>> characterColony(long eveCharacterId, long planetId) {
+        var uri = "/characters/%d/planets/%d".formatted(eveCharacterId, planetId);
+        // Nothing about this route is stored: the cache's key would name the planet beside the character, where support can
+        // read it. Its caller reads far less often than ESI's 10 minutes, so no call comes before Expires.
+        var answer = getObject(CHARACTER_INDUSTRY_GROUP, uri, new Auth(eveCharacterId, PLANETS_SCOPE),
+                EsiColonyLayout.class);
+        if (answer.problem() != null) {
+            // an unreachable ESI is reported with the whole address, which names the planet
+            return EsiResult.failed(answer.problem().replaceAll("\\d{5,}", "{id}"));
+        }
+        if (answer.status() != 200 || answer.body() == null) {
+            return EsiResult.failed("ESI answered " + answer.status() + " for a planetary colony");
+        }
+        return EsiResult.updated(answer.body().pins().stream().map(HttpEsiClient::toColonyPin).toList(),
+                expiresOf(answer.headers()), lastModifiedOf(answer.headers()));
+    }
+
+    @Override
+    public void forgetCharacterColonies(long eveCharacterId) {
+        // only the list is stored
+        cache.forget("characters/%d/planets".formatted(eveCharacterId));
+    }
+
+    private static ColonyPin toColonyPin(EsiPin pin) {
+        var details = pin.extractor();
+        var schematic = pin.schematicId() != null || pin.factory() == null ? pin.schematicId()
+                : pin.factory().schematicId();
+        return new ColonyPin(pin.pinId(), pin.typeId(), schematic, pin.lastCycleStart(), pin.installTime(),
+                pin.expiryTime(), details == null ? null : new ColonyPin.Extractor(details.productTypeId(),
+                        details.cycleTime(), details.qtyPerCycle(),
+                        details.heads() == null ? List.of() : details.heads().stream()
+                                .map(head -> new ColonyPin.Head(head.headId(), head.latitude(), head.longitude())).toList(),
+                        details.headRadius()), pin.contents() == null ? List.of() : pin.contents().stream()
+                        .map(content -> new ColonyPin.Content(content.typeId(), content.amount())).toList());
     }
 
     @Override
@@ -942,6 +991,58 @@ class HttpEsiClient implements EsiClient {
             @JsonProperty("material_efficiency") int materialEfficiency,
             @JsonProperty("time_efficiency") int timeEfficiency,
             @JsonProperty("runs") Integer runs) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiColony(
+            @JsonProperty("solar_system_id") int solarSystemId,
+            @JsonProperty("planet_id") long planetId,
+            @JsonProperty("planet_type") String planetType,
+            @JsonProperty("upgrade_level") int upgradeLevel,
+            @JsonProperty("num_pins") int numPins,
+            @JsonProperty("last_update") Instant lastUpdate) {
+    }
+
+    /** Links and routes are not read: nothing uses them. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiColonyLayout(@JsonProperty("pins") List<EsiPin> pins) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiPin(
+            @JsonProperty("pin_id") long pinId,
+            @JsonProperty("type_id") int typeId,
+            @JsonProperty("schematic_id") Integer schematicId,
+            @JsonProperty("factory_details") EsiFactory factory,
+            @JsonProperty("last_cycle_start") Instant lastCycleStart,
+            @JsonProperty("install_time") Instant installTime,
+            @JsonProperty("expiry_time") Instant expiryTime,
+            @JsonProperty("extractor_details") EsiExtractor extractor,
+            @JsonProperty("contents") List<EsiContent> contents) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiContent(@JsonProperty("type_id") int typeId, @JsonProperty("amount") long amount) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiFactory(@JsonProperty("schematic_id") Integer schematicId) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiExtractor(
+            @JsonProperty("product_type_id") Integer productTypeId,
+            @JsonProperty("cycle_time") Integer cycleTime,
+            @JsonProperty("qty_per_cycle") Integer qtyPerCycle,
+            @JsonProperty("head_radius") Double headRadius,
+            @JsonProperty("heads") List<EsiHead> heads) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiHead(
+            @JsonProperty("head_id") int headId,
+            @JsonProperty("latitude") double latitude,
+            @JsonProperty("longitude") double longitude) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
