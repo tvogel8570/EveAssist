@@ -39,6 +39,12 @@ class ColonyBackgroundRepository {
                 .param("next", at(next)).param("problem", problem).param("character", characterId).update();
     }
 
+    /** A read that got everything, whether or not anything had changed. */
+    void markRead(UUID characterId, Instant now) {
+        jdbc.sql("UPDATE planetary_fetch SET list_read_at = :now WHERE character_id = :character")
+                .param("now", at(now)).param("character", characterId).update();
+    }
+
     boolean listRead(UUID characterId) {
         return jdbc.sql("""
                 SELECT count(*) FROM planetary_fetch
@@ -95,7 +101,7 @@ class ColonyBackgroundRepository {
                     .param("product", extractor == null ? null : extractor.productTypeId())
                     .param("cycle", extractor == null ? null : extractor.cycleTime())
                     .param("quantity", extractor == null ? null : extractor.qtyPerCycle())
-                    .param("heads", extractor == null ? null : extractor.heads())
+                    .param("heads", extractor == null ? null : extractor.heads().size())
                     .param("installed", at(pin.installTime())).param("expires", at(pin.expiryTime()))
                     .param("lastCycle", at(pin.lastCycleStart())).update();
             if (extractor != null && pin.installTime() != null && pin.expiryTime() != null
@@ -123,8 +129,30 @@ class ColonyBackgroundRepository {
                 .param("installed", at(pin.installTime())).param("expires", at(pin.expiryTime()))
                 .param("type", pin.typeId()).param("product", extractor.productTypeId())
                 .param("cycle", extractor.cycleTime()).param("quantity", extractor.qtyPerCycle())
-                .param("heads", extractor.heads()).param("radius", extractor.headRadius()).param("now", at(now))
+                .param("heads", extractor.heads().size()).param("radius", extractor.headRadius()).param("now", at(now))
                 .update();
+        keepHeads(characterId, planetId, pin);
+    }
+
+    // the program's heads as last read
+    private void keepHeads(UUID characterId, long planetId, ColonyPin pin) {
+        jdbc.sql("""
+                DELETE FROM planetary_extractor_head WHERE character_id = :character AND planet_id = :planet
+                    AND pin_id = :pin AND install_time = :installed""")
+                .param("character", characterId).param("planet", planetId).param("pin", pin.pinId())
+                .param("installed", at(pin.installTime())).update();
+        for (var head : pin.extractor().heads()) {
+            // none when the program was not kept, which is when its colony is not in the list
+            jdbc.sql("""
+                    INSERT INTO planetary_extractor_head (character_id, planet_id, pin_id, install_time, head_id,
+                        latitude, longitude)
+                    SELECT character_id, planet_id, pin_id, install_time, :head, :latitude, :longitude
+                    FROM planetary_extractor_program WHERE character_id = :character AND planet_id = :planet
+                        AND pin_id = :pin AND install_time = :installed""")
+                    .param("head", head.headId()).param("latitude", head.latitude())
+                    .param("longitude", head.longitude()).param("character", characterId).param("planet", planetId)
+                    .param("pin", pin.pinId()).param("installed", at(pin.installTime())).update();
+        }
     }
 
     /** Deletes everything stored for any character that is not one of these. */

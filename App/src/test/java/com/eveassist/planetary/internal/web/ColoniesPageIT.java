@@ -2,10 +2,15 @@ package com.eveassist.planetary.internal.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.eveassist.IntegrationTest;
+import com.eveassist.planetary.internal.application.ColonyReadAsked;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
@@ -17,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /** The colonies page over the invented planets and chain of sde-fixture.sql. */
 @AutoConfigureMockMvc
+@RecordApplicationEvents
 class ColoniesPageIT extends IntegrationTest {
 
     @Autowired
@@ -24,6 +30,9 @@ class ColoniesPageIT extends IntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    ApplicationEvents events;
 
     private String page(String sub) throws Exception {
         return mvc.perform(get("/planetary/colonies").with(oidcLogin().idToken(token -> token.subject(sub))
@@ -90,6 +99,58 @@ class ColoniesPageIT extends IntegrationTest {
         assertThat(jdbc.sql("""
                 SELECT f.next_read_at <= now() FROM planetary_fetch f JOIN account a ON a.public_id = f.account_id
                 WHERE a.keycloak_sub = ?""").param(sub).query(Boolean.class).single()).isTrue();
+    }
+
+    private UUID characterOf(String sub) {
+        return jdbc.sql("""
+                SELECT f.character_id FROM planetary_fetch f JOIN account a ON a.public_id = f.account_id
+                WHERE a.keycloak_sub = ?""").param(sub).query(UUID.class).single();
+    }
+
+    private void refresh(String sub, UUID character) throws Exception {
+        mvc.perform(post("/planetary/colonies/refresh").param("character", character.toString()).with(csrf())
+                        .with(oidcLogin().idToken(token -> token.subject(sub))
+                                .authorities(new SimpleGrantedAuthority("ROLE_USER"))))
+                .andExpect(status().is3xxRedirection());
+    }
+
+    private boolean due(UUID character) {
+        return jdbc.sql("SELECT next_read_at <= now() + interval '1 second' FROM planetary_fetch WHERE character_id = ?")
+                .param(character).query(Boolean.class).single();
+    }
+
+    @Test
+    void refreshAsksForTheViewersOwnCharacterAtOnce() throws Exception {
+        var sub = tracked("Sample Refresher");
+        var character = characterOf(sub);
+
+        refresh(sub, character);
+
+        assertThat(due(character)).isTrue();
+        assertThat(events.stream(ColonyReadAsked.class)).hasSize(1);
+    }
+
+    @Test
+    void refreshLeavesAnotherAccountsCharacterAlone() throws Exception {
+        var other = characterOf(tracked("Sample Owner"));
+
+        refresh(tracked("Sample Intruder"), other);
+
+        assertThat(due(other)).isFalse();
+        assertThat(events.stream(ColonyReadAsked.class)).isEmpty();
+    }
+
+    @Test
+    void refreshWaitsOutEsisCacheTime() throws Exception {
+        var sub = tracked("Sample Eager");
+        var character = characterOf(sub);
+        jdbc.sql("UPDATE planetary_fetch SET list_read_at = now() - interval '5 minutes' WHERE character_id = ?")
+                .param(character).update();
+
+        refresh(sub, character);
+
+        assertThat(due(character)).isFalse();
+        assertThat(events.stream(ColonyReadAsked.class)).isEmpty();
     }
 
     @Test

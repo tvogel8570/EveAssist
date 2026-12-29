@@ -35,6 +35,22 @@ class PlanetaryAccountData implements AccountDataSource, FeatureDataOwner {
     public Map<String, List<Map<String, Object>>> sections(AccountId account) {
         var names = characters.of(new Viewer(account)).stream()
                 .collect(Collectors.toMap(LinkedCharacter::id, LinkedCharacter::name));
+        record Program(UUID character, long planet, long pin, java.time.Instant started) {
+        }
+        var heads = new java.util.HashMap<Program, List<Map<String, Object>>>();
+        jdbc.sql("""
+                SELECT h.* FROM planetary_extractor_head h JOIN planetary_fetch f ON f.character_id = h.character_id
+                WHERE f.account_id = :account ORDER BY h.head_id""")
+                .param("account", account.value())
+                .query(rs -> {
+                    var program = new Program(rs.getObject("character_id", UUID.class), rs.getLong("planet_id"),
+                            rs.getLong("pin_id"), rs.getObject("install_time", OffsetDateTime.class).toInstant());
+                    var head = new LinkedHashMap<String, Object>();
+                    head.put("headId", rs.getInt("head_id"));
+                    head.put("latitude", rs.getDouble("latitude"));
+                    head.put("longitude", rs.getDouble("longitude"));
+                    heads.computeIfAbsent(program, key -> new java.util.ArrayList<>()).add(head);
+                });
         var programs = jdbc.sql("""
                 SELECT p.* FROM planetary_extractor_program p JOIN planetary_fetch f ON f.character_id = p.character_id
                 WHERE f.account_id = :account ORDER BY p.character_id, p.planet_id, p.pin_id, p.install_time""")
@@ -56,6 +72,12 @@ class PlanetaryAccountData implements AccountDataSource, FeatureDataOwner {
                     var radius = rs.getObject("head_radius", Double.class);
                     if (radius != null) {
                         row.put("headRadius", radius);
+                    }
+                    var positions = heads.get(new Program(rs.getObject("character_id", UUID.class),
+                            rs.getLong("planet_id"), rs.getLong("pin_id"),
+                            rs.getObject("install_time", OffsetDateTime.class).toInstant()));
+                    if (positions != null) {
+                        row.put("headPositions", positions);
                     }
                     row.put("firstSeenAt", text(rs.getObject("first_seen_at", OffsetDateTime.class)));
                     return (Map<String, Object>) row;

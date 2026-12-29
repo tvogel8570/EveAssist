@@ -129,7 +129,8 @@ class HttpEsiClientPlanetsTest {
         assertThat(extractor.extractor().productTypeId()).isEqualTo(2308);
         assertThat(extractor.extractor().cycleTime()).isEqualTo(3600);
         assertThat(extractor.extractor().qtyPerCycle()).isEqualTo(9897);
-        assertThat(extractor.extractor().heads()).isEqualTo(2);
+        assertThat(extractor.extractor().heads()).containsExactly(new com.eveassist.esi.ColonyPin.Head(0, 1.65, 0.95),
+                new com.eveassist.esi.ColonyPin.Head(1, 1.74, 1.01));
         assertThat(tokens.scopesAsked).containsOnly("esi-planets.manage_planets.v1");
     }
 

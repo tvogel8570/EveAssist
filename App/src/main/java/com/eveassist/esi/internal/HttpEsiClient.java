@@ -346,7 +346,9 @@ class HttpEsiClient implements EsiClient {
         return new ColonyPin(pin.pinId(), pin.typeId(), schematic, pin.lastCycleStart(), pin.installTime(),
                 pin.expiryTime(), details == null ? null : new ColonyPin.Extractor(details.productTypeId(),
                         details.cycleTime(), details.qtyPerCycle(),
-                        details.heads() == null ? 0 : details.heads().size(), details.headRadius()));
+                        details.heads() == null ? List.of() : details.heads().stream()
+                                .map(head -> new ColonyPin.Head(head.headId(), head.latitude(), head.longitude())).toList(),
+                        details.headRadius()));
     }
 
     @Override
@@ -952,7 +954,14 @@ class HttpEsiClient implements EsiClient {
             @JsonProperty("cycle_time") Integer cycleTime,
             @JsonProperty("qty_per_cycle") Integer qtyPerCycle,
             @JsonProperty("head_radius") Double headRadius,
-            @JsonProperty("heads") List<Object> heads) {
+            @JsonProperty("heads") List<EsiHead> heads) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiHead(
+            @JsonProperty("head_id") int headId,
+            @JsonProperty("latitude") double latitude,
+            @JsonProperty("longitude") double longitude) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

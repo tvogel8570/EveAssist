@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 /** What a viewer's colonies are doing, as ESI last showed them. */
@@ -77,12 +78,20 @@ public class ColonyOverview {
     }
 
     /**
+     * When a character was last read. {@code minutesAgo} is null while its last read has a problem, and
+     * {@code mayRefresh} is false inside ESI's cache time.
+     */
+    public record Reading(UUID characterId, String character, Long minutesAgo, boolean mayRefresh, Instant readAt) {
+    }
+
+    /**
      * @param withoutPermission characters that have not granted the planets permission, or need authorizing again
      * @param waiting           characters not read yet
      * @param failed            characters whose last read did not get everything
      */
     public record Page(boolean on, List<Colony> colonies, long expired, long soon,
-            List<LinkedCharacter> withoutPermission, List<String> waiting, List<String> failed) {
+            List<LinkedCharacter> withoutPermission, List<String> waiting, List<String> failed,
+            List<Reading> readings) {
     }
 
     private final ColonyRepository repository;
@@ -90,7 +99,11 @@ public class ColonyOverview {
     private final SdeService sde;
     private final Clock clock = Clock.systemUTC();
 
-    ColonyOverview(ColonyRepository repository, LinkedCharacters characters, SdeService sde) {
+    private final ApplicationEventPublisher events;
+
+    ColonyOverview(ColonyRepository repository, LinkedCharacters characters, SdeService sde,
+            ApplicationEventPublisher events) {
+        this.events = events;
         this.repository = repository;
         this.characters = characters;
         this.sde = sde;
@@ -99,7 +112,7 @@ public class ColonyOverview {
     /** Also asks for a fresh read, which the background task makes when it next looks. */
     public Page of(Viewer viewer) {
         if (!characters.featuresOn(viewer).contains(Feature.PLANETARY)) {
-            return new Page(false, List.of(), 0, 0, List.of(), List.of(), List.of());
+            return new Page(false, List.of(), 0, 0, List.of(), List.of(), List.of(), List.of());
         }
         var now = clock.instant();
         repository.queueRead(viewer, now.minus(CACHE_TIME));
@@ -134,7 +147,31 @@ public class ColonyOverview {
                 .thenComparing(Colony::planet));
         var extractors = colonies.stream().flatMap(colony -> colony.extractors().stream()).toList();
         return new Page(true, colonies, extractors.stream().filter(Extractor::expired).count(),
-                extractors.stream().filter(Extractor::soon).count(), lacking, waiting, failed);
+                extractors.stream().filter(Extractor::soon).count(), lacking, waiting, failed,
+                readings(all.stream().filter(character -> !lacking.contains(character)).toList(), reads, now));
+    }
+
+    /** Asks for one character to be read now. Does nothing when it may not be yet. */
+    public void refresh(Viewer viewer, UUID characterId) {
+        var now = clock.instant();
+        if (characters.featuresOn(viewer).contains(Feature.PLANETARY)
+                && repository.queueRead(viewer, characterId, now, now.minus(CACHE_TIME))) {
+            events.publishEvent(new ColonyReadAsked());
+        }
+    }
+
+    private static List<Reading> readings(List<LinkedCharacter> readable, Map<UUID, ColonyRepository.Read> reads,
+            Instant now) {
+        return readable.stream()
+                .filter(character -> reads.containsKey(character.id()) && reads.get(character.id()).listed())
+                .map(character -> {
+                    var read = reads.get(character.id());
+                    var fine = read.problem() == null;
+                    return new Reading(character.id(), character.name(),
+                            fine ? Duration.between(read.readAt(), now).toMinutes() : null,
+                            fine && read.readAt().isBefore(now.minus(CACHE_TIME)), read.readAt());
+                })
+                .sorted(Comparator.comparing(Reading::character, String.CASE_INSENSITIVE_ORDER)).toList();
     }
 
     private Colony colony(String character, ColonyRepository.Colony colony, List<ColonyRepository.Pin> pins,

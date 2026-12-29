@@ -24,7 +24,7 @@ public class ColonyRepository {
     }
 
     /** What the last read of a character said: whether its colonies were ever listed, and what went wrong. */
-    public record Read(boolean listed, String problem) {
+    public record Read(boolean listed, Instant readAt, String problem) {
     }
 
     private final JdbcClient jdbc;
@@ -60,10 +60,11 @@ public class ColonyRepository {
 
     public Map<UUID, Read> reads(Viewer viewer) {
         return jdbc.sql("""
-                SELECT character_id, list_read_at IS NOT NULL, problem FROM planetary_fetch
+                SELECT character_id, list_read_at, problem FROM planetary_fetch
                 WHERE account_id = :account""")
                 .param("account", viewer.accountId().value())
-                .query((rs, n) -> Map.entry(rs.getObject(1, UUID.class), new Read(rs.getBoolean(2), rs.getString(3))))
+                .query((rs, n) -> Map.entry(rs.getObject(1, UUID.class), new Read(rs.getObject(2) != null,
+                        instant(rs.getObject(2, OffsetDateTime.class)), rs.getString(3))))
                 .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
@@ -78,6 +79,23 @@ public class ColonyRepository {
                 .param("account", viewer.accountId().value())
                 .param("before", readBefore.atOffset(ZoneOffset.UTC))
                 .update();
+    }
+
+    /**
+     * Makes one of the viewer's characters due now, on the same terms as {@link #queueRead}.
+     *
+     * @return false when it is not the viewer's, was read too recently, or has a problem that is retried by itself
+     */
+    public boolean queueRead(Viewer viewer, UUID characterId, Instant now, Instant readBefore) {
+        return jdbc.sql("""
+                UPDATE planetary_fetch SET next_read_at = :now
+                WHERE account_id = :account AND character_id = :character AND problem IS NULL
+                    AND list_read_at < :before""")
+                .param("account", viewer.accountId().value())
+                .param("character", characterId)
+                .param("now", now.atOffset(ZoneOffset.UTC))
+                .param("before", readBefore.atOffset(ZoneOffset.UTC))
+                .update() > 0;
     }
 
     private static Instant instant(OffsetDateTime time) {
