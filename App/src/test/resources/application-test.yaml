@@ -27,6 +27,8 @@ eveassist:
       background: false
     history:
       background: false
+  trading:
+    background: false
   planetary:
     background: false
   watch:
