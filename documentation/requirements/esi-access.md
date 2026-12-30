@@ -24,10 +24,11 @@ identity provider used to sign in) are separate and are covered in [Users, accou
 ## When character data is fetched
 
 - Character data (jobs, blueprints, wallet, skills, implants, orders and the rest) is fetched only while the user is
-  signed in. Nothing is fetched for signed-out users, and their refresh tokens are not used. There are two exceptions:
-  the notifications of a character whose user turned on attack alerts for it (see [Attack watch](attack-watch.md)), and
-  the planetary colonies of a user who turned on colony tracking (agreed 2026-12-27, not built; see
-  [Planetary industry](planetary-industry.md#colony-tracking)).
+  signed in. Nothing is fetched for signed-out users, and their refresh tokens are not used. There are three exceptions:
+  the notifications of a character whose user turned on attack alerts for it (see [Attack watch](attack-watch.md)); the
+  market orders and wallet of a character whose user turned on collection while signed out (decided 2026-12-18, see
+  [Market orders](market-orders.md#when-it-is-fetched)); and the planetary colonies of a user who turned on colony tracking
+  (agreed 2026-12-27, see [Planetary industry](planetary-industry.md#colony-tracking)).
 - By default, all of a user's characters are fetched right after sign-in, within ESI cache times. The user can turn
   this off, for example to sign in faster with many characters. With it off, data is fetched when a page needs it or
   the user asks for a refresh.
