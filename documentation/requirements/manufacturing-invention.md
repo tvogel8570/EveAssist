@@ -274,12 +274,10 @@ Quoting a project (blueprints, facility, builder, fees, delivered cost and the p
 - A saved plan becomes a live project.
 - Expected cost and profit are frozen when the project is saved. Current prices are shown beside them so the user can
   see the drift.
-- The tool suggests matches between the project's jobs and ESI industry jobs (by character, blueprint and runs) as they
-  start and finish. The user confirms or changes each match. The project shows what is left.
-- Plans do not read assets from ESI. The user records materials on hand by pasting a list copied from the game (for
-  example an inventory window).
-- Materials on hand are one shared pool. Each project reserves what it uses, so the same item is not counted for two
-  projects.
+- A project's stock is what is in the containers it links to, and its running jobs are those that deliver into them. The
+  project shows what is left (see [Project stock and job progress](project-progress.md)). This replaces the earlier rules:
+  matches by character, blueprint and runs, materials on hand typed as a pasted list, and one shared pool that projects
+  reserve from.
 - Each project has one setting for when it ends: when all its units are sold (from wallet transactions and confirmed
   contract sales), or when the user closes it.
 - Actual profit uses real sales (wallet transactions and confirmed contract sales, see

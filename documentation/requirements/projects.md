@@ -7,8 +7,8 @@ specific blueprints, a facility and a builder, adds taxes, fees, hauling and tim
 **price to quote to a buyer**. A plan is a reusable recipe costed at ME 10 / TE 20. A project is one real job of work.
 
 This replaces the thinner sketch under [Projects in Manufacturing and invention](manufacturing-invention.md#projects).
-Tracking (matching ESI industry jobs, reservations, actual profit from sales) is not dropped, but it comes after the
-quote and is not specified here yet (see [Later](#later)).
+Tracking comes after the quote. Stock and job progress are in [Project stock and job progress](project-progress.md);
+actual profit from sales is not specified yet (see [Later](#later)).
 
 ## Page layout
 
@@ -355,7 +355,8 @@ by reading down the page.
 
 1. **Materials, per job.** The blueprint's base quantity, reduced by the blueprint ME, then by the facility's ME bonus and
    its rigs (these multiply, they do not add), rounded once per job (to two decimals half up, then up) and never below one per run. Valued at the price
-   basis. Material on hand is valued at market price (see [plan decisions](manufacturing-invention.md#plans)).
+   basis. Material on hand is costed
+   like any other ([stock changes only the work left](project-progress.md#work-left)).
 2. **Job install cost, per job.** The estimated item value (from the blueprint's *base* materials at adjusted prices, not
    from the reduced quantities) times the system cost index, reduced by the structure's job cost bonus, plus the
    facility tax and the SCC surcharge. Copy, research and invention jobs have their own formulas, which come with
@@ -510,9 +511,8 @@ warnings cannot show which of those differs, and a trace that lacks the prices' 
 
 ## Later
 
-- Matching ESI industry jobs to the project's jobs, reservations of materials on hand and actual profit from sales, as
-  in [Manufacturing and invention](manufacturing-invention.md#projects) and
-  [Market and logistics](market-logistics.md#contracts).
+- [Stock and job progress](project-progress.md), and actual profit from sales
+  ([Market and logistics](market-logistics.md#contracts)).
 - Hauling quotes from Red Frog Freight and similar tools.
 - Slot-aware lead time and a delivery date to quote.
 - Buyer-supplied materials.

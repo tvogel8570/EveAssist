@@ -103,7 +103,8 @@ Order tracking and profit on sales are specified in [Market orders](market-order
   as it does for industry jobs. The user confirms or changes the match. Confirmed contract sales count toward the
   project's actual profit and its units sold, like market sales from wallet transactions.
 - **Purchases**: when a contract the user bought is completed, the tool offers to add its items to the materials on hand
-  at the contract price.
+  at the contract price. Since a project's stock is now [what is in its containers](project-progress.md#containers), what
+  this offer should do is open.
 - **Several items**: when a contract holds several items (for example a ship with its fitting), its price is split
   between them in proportion to each item's Jita price at the time. The user can change the split when confirming a
   sale or a purchase.

@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project stock mockups</title>
+<style>
+:root{--bg:#1d232a;--panel:#232a33;--panel2:#2a323d;--line:#38424f;--text:#e6ebf2;--dim:#9aa7b8;--pri:#6d78f0;--ok:#35c28d;--warn:#e8b64a;--r:8px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+.bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 16px;background:#3a2f12;border-bottom:1px solid #6b5518;color:#f3d98a}
+.bar button{background:#2a2410;color:#f3d98a;border:1px solid #6b5518;border-radius:6px;padding:4px 10px;cursor:pointer}
+.bar button.on{background:#f3d98a;color:#2a2410}
+main{max-width:1280px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0} h2{font-size:15px;margin:0 0 8px}
+.dim{color:var(--dim)} .ok{color:var(--ok)} .warn{color:var(--warn)} .small{font-size:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.sp{flex:1}
+.two{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);gap:14px;align-items:start}
+.two>div{min-width:0}
+@media(max-width:900px){.two{grid-template-columns:1fr}}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=number]{width:96px;text-align:right}
+input,select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit}
+input:disabled{opacity:.35}
+button.b{background:var(--pri);color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit}
+button.b.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:12px 0 14px}
+.tabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--dim);padding:8px 14px;cursor:pointer;font:inherit}
+.tabs button.on{color:var(--text);border-color:var(--pri)}
+summary{cursor:pointer;font-weight:600}
+.pick{display:flex;flex-wrap:wrap;gap:28px;margin:10px 0}
+.pick label{display:block;padding:2px 0}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:var(--panel);border-left:1px solid var(--line);box-shadow:-12px 0 30px #0008;padding:16px;overflow:auto;z-index:30}
+.tag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:99px;border:1px solid var(--ok);color:var(--ok);font-size:12px}
+.of{display:inline-block;min-width:88px;text-align:left}
+.quote{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Mockup, fake data</b>
+  <span>Layout:</span>
+  <button data-v="A" class="on">A · Columns on the lines</button>
+  <button data-v="B">B · Stock tab</button>
+  <button data-v="C">C · Side panel</button>
+  <span>Stock figure:</span>
+  <button data-f="two" class="on">Two columns</button>
+  <button data-f="one">One field, "64 of 500"</button>
+  <span class="sp"></span>
+  <span id="hint"></span>
+</div>
+<main id="app"></main>
+
+<script>
+"use strict";
+// ---------- fake data ----------
+const LOCATIONS = [
+  {id:'rai', name:'Raitaru · Mercury Rising', note:'build site'},
+  {id:'jita', name:'Jita IV - Moon 4', note:''},
+  {id:'ath', name:'Athanor · Quiet Orbit', note:'staging'}
+];
+const HOLDERS = [{id:'aria', name:'Aria Voss'}, {id:'bram', name:'Bram Kell'}, {id:'corp', name:'Mercury Rising Ltd (corporation)'}];
+// kind: product | part | material. recipe: what one unit needs. have: [location, holder, quantity]
+const ITEMS = [
+  {id:'ishtar', name:'Ishtar', kind:'product', price:165e6, job:2.4e6, secs:36000, vol:10000,
+    recipe:{vexor:1, fusion:36, oscill:60, morph:9000}, have:[['rai','aria',1]]},
+  {id:'vexor', name:'Vexor', kind:'part', price:8.1e6, job:310000, secs:2400, vol:10000,
+    recipe:{trit:620000, pye:145000, mex:42000}, have:[['jita','aria',2],['ath','bram',1]]},
+  {id:'fusion', name:'Fusion Reactor Unit', kind:'part', price:33000, job:1100, secs:90, vol:1,
+    recipe:{trit:40, morph:2}, have:[['rai','aria',64],['ath','corp',80]]},
+  {id:'oscill', name:'Oscillator Capacitor Unit', kind:'part', price:17000, job:700, secs:80, vol:1,
+    recipe:{pye:30, morph:1}, have:[['rai','bram',500]]},
+  {id:'trit', name:'Tritanium', kind:'material', price:4.1, vol:0.01, have:[['rai','corp',1500000],['jita','aria',400000]]},
+  {id:'pye', name:'Pyerite', kind:'material', price:9.8, vol:0.01, have:[['rai','corp',900000]]},
+  {id:'mex', name:'Mexallon', kind:'material', price:72, vol:0.01, have:[['ath','bram',30000]]},
+  {id:'morph', name:'Morphite', kind:'material', price:14500, vol:0.01, have:[['rai','aria',5000]]}
+];
+const ORDERED = 5, RATE = 150, MARGIN = 12;
+
+const S = {view:'A', field:'two', tab:'project', drawer:false, pickerOpen:false, applied:false,
+  locations:new Set(['rai']), holders:new Set(['aria','bram','corp']), saved:{}, edited:new Set()};
+
+const available = it => it.have.reduce((t,[l,h,q]) => t + (S.locations.has(l) && S.holders.has(h) ? q : 0), 0);
+
+// Parents come before parts in ITEMS, so an item's demand is complete when it is reached.
+// fill=true takes everything available, which is what the "Use stock" button does.
+function cost(fill){
+  const demand = {ishtar:ORDERED}, lines = {};
+  let materials = 0, install = 0, secs = 0, volume = ORDERED * ITEMS[0].vol * 1;
+  for (const it of ITEMS){
+    const need = demand[it.id] || 0, have = available(it);
+    const max = Math.min(need, have);
+    const used = fill ? max : Math.min(S.saved[it.id] || 0, max);
+    const rest = need - used;
+    lines[it.id] = {need, have, used, max, rest};
+    materials += used * it.price; volume += used * it.vol;
+    if (it.recipe){
+      install += rest * it.job; secs += rest * it.secs;
+      for (const [id,q] of Object.entries(it.recipe)) demand[id] = (demand[id] || 0) + q * rest;
+    } else { materials += rest * it.price; volume += rest * it.vol; }
+  }
+  const hauling = volume * RATE, total = materials + install + hauling;
+  return {lines, materials, install, hauling, total, secs, quote: total / (1 - MARGIN/100)};
+}
+function without(){ const keep = S.saved; S.saved = {}; const c = cost(false); S.saved = keep; return c; }
+
+// ---------- rendering ----------
+const num = n => Math.round(n).toLocaleString('en-US');
+const hours = s => Math.floor(s/3600) + 'h ' + Math.round(s%3600/60) + 'm';
+const where = it => it.have.filter(([l,h]) => S.locations.has(l) && S.holders.has(h))
+  .map(([l,h,q]) => num(q) + ' · ' + LOCATIONS.find(x=>x.id===l).name + ' · ' + HOLDERS.find(x=>x.id===h).name).join('\n');
+const of = kind => ITEMS.filter(i => i.kind === kind);
+
+const stockInput = (it, l) =>
+  `<input type="number" min="0" max="${l.max}" value="${l.used}" data-stock="${it.id}" aria-label="From stock: ${it.name}" ${l.max ? '' : 'disabled'}>`
+  + (S.edited.has(it.id) ? ' <span class="warn small" title="Changed by you">●</span>' : '');
+
+const one = () => S.field === 'one';
+const ofHave = (it, l) => `<span class="of dim" title="${where(it)}">of ${num(l.have)}</span>`;
+const stockCell = (it, l) => stockInput(it,l) + (one() ? ' ' + ofHave(it,l) : '');
+
+function table(title, kind, c, mode){
+  const first = kind === 'product' ? 'Ordered' : 'Needed';
+  const last = kind === 'material' ? 'To buy' : 'To build';
+  const stock = mode === 'cols';
+  const rows = of(kind).map(it => {
+    const l = c.lines[it.id];
+    const chip = mode === 'chip' && l.used ? `<span class="tag">${num(l.used)} from stock</span>` : '';
+    return `<tr><td>${it.name}${chip}</td><td class="n">${num(l.need)}</td>`
+      + (stock ? (one() ? '' : `<td class="n" title="${where(it)}">${l.have ? num(l.have) : '<span class="dim">–</span>'}</td>`) + `<td class="n">${stockCell(it,l)}</td>` : '')
+      + `<td class="n"><b>${num(l.rest)}</b></td></tr>`;
+  }).join('');
+  return `<div class="card"><h2>${title}</h2><div class="scroll"><table><tr><th>Item</th><th class="n">${first}</th>`
+    + (stock ? (one() ? '' : '<th class="n">Have</th>') + '<th class="n">From stock</th>' : '')
+    + `<th class="n">${last}</th></tr>${rows}</table></div></div>`;
+}
+const tables = (c, mode) => table('Products','product',c,mode) + table('Parts that can be built','part',c,mode)
+  + table('Materials <span class="tag" style="border-color:var(--warn);color:var(--warn)">new section</span>','material',c,mode);
+
+function picker(){
+  const box = (set, group, x, extra) => `<label><input type="checkbox" data-${group}="${x.id}" ${set.has(x.id)?'checked':''}> ${x.name} <span class="dim small">${extra||''}</span></label>`;
+  return `<div class="pick"><div><b>Locations</b>${LOCATIONS.map(x=>box(S.locations,'loc',x,x.note)).join('')}</div>
+    <div><b>Owners</b>${HOLDERS.map(x=>box(S.holders,'holder',x)).join('')}</div></div>
+    <div class="row"><button class="b" data-apply>${S.applied ? 'Use stock again' : 'Use stock'}</button>
+    <button class="b ghost" data-clear>Clear</button><span class="sp"></span><span class="dim small">Assets as of 12 minutes ago</span></div>
+    <p class="dim small">Counts hangars and containers. Not counted: fitted modules, ship cargo and bays, deliveries, asset safety, impounded, assembled ships.</p>`;
+}
+const summaryLine = c => {
+  const used = ITEMS.filter(i => c.lines[i.id].used).length;
+  return used ? `${used} lines use stock from ${S.locations.size} location${S.locations.size===1?'':'s'}` : 'No stock used';
+};
+
+function side(c){
+  const b = without(), saved = b.total - c.total;
+  return `<div class="card"><h2>Quote</h2><div class="quote">${num(c.quote)} ISK</div><div class="dim small">${MARGIN}% margin · ${ORDERED} units</div>
+    <table><tr><td>Materials and stock</td><td class="n">${num(c.materials)}</td></tr><tr><td>Job install cost</td><td class="n">${num(c.install)}</td></tr>
+    <tr><td>Hauling</td><td class="n">${num(c.hauling)}</td></tr><tr><td><b>Delivered cost</b></td><td class="n"><b>${num(c.total)}</b></td></tr>
+    <tr><td>Job time</td><td class="n">${hours(c.secs)}</td></tr></table>
+    <p class="small ${saved>0?'ok':'dim'}">${saved || b.secs-c.secs ? `Against no stock: cost ${saved>=0?'−':'+'}${num(Math.abs(saved))} ISK, job time −${hours(b.secs-c.secs)}` : 'Stock is charged at market price.'}</p></div>`;
+}
+
+const HINTS = {A:'Everything on one page. Hover the figure you have to see where it is.',
+  B:'The project tables only show the result. Setup and editing are on the Stock tab.',
+  C:'The panel opens over the page. Affected lines get a tag.'};
+
+function render(){
+  const c = cost(false);
+  const head = `<div class="row" style="margin-bottom:12px"><h1>Ishtar batch for Kestrel Dawn</h1><span class="tag" style="border-color:var(--warn);color:var(--warn)">Draft</span><span class="sp"></span>`
+    + (S.view === 'C' ? '<button class="b" data-drawer>Use stock…</button>' : '')
+    + (S.view === 'A' ? '<button class="b" data-apply>Use stock</button>' : '') + '</div>';
+  let left;
+  if (S.view === 'A'){
+    left = `<details class="card" id="picker" ${S.pickerOpen?'open':''}><summary>Stock · <span class="dim">${summaryLine(c)}</span></summary>${picker()}</details>` + tables(c,'cols');
+  } else if (S.view === 'B'){
+    const rows = ITEMS.filter(i => c.lines[i.id].have && c.lines[i.id].need).map(it => { const l = c.lines[it.id];
+      return `<tr><td>${it.name}<div class="dim small" style="white-space:pre-line">${where(it)}</div></td><td class="n">${num(l.need)}</td>${one() ? '' : `<td class="n">${num(l.have)}</td>`}<td class="n">${stockCell(it,l)}</td></tr>`; }).join('');
+    left = `<div class="tabs"><button data-tab="project" class="${S.tab==='project'?'on':''}">Project</button><button data-tab="stock" class="${S.tab==='stock'?'on':''}">Stock</button></div>`
+      + (S.tab === 'project' ? `<p class="dim small">${summaryLine(c)}</p>` + tables(c,'plain')
+        : `<div class="card">${picker()}</div><div class="card"><h2>What you have for this project</h2><div class="scroll"><table><tr><th>Item</th><th class="n">Needed</th>${one() ? '' : '<th class="n">Have</th>'}<th class="n">From stock</th></tr>${rows || '<tr><td colspan="4" class="dim">Nothing at the chosen locations.</td></tr>'}</table></div></div>`);
+  } else {
+    left = tables(c,'chip');
+  }
+  let drawer = '';
+  if (S.view === 'C' && S.drawer){
+    const rows = ITEMS.filter(i => c.lines[i.id].have && c.lines[i.id].need).map(it => { const l = c.lines[it.id];
+      return `<tr><td title="${where(it)}">${it.name}<div class="dim small">need ${num(l.need)}${one() ? '' : ' · have ' + num(l.have)}</div></td><td class="n">${stockCell(it,l)}</td></tr>`; }).join('');
+    drawer = `<div class="drawer" id="drawer"><div class="row"><h2>Use stock</h2><span class="sp"></span><button class="b ghost" data-drawer>Close</button></div>${picker()}
+      <table><tr><th>Item</th><th class="n">From stock</th></tr>${rows}</table></div>`;
+  }
+  const scrolled = document.getElementById('drawer')?.scrollTop || 0;
+  document.getElementById('app').innerHTML = head + `<div class="two"><div>${left}</div><div>${side(c)}</div></div>` + drawer;
+  if (drawer) document.getElementById('drawer').scrollTop = scrolled;
+  document.getElementById('hint').textContent = HINTS[S.view];
+}
+
+// ---------- events ----------
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, summary'); if (!t) return;
+  if (t.tagName === 'SUMMARY'){ S.pickerOpen = !t.parentElement.open; return; }
+  if (t.dataset.v){ S.view = t.dataset.v; S.drawer = false; document.querySelectorAll('.bar [data-v]').forEach(b => b.classList.toggle('on', b === t)); }
+  else if (t.dataset.f){ S.field = t.dataset.f; document.querySelectorAll('.bar [data-f]').forEach(b => b.classList.toggle('on', b === t)); }
+  else if (t.dataset.tab) S.tab = t.dataset.tab;
+  else if ('drawer' in t.dataset) S.drawer = !S.drawer;
+  else if ('apply' in t.dataset){ const c = cost(true); S.saved = Object.fromEntries(ITEMS.map(i => [i.id, c.lines[i.id].used])); S.edited.clear(); S.applied = true; }
+  else if ('clear' in t.dataset){ S.saved = {}; S.edited.clear(); S.applied = false; }
+  else return;
+  render();
+});
+document.addEventListener('change', e => {
+  const d = e.target.dataset;
+  if (d.loc) e.target.checked ? S.locations.add(d.loc) : S.locations.delete(d.loc);
+  else if (d.holder) e.target.checked ? S.holders.add(d.holder) : S.holders.delete(d.holder);
+  else if (d.stock){
+    const max = +e.target.max;
+    S.saved[d.stock] = Math.max(0, Math.min(max, Math.floor(+e.target.value || 0)));
+    S.edited.add(d.stock);
+  } else return;
+  // after the browser has moved focus, so tabbing to the next field is not lost
+  setTimeout(() => {
+    const id = document.activeElement?.dataset?.stock;
+    render();
+    if (id) document.querySelector(`[data-stock="${id}"]`)?.focus();
+  });
+});
+render();
+</script>
+</body>
+</html>

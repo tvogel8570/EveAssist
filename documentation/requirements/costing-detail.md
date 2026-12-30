@@ -155,7 +155,7 @@ cost of a material = quantity to buy × unit price        unit price = Jita sell
 
 **Own.** Defined in [Market and logistics](market-logistics.md#price-source) and [Plans](manufacturing-invention.md#plans).
 The quantity to buy is the demand for the material added up over all jobs, less what a built part provides. Material on hand
-is valued at the market price, so it is not free. An item with no price is counted and listed, not treated as free.
+is costed like any other, at the market price: stock [changes only the work left](project-progress.md#work-left), not the cost. An item with no price is counted and listed, not treated as free.
 
 ### 3.3 Estimated item value (EIV)
 
