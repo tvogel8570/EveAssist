@@ -41,7 +41,7 @@
         </div>
         <details id="colonies-reads" class="mb-3" th:unless="${page.readings.isEmpty()}" open>
             <summary class="cursor-pointer text-sm" th:text="#{planetary.colonies.reads}">Read from EVE</summary>
-            <p class="text-xs opacity-60 my-1" th:text="#{planetary.colonies.reads.how}">Open the colony in game first.</p>
+            <p class="text-xs opacity-60 my-1" th:text="#{planetary.colonies.reads.how}">Viewing a colony does not update it.</p>
             <div class="flex flex-wrap gap-2">
                 <form th:each="read : ${page.readings}" method="post" th:action="@{/planetary/colonies/refresh}"
                       class="flex items-center gap-2 bg-base-200 rounded px-2 py-1 text-sm">
