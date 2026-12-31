@@ -97,11 +97,15 @@ class AssetRepository {
         saveState(characterId, now, now, null, assets.size());
     }
 
-    /** The stored items that hold something (containers, ships), whose names are worth asking for. */
+    /**
+     * The stored items that hold something (containers, ships), whose names are worth asking for. Offices (type 27) and
+     * Asset Safety Wraps (type 60) are left out, as in {@link AssetClassifier#namedCandidates}: ESI refuses a whole names
+     * call that has one.
+     */
     List<Long> holderItemIds(UUID characterId) {
         return jdbc.sql("""
                 SELECT a.item_id FROM character_asset a
-                WHERE a.character_id = :id AND a.is_singleton AND a.type_id <> 27
+                WHERE a.character_id = :id AND a.is_singleton AND a.type_id NOT IN (27, 60)
                   AND EXISTS (SELECT 1 FROM character_asset c WHERE c.character_id = a.character_id
                               AND c.location_id = a.item_id)
                 ORDER BY a.item_id

@@ -192,12 +192,13 @@ class CorporationRepository {
 
     /**
      * The stored items whose names are worth asking for: assembled items that hold something (containers, ships), and
-     * assembled items of the {@code alsoWhenEmpty} types.
+     * assembled items of the {@code alsoWhenEmpty} types. Offices (type 27) and Asset Safety Wraps (type 60) are left out,
+     * as in {@link AssetClassifier#namedCandidates}: ESI refuses a whole names call that has one.
      */
     List<Long> namedItemIds(UUID corporationId, Collection<Integer> alsoWhenEmpty) {
         return jdbc.sql("""
                 SELECT a.item_id FROM corporation_asset a
-                WHERE a.corporation_id = :id AND a.is_singleton AND a.type_id <> 27
+                WHERE a.corporation_id = :id AND a.is_singleton AND a.type_id NOT IN (27, 60)
                   AND (a.type_id = ANY(:empty) OR EXISTS (SELECT 1 FROM corporation_asset c
                               WHERE c.corporation_id = a.corporation_id AND c.location_id = a.item_id))
                 ORDER BY a.item_id

@@ -558,6 +558,29 @@ class CorporationFetcherIT extends IntegrationTest {
         assertThat(esi.namesAsked()).last().isEqualTo(corporation + ":[20]");
     }
 
+    /** ESI refuses a whole names call that has an Asset Safety Wrap (type 60) in it, on a reread as on a fetch. */
+    @Test
+    void aRunThatRereadsNamesNeverAsksForAnAssetSafetyWrap() {
+        var viewer = viewerFor(newSub());
+        turnOn(viewer);
+        var corporation = corporationId();
+        var boss = linkWithCorporationScopes(viewer, "The Director");
+        esi.inCorporation(boss.eveId(), corporation, "Director");
+        esi.corporationNamed(corporation, "Test Industries");
+        esi.corporationAssetsOf(corporation, List.of(office(),
+                new CharacterAsset(20, 1001, 1, OFFICE, "item", "CorpSAG2", true, null),
+                new CharacterAsset(21, 34, 9, 20, "item", "Unlocked", false, null),
+                new CharacterAsset(40, 60, 1, STATION, "station", "AssetSafety", true, null),
+                new CharacterAsset(41, 34, 5, 40, "item", "Hangar", false, null)));
+        esi.itemNamed(20, "Ammo");
+
+        fetcher.run(viewer);
+        esi.corporationAssetsUnchanged(corporation);
+        fetcher.run(viewer, true);
+
+        assertThat(esi.namesAsked()).containsExactly(corporation + ":[20]", corporation + ":[20]");
+    }
+
     /** A project is linked to a container before anything is in it, so it needs its name then. */
     @Test
     void anEmptyContainerIsNamedWhenFetchedAndAgainWhenNamesAreReread() {
