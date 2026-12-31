@@ -126,6 +126,11 @@ public class SdeService {
         return data.timeSkillsOf(product);
     }
 
+    /** The types of the containers items can be kept in: cargo, secure, audit log and freight containers. */
+    public Set<TypeId> containerTypes() {
+        return data.containerTypes();
+    }
+
     public boolean isBlueprint(TypeId id) {
         return data.isBlueprint(id);
     }

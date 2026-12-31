@@ -475,6 +475,15 @@ public class TestEsi implements EsiClient {
         corporationAssets.put(corporationId, EsiResult.unchanged(Instant.now().plusSeconds(3600)));
     }
 
+    /** As {@link #corporationAssetsOf}, with the time ESI says the answer is good until. */
+    public void corporationAssetsUntil(long corporationId, List<CharacterAsset> list, Instant expires) {
+        corporationAssets.put(corporationId, EsiResult.updated(List.copyOf(list), expires));
+    }
+
+    public void corporationAssetsUnchangedUntil(long corporationId, Instant expires) {
+        corporationAssets.put(corporationId, EsiResult.unchanged(expires));
+    }
+
     private final Map<Long, List<CharacterAsset>> staleCorporationAssets = new ConcurrentHashMap<>();
     private final List<Long> forgottenCorporations = new CopyOnWriteArrayList<>();
 

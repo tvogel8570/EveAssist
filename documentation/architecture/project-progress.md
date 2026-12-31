@@ -15,7 +15,7 @@ The developer decided that **`industry` reads corporation jobs, and `inventory` 
 - Which corporation a character is in, and whether it is a Director, already come from `characters`
   (`LinkedCharacter`).
 - The developer decided that `DirectorHistory`, the choice of which Director to ask first, moves from `inventory` to
-  `characters`, so that both use one.
+  `characters`, so that both use one. Done: it is keyed by account, EVE corporation id and route.
 - `industry` keeps its own fetch state (`industry_job_fetch`), with the same guard against an "unchanged" answer for jobs
   never stored.
 
@@ -63,7 +63,7 @@ not used.
 
 ## Age of the data
 
-The lag rules compare job times with the time of the asset data. A new column `corporation_fetch.data_at` holds it:
+The lag rules compare job times with the time of the asset data. The column `corporation_fetch.data_at` holds it (built):
 the answer's `Expires` less the route's cache time of one hour, set on every answer, "unchanged" included.
 
 **`Last-Modified` is not that time.** In the asset reads stored in the dev database (seen 2026-12-30), a list that had
@@ -78,8 +78,10 @@ already in the copy has not been measured, so the 5 minute window stays.
 - **Which containers can be linked:** assembled items in `corporation_asset` whose SDE type is a container. Telling a container, or a blueprint, by its type is a new `sde`
   read.
 - **Names of empty containers.** `AssetClassifier.namedCandidates` asks only about items that hold something, so a new,
-  empty container has no name. It is extended to assembled containers, empty or not. Not to every assembled item: broad
-  name requests hit ESI's 429 on `corp-asset`. How many more ids this adds is to be measured.
+  empty container has no name. For corporations it now also asks about assembled containers, empty or not (built). Not about every
+  assembled item: broad name requests hit ESI's 429 on `corp-asset`. In the dev data of 2026-12-30, 45 of 189 assembled
+  containers in 4 corporations were empty, so each corporation still takes one names call. Container types are SDE groups
+  12, 340, 448 and 649 (`SdeService.containerTypes`).
 - **Stock** is the rows of `corporation_asset` whose `location_id` is a linked container, where the item is not assembled
   or its SDE type is a blueprint. Blueprints go by category, because a blueprint copy is marked assembled.
 - A linked container that is no longer in the assets (trashed, repackaged, or the corporation dropped) is shown as not found. It is not unlinked by itself.
@@ -103,7 +105,8 @@ Proposed:
   among them, the item's facility is assumed and the line says so.
 - What is still to build keeps the item's chosen facility. The answer changes no costing.
 
-**To check against a real job:** that `facility_id` is the id the container's place has.
+**To check against a real job:** that `facility_id` is the id the container's place has. The spec also gives a corporation
+job a `location_id`, "location for the industry facility", so compare both.
 
 ## Tables
 

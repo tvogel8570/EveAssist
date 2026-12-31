@@ -343,3 +343,7 @@ INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published) VALUES (
 INSERT INTO sde."dgmTypeAttributes" VALUES (980032, 1640, NULL, 60000);
 INSERT INTO sde."planetSchematics" VALUES (9822, 'Test Solo', 3600);
 INSERT INTO sde."planetSchematicsTypeMap" VALUES (9822, 980021, 10, true), (9822, 980032, 3, false);
+
+-- A container, of one of the four groups a project's stock may be kept in
+INSERT INTO sde."invGroups" VALUES (12, 2, 'Cargo Container');
+INSERT INTO sde."invTypes" ("typeID", "groupID", "typeName", published) VALUES (3293, 12, 'Medium Standard Container', true);
