@@ -38,6 +38,7 @@
             <span id="state-badge" class="badge" th:classappend="${state == 'draft'} ? 'badge-warning' : (${state == 'costed'} ? 'badge-info' : (${state == 'quoted'} ? 'badge-success' : 'badge-error'))"
                   th:text="#{'projects.state.' + ${state}}">Draft</span>
             <span id="out-of-date-badge" th:if="${!#lists.isEmpty(reasons)}" class="badge badge-warning badge-outline" th:text="#{projects.outOfDate}">Out of date</span>
+            <a id="progress-link" class="btn btn-sm btn-outline" th:href="@{/projects/{id}/progress(id=${project.id.value})}" th:text="#{progress.heading}">Progress</a>
             <th:block th:replace="~{projects/fragments :: projectActions(${project.id.value}, ${project.name}, ${project.archived}, 'project', 'table', false)}"></th:block>
             <!--/* the market's prices, taken again: the project keeps its own until then. A typed price stays */-->
             <form method="post" data-busy th:if="${!locked}" th:attr="data-reloads-page=#{project.reloadAsks}"

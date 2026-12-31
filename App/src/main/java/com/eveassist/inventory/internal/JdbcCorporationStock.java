@@ -158,6 +158,11 @@ class JdbcCorporationStock implements CorporationStock {
     }
 
     @Override
+    public boolean reading(Viewer viewer) {
+        return fetcher.anyRunning(viewer);
+    }
+
+    @Override
     public boolean enabled(Viewer viewer) {
         return fetcher.enabled(viewer);
     }

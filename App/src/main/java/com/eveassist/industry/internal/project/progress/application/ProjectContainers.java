@@ -9,6 +9,7 @@ import com.eveassist.industry.internal.project.application.ProjectNotFoundExcept
 import com.eveassist.industry.internal.project.application.ProjectRepository;
 import com.eveassist.inventory.CorporationStock;
 import com.eveassist.inventory.StockContainer;
+import com.eveassist.inventory.StockItem;
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -39,9 +40,13 @@ public class ProjectContainers {
     @Transactional(readOnly = true)
     public List<ContainerChoice> available(Viewer viewer) {
         var held = links.held(viewer);
-        return stock.containers(viewer).stream().map(container -> {
+        var found = stock.containers(viewer);
+        var kinds = stock.contents(viewer, found.stream().map(StockContainer::itemId).toList()).stream()
+                .collect(Collectors.groupingBy(StockItem::containerItemId, Collectors.counting()));
+        return found.stream().map(container -> {
             var holder = held.get(container.itemId());
             return new ContainerChoice(container, holder == null ? null : holder.name(),
+                    kinds.getOrDefault(container.itemId(), 0L).intValue(),
                     !facilities.at(viewer, container.placeId()).isEmpty());
         }).toList();
     }

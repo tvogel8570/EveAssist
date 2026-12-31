@@ -77,7 +77,7 @@ public class ProjectProgressQueries {
             }
         }
         var rows = rows(viewer, lines, invented, counted);
-        return new ProgressView(rows.stream().filter(row -> row.line().built()).toList(),
+        return new ProgressView(project.name(), stock.reading(viewer), rows.stream().filter(row -> row.line().built()).toList(),
                 rows.stream().filter(row -> !row.line().built()).toList(), linked, stock.sources(viewer),
                 stock.enabled(viewer), asOf, project.archived(), ownedBlueprints, warnings);
     }

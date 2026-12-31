@@ -8,6 +8,7 @@ import java.util.List;
 /**
  * Where a project stands.
  *
+ * @param reading              a read of the corporations is running
  * @param built                the items the project makes, parents before parts
  * @param bought               the items it buys
  * @param containers           the linked containers, with what is known of each
@@ -18,7 +19,7 @@ import java.util.List;
  * @param ownedBlueprints      an item is typed as owned, which cannot be worked out yet, so there are no rows
  * @param warnings             what could not be applied, as costing says it
  */
-public record ProgressView(List<ProgressRow> built, List<ProgressRow> bought, List<LinkedContainer> containers,
+public record ProgressView(String projectName, boolean reading, List<ProgressRow> built, List<ProgressRow> bought, List<LinkedContainer> containers,
         List<StockSource> sources, boolean assetsOn, Instant assetsAsOf, boolean archived, boolean ownedBlueprints,
         List<ProjectWarning> warnings) {
 }

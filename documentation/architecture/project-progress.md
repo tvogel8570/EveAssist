@@ -1,7 +1,10 @@
 # Project stock and job progress
 
 Status: **proposed** (drafted 2026-12-30, for the developer's review). Being built: container linking (`ProjectContainers`) and
-progress from stock (`ProjectProgressQueries`) are in place, with no page yet; jobs, lag and invention are not. The requirements are in
+progress from stock (`ProjectProgressQueries`) are in place, with their page at
+`/projects/{id}/progress`; jobs, lag and invention are not. The container is picked in a search dialog (design B of
+`../mockups/project-progress-page.html`, the developer, 2026-12-30). Opening the page queues a read; Refresh also reads
+the names again. Refresh reads corporation assets only, not the characters' items in the gather list. The requirements are in
 [Project stock and job progress](../requirements/project-progress.md). It builds on [Projects](projects.md),
 [Inventory](inventory.md) and [Corporation data](esi.md#corporation-data).
 

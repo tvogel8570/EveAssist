@@ -33,6 +33,9 @@ public interface CorporationStock {
     /** Where reading each of the viewer's corporations stands. Empty while the Corporation assets feature is off. */
     List<StockSource> sources(Viewer viewer);
 
+    /** Whether a read of the viewer's corporations is running, also before any corporation is known. */
+    boolean reading(Viewer viewer);
+
     /** Whether the viewer's account has the Corporation assets feature on. */
     boolean enabled(Viewer viewer);
 }
