@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.eveassist.IntegrationTest;
 import com.eveassist.characters.Feature;
 import com.eveassist.esi.CharacterAsset;
+import com.eveassist.esi.CharacterBlueprint;
 import com.eveassist.identity.internal.TestSignIn;
 import com.eveassist.industry.ProjectId;
 import com.eveassist.industry.internal.project.application.AddProjectProductCommand;
@@ -164,6 +165,8 @@ class ProjectProgressBrowserIT extends IntegrationTest {
         assertThat(page.locator("#facility-question")).hasCount(0);
         assertThat(page.locator("#containers")).containsText("Haulers");
         assertThat(page.locator("#progress-34 td").nth(2)).hasText("5");
+        // the feature is off for this account, and the section says so
+        assertThat(page.locator("#blueprints")).containsText("Corporation blueprints feature is off");
         assertThat(jdbc.sql("SELECT location_id FROM facility WHERE public_id = :id").param("id", facility)
                 .query(Long.class).single()).isEqualTo(STATION);
         page.screenshot(new Page.ScreenshotOptions().setPath(Path.of("target/progress-page.png")).setFullPage(true));
@@ -171,6 +174,43 @@ class ProjectProgressBrowserIT extends IntegrationTest {
         page.click("#containers button[aria-label=Unlink]");
         assertThat(page.locator("#containers")).containsText("No container linked yet.");
         assertThat(page.locator("#progress-34 td").nth(2)).hasText("0");
+    }
+
+    @Test
+    void theBlueprintsInALinkedContainerAreShownWithTheRunsShort() {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var page = signedIn(sub);
+        corporationWithContainers(viewer.accountId().value());
+        jdbc.sql("INSERT INTO account_feature (owner_account_id, feature) VALUES (:owner, 'CORPORATION_BLUEPRINTS')")
+                .param("owner", viewer.accountId().value()).update();
+        jdbc.sql("UPDATE character SET scopes = scopes || ARRAY['esi-corporations.read_blueprints.v1'] WHERE owner_account_id = :owner AND name = 'The Director'")
+                .param("owner", viewer.accountId().value()).update();
+        var corporation = jdbc.sql("SELECT eve_character_id FROM character WHERE owner_account_id = :owner AND name = 'The Director'")
+                .param("owner", viewer.accountId().value()).query(Long.class).single();
+        esi.corporationBlueprintsOf(esi.corporationId(corporation), List.of(
+                new CharacterBlueprint(1_060_000_000_001L, 2001, BOX, "Unlocked", -2, 4, 8, 1),
+                new CharacterBlueprint(1_060_000_000_002L, 2001, OTHER_BOX, "Unlocked", -1, 10, 20, -1)));
+        var project = projects.create(viewer, "Haulers", null);
+        editing.addProduct(viewer, new AddProjectProductCommand(project, new TypeId(1001), 3,
+                projects.find(viewer, project).orElseThrow().version()));
+
+        page.navigate(url("/projects/" + project.value() + "/progress"));
+        assertThat(page.locator("#reading")).hasCount(0);
+        page.click("#open-link-dialog");
+        page.click("#container-list button:has-text('Haulers')");
+        page.waitForURL("**ask=*");
+        assertThat(page.locator("#reading")).hasCount(0);
+
+        var row = page.locator("#blueprint-1001");
+        assertThat(row.locator("td").nth(1)).hasText("3");
+        assertThat(row.locator("td").nth(2)).hasText("1");
+        assertThat(row.locator("td").nth(3)).containsText("2");
+        assertThat(row.locator("td").nth(4)).containsText("copy, runs: 1, ME 4 / TE 8");
+        row.locator("summary").click();
+        assertThat(row.locator("li")).containsText("original, ME 10");
+        assertThat(row.locator("li")).containsText("Caldari Navy Assembly Plant “Spares”");
+        page.screenshot(new Page.ScreenshotOptions().setPath(Path.of("target/progress-blueprints.png")).setFullPage(true));
     }
 
     @Test

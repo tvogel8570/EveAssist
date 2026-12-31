@@ -457,6 +457,10 @@ public class TestEsi implements EsiClient {
         rolesOf.put(eveCharacterId, Set.of(roles));
     }
 
+    public long corporationId(long eveCharacterId) {
+        return corporationOf.get(eveCharacterId);
+    }
+
     public void corporationNamed(long corporationId, String name) {
         corporationNames.put(corporationId, name);
     }

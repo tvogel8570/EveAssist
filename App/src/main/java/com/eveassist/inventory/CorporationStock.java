@@ -30,6 +30,18 @@ public interface CorporationStock {
      */
     List<Holding> holdings(Viewer viewer, Collection<TypeId> types);
 
+    /**
+     * The blueprints of the viewer's characters and corporations, wherever they are: characters' while the Blueprints
+     * feature is on, corporations' while the Corporation blueprints feature is. One in use in a job is not listed.
+     */
+    List<StockBlueprint> blueprints(Viewer viewer);
+
+    /** Whether the viewer's account has the Corporation blueprints feature on. */
+    boolean blueprintsEnabled(Viewer viewer);
+
+    /** The corporations whose blueprints could not be read the last time, by name. */
+    List<String> blueprintProblems(Viewer viewer);
+
     /** Where reading each of the viewer's corporations stands. Empty while the Corporation assets feature is off. */
     List<StockSource> sources(Viewer viewer);
 

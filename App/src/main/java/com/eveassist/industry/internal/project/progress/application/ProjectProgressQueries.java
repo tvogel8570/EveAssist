@@ -9,15 +9,20 @@ import com.eveassist.industry.internal.project.costing.application.OwnedBlueprin
 import com.eveassist.industry.internal.project.costing.application.ProjectBuilds;
 import com.eveassist.industry.internal.project.costing.domain.ProjectDefinition;
 import com.eveassist.industry.internal.project.domain.Project;
+import com.eveassist.industry.internal.project.progress.domain.HeldBlueprint;
+import com.eveassist.industry.internal.project.progress.domain.BlueprintCoverage;
 import com.eveassist.industry.internal.project.progress.domain.ProgressLine;
 import com.eveassist.industry.internal.project.progress.domain.ProjectProgress;
 import com.eveassist.inventory.CorporationStock;
+import com.eveassist.inventory.StockBlueprint;
 import com.eveassist.inventory.StockContainer;
 import com.eveassist.inventory.StockItem;
 import com.eveassist.sde.TypeId;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -64,6 +69,7 @@ public class ProjectProgressQueries {
         var invented = Set.<TypeId>of();
         var warnings = List.<com.eveassist.industry.internal.project.costing.domain.ProjectWarning>of();
         var ownedBlueprints = false;
+        var blueprints = List.<BlueprintRow>of();
         if (!project.products().isEmpty()) {
             try {
                 var chosen = builds.of(viewer, project);
@@ -72,6 +78,9 @@ public class ProjectProgressQueries {
                 lines = ProjectProgress.of(definition, held(viewer, counted), recipes::recipeFor);
                 invented = chosen.invented().keySet();
                 warnings = chosen.warnings();
+                if (stock.blueprintsEnabled(viewer)) {
+                    blueprints = blueprints(viewer, definition, lines, invented, counted);
+                }
             } catch (OwnedBlueprintsNotAvailableException owned) {
                 ownedBlueprints = true;
             }
@@ -79,7 +88,46 @@ public class ProjectProgressQueries {
         var rows = rows(viewer, lines, invented, counted);
         return new ProgressView(project.name(), stock.reading(viewer), rows.stream().filter(row -> row.line().built()).toList(),
                 rows.stream().filter(row -> !row.line().built()).toList(), linked, stock.sources(viewer),
-                stock.enabled(viewer), asOf, project.archived(), ownedBlueprints, warnings);
+                stock.enabled(viewer), asOf, project.archived(), ownedBlueprints, warnings,
+                stock.blueprintsEnabled(viewer), blueprints, stock.blueprintProblems(viewer));
+    }
+
+    private List<BlueprintRow> blueprints(Viewer viewer, ProjectDefinition definition, List<ProgressLine> lines,
+            Set<TypeId> invented, Set<Long> counted) {
+        // what each held blueprint makes; the ones that make nothing here are left out
+        var byItem = new HashMap<TypeId, List<StockBlueprint>>();
+        for (var blueprint : stock.blueprints(viewer)) {
+            recipes.recipeOfBlueprint(blueprint.type()).ifPresent(
+                    recipe -> byItem.computeIfAbsent(recipe.product(), product -> new ArrayList<>()).add(blueprint));
+        }
+        var held = new HashMap<TypeId, List<HeldBlueprint>>();
+        byItem.forEach((item, all) -> held.put(item, all.stream().filter(b -> counted.contains(b.locationId()))
+                .map(ProjectProgressQueries::heldAs).toList()));
+        var holders = links.held(viewer);
+        return BlueprintCoverage.of(definition, lines, held, recipes::recipeFor).stream().map(line -> {
+            var alike = line.held().stream().collect(Collectors.groupingBy(b -> b, LinkedHashMap::new, Collectors.counting()))
+                    .entrySet().stream().map(e -> new BlueprintRow.Same(e.getKey(), e.getValue())).toList();
+            List<BlueprintRow.Elsewhere> elsewhere = line.runsShort() == 0 ? List.of()
+                    : byItem.getOrDefault(line.type(), List.of()).stream().filter(b -> !counted.contains(b.locationId()))
+                            .map(b -> {
+                                var other = holders.get(b.locationId());
+                                return new BlueprintRow.Elsewhere(heldAs(b), b.holderName(), b.placeName(),
+                                        b.containerName(), b.divisionName(), other == null ? null : other.name(), 1);
+                            })
+                            .collect(Collectors.groupingBy(e -> e, LinkedHashMap::new, Collectors.counting()))
+                            .entrySet().stream().map(e -> {
+                                var k = e.getKey();
+                                return new BlueprintRow.Elsewhere(k.blueprint(), k.holderName(), k.placeName(),
+                                        k.containerName(), k.divisionName(), k.usedBy(), e.getValue());
+                            })
+                            .sorted(Comparator.comparing((BlueprintRow.Elsewhere e) -> e.usedBy() != null))
+                            .toList();
+            return new BlueprintRow(line, recipes.name(line.type()), invented.contains(line.type()), alike, elsewhere);
+        }).toList();
+    }
+
+    private static HeldBlueprint heldAs(StockBlueprint blueprint) {
+        return new HeldBlueprint(blueprint.original(), blueprint.runs(), blueprint.me(), blueprint.te());
     }
 
     /** The units of each item in all of these containers together. */

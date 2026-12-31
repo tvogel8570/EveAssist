@@ -18,8 +18,11 @@ import java.util.List;
  * @param archived             an archived project holds no containers, so nothing is counted
  * @param ownedBlueprints      an item is typed as owned, which cannot be worked out yet, so there are no rows
  * @param warnings             what could not be applied, as costing says it
+ * @param blueprintsOn         whether the Corporation blueprints feature is on
+ * @param blueprints           the blueprint runs of the items still to build
+ * @param blueprintProblems    corporations whose blueprints could not be read
  */
 public record ProgressView(String projectName, boolean reading, List<ProgressRow> built, List<ProgressRow> bought, List<LinkedContainer> containers,
         List<StockSource> sources, boolean assetsOn, Instant assetsAsOf, boolean archived, boolean ownedBlueprints,
-        List<ProjectWarning> warnings) {
+        List<ProjectWarning> warnings, boolean blueprintsOn, List<BlueprintRow> blueprints, List<String> blueprintProblems) {
 }

@@ -4,7 +4,7 @@ Status: **proposed** (drafted 2026-12-30, for the developer's review). Being bui
 progress from stock (`ProjectProgressQueries`) are in place, with their page at
 `/projects/{id}/progress`; jobs, lag and invention are not. The container is picked in a search dialog (design B of
 `../mockups/project-progress-page.html`, the developer, 2026-12-30). Opening the page queues a read; Refresh also reads
-the names again. Refresh reads corporation assets only, not the characters' items in the gather list. The requirements are in
+the names again. Refresh also reads blueprints and, with the Inventory feature on, the characters' items. The requirements are in
 [Project stock and job progress](../requirements/project-progress.md). It builds on [Projects](projects.md),
 [Inventory](inventory.md) and [Corporation data](esi.md#corporation-data).
 
@@ -191,6 +191,18 @@ so To build and To buy are the higher values. The other figures show on hover or
 A stale job read is the other way round: if the asset data is more than 5 minutes newer than the job data, a job that
 has since been delivered would count twice, and the page says the job data is older.
 
+## Blueprints on the page
+
+Built (`BlueprintCoverage`), as layout A of `../mockups/project-blueprints.html` (the developer, 2026-12-31). It needs no jobs and no new scope: `inventory` already reads corporation blueprints (`corporation_blueprint`:
+item, type, location, ME, TE, runs), behind `Feature.CORPORATION_BLUEPRINTS`.
+
+- `CorporationStock` adds the blueprints directly in given containers, and where else the account holds a blueprint type.
+- Runs needed of an item = to build / units per run, rounded up. Runs held = the runs of its copies in the linked
+  containers; an original there covers any number. Short = needed less held, never below zero.
+- No blueprint in use is in the list, so runs in a running job are not counted as held. The page says so until jobs are read.
+- Opening the page and Refresh also queue the blueprint read, which refreshes characters' blueprints and items too. With the feature off, the section says so.
+- No time and no delivery date are shown ([requirements](../requirements/project-progress.md#blueprints)).
+
 ## Invented items
 
 As [the requirements](../requirements/manufacturing-invention.md) define, and the developer confirmed, the datacores are
@@ -216,7 +228,8 @@ page says where the job went, with an undo. Only the account's own characters ar
 ## Use cases
 
 `inventory` offers `CorporationStock` (built: containers, contents, holdings and the state of each read) and
-`CorporationFetchQueue` (built). Blueprints are read with jobs. Container contents are taken by the blueprint category
+`CorporationFetchQueue` (built). `CorporationStock` gets blueprints for
+[the blueprint section](#blueprints-on-the-page). Container contents are taken by the blueprint category
 in the SDE, not by the copy mark.
 
 | Use case | What it does |
@@ -235,6 +248,8 @@ marked as that project's.
 1. Containers: the names of empty ones, `data_at`, `project_container`, link and unlink, and `facility.location_id` with
    the question at linking.
 2. Progress without jobs: the materials list and Needed, Have, To build and To buy from stock alone, with the gather list.
+   After these, and before jobs: blueprints held and runs short, in the same PR as steps 1 and 2 (the developer,
+   2026-12-31).
 3. Jobs: the feature and scope, the read, `project_job`, matching, "In jobs", unassigned jobs. The privacy statement is
    updated here.
 4. Lag: `project_blueprint_seen`, the corrections and uncertain lines.

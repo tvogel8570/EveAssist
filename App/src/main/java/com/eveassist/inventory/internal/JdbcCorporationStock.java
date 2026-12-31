@@ -6,6 +6,7 @@ import com.eveassist.characters.LinkedCharacters;
 import com.eveassist.identity.Viewer;
 import com.eveassist.inventory.CorporationStock;
 import com.eveassist.inventory.Holding;
+import com.eveassist.inventory.StockBlueprint;
 import com.eveassist.inventory.StockContainer;
 import com.eveassist.inventory.StockSource;
 import com.eveassist.inventory.StockItem;
@@ -31,9 +32,11 @@ class JdbcCorporationStock implements CorporationStock {
 
     private final CorporationFetcher fetcher;
     private final CorporationRepository corporations;
+    private final BlueprintFetcher blueprintFetcher;
 
     JdbcCorporationStock(JdbcClient jdbc, LinkedCharacters linked, SdeService sde, CorporationFetcher fetcher,
-            CorporationRepository corporations) {
+            CorporationRepository corporations, BlueprintFetcher blueprintFetcher) {
+        this.blueprintFetcher = blueprintFetcher;
         this.fetcher = fetcher;
         this.corporations = corporations;
         this.jdbc = jdbc;
@@ -143,6 +146,70 @@ class JdbcCorporationStock implements CorporationStock {
     }
 
     @Override
+    public List<StockBlueprint> blueprints(Viewer viewer) {
+        var features = linked.featuresOn(viewer);
+        boolean own = features.contains(Feature.BLUEPRINTS);
+        boolean corporate = features.contains(Feature.CORPORATION_BLUEPRINTS);
+        if (!own && !corporate) {
+            return List.of();
+        }
+        var characters = linked.of(viewer).stream().map(LinkedCharacter::id).toArray(UUID[]::new);
+        return jdbc.sql("""
+                WITH held AS (
+                    SELECT c.public_id AS holder_id, c.name AS holder, b.item_id, b.type_id, b.location_id,
+                        b.material_efficiency, b.time_efficiency, b.runs
+                    FROM character c JOIN character_blueprint b ON b.character_id = c.public_id
+                    WHERE c.owner_account_id = :owner AND :own
+                    UNION ALL
+                    SELECT c.public_id, c.name, b.item_id, b.type_id, b.location_id,
+                        b.material_efficiency, b.time_efficiency, b.runs
+                    FROM corporation c JOIN corporation_blueprint b ON b.corporation_id = c.public_id
+                    WHERE c.owner_account_id = :owner AND :corporate)
+                SELECT h.type_id, h.runs, h.material_efficiency, h.time_efficiency, h.holder,
+                    COALESCE(a.container_id, h.location_id) AS location_id,
+                    COALESCE(st."stationName", sy."solarSystemName", cs.name) AS place, box.name AS container_name,
+                    d.name AS division_name
+                FROM held h
+                LEFT JOIN holder_asset a ON a.holder_id = h.holder_id AND a.item_id = h.item_id
+                -- a blueprint may be missing from the asset list, which is read apart: its container then says where it is
+                LEFT JOIN holder_asset box ON box.holder_id = h.holder_id
+                    AND box.item_id = COALESCE(a.container_id, h.location_id)
+                CROSS JOIN LATERAL (
+                    SELECT COALESCE(a.root_location_id, box.root_location_id, h.location_id) AS id) root
+                LEFT JOIN sde."staStations" st ON st."stationID" = root.id
+                LEFT JOIN sde."mapSolarSystems" sy ON sy."solarSystemID" = root.id
+                LEFT JOIN LATERAL (
+                    SELECT k.name FROM character_structure k
+                    WHERE k.character_id = ANY(:characters) AND k.structure_id = root.id
+                      AND k.status = 'FOUND'
+                    ORDER BY k.asked_at DESC LIMIT 1) cs ON true
+                LEFT JOIN corporation_division d ON d.corporation_id = h.holder_id AND d.division = a.division
+                ORDER BY h.holder, place NULLS LAST, box.name NULLS FIRST, h.item_id
+                """)
+                .param("owner", viewer.accountId().value()).param("own", own).param("corporate", corporate)
+                .param("characters", characters)
+                // ESI says -1 runs for an original
+                .query((rs, row) -> new StockBlueprint(new TypeId(rs.getInt("type_id")), rs.getInt("runs") < 0,
+                        Math.max(0, rs.getInt("runs")), rs.getInt("material_efficiency"), rs.getInt("time_efficiency"),
+                        rs.getLong("location_id"), rs.getString("holder"), rs.getString("place"),
+                        rs.getString("container_name"), rs.getString("division_name")))
+                .list();
+    }
+
+    @Override
+    public boolean blueprintsEnabled(Viewer viewer) {
+        return linked.featuresOn(viewer).contains(Feature.CORPORATION_BLUEPRINTS);
+    }
+
+    @Override
+    public List<String> blueprintProblems(Viewer viewer) {
+        return blueprintFetcher.status(viewer).stream()
+                .filter(status -> status.corporation() && status.phase() == BlueprintFetcher.Phase.FAILED)
+                .map(BlueprintFetcher.HolderStatus::name)
+                .toList();
+    }
+
+    @Override
     public List<StockSource> sources(Viewer viewer) {
         if (!enabled(viewer)) {
             return List.of();
@@ -159,7 +226,8 @@ class JdbcCorporationStock implements CorporationStock {
 
     @Override
     public boolean reading(Viewer viewer) {
-        return fetcher.anyRunning(viewer);
+        // covers the blueprint read and the asset reads it starts
+        return blueprintFetcher.anyRunning(viewer);
     }
 
     @Override

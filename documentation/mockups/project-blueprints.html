@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project blueprints mockups</title>
+<style>
+:root{--bg:#1d232a;--panel:#232a33;--panel2:#2a323d;--line:#38424f;--text:#e6ebf2;--dim:#9aa7b8;--pri:#6d78f0;--ok:#35c28d;--warn:#e8b64a;--r:8px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+.bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 16px;background:#3a2f12;border-bottom:1px solid #6b5518;color:#f3d98a}
+.bar button{background:#2a2410;color:#f3d98a;border:1px solid #6b5518;border-radius:6px;padding:4px 10px;cursor:pointer}
+.bar button.on{background:#f3d98a;color:#2a2410}
+main{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 4px} h2{font-size:15px;margin:0 0 8px}
+.dim{color:var(--dim)} .warn{color:var(--warn)} .small{font-size:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px}
+.card.attn{border-color:var(--warn)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit}
+button.b{background:var(--pri);color:#fff;border:0;border-radius:6px;padding:5px 12px;cursor:pointer;font:inherit;white-space:nowrap}
+button.b.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+button.link{background:none;border:0;padding:0;color:var(--warn);text-decoration:underline;cursor:pointer;font:inherit;font-size:12px}
+
+a{color:var(--pri)} input[type=search]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit;width:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.grow{flex:1}
+.chip{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);background:var(--panel2);border-radius:999px;padding:3px 6px 3px 12px}
+.chip.bad{border-color:var(--warn)} .x{background:none;border:0;color:var(--dim);cursor:pointer;font-size:15px}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:var(--r);width:min(820px,95vw);padding:14px}
+dialog::backdrop{background:#0009}
+.list{max-height:330px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.pick{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--text);font:inherit;padding:7px 10px;cursor:pointer}
+.pick:hover{background:var(--panel2)} .pick:disabled{opacity:.5;cursor:default}
+.ask{border-left:3px solid var(--pri);padding:8px 12px;margin-top:10px;background:var(--panel2)}
+.done{color:var(--ok)} details summary{cursor:pointer;color:var(--pri);font-size:12px}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Mockup, fake data</b>
+  <span>Layout:</span>
+  <button data-v="A" class="on">A · Own section</button>
+  <button data-v="B">B · Columns in To build</button>
+  <button data-v="C">C · Shortages on top</button>
+</div>
+<main id="app"></main>
+<script>
+"use strict";
+// name, units to build, units per run, original in the containers, copies [runs, ME, TE], held elsewhere, invented
+const ITEMS = [
+  {name:'Ishtar', build:5, per:1, bpo:false, copies:[[2,4,14]], else:['Vexa Orin · Jita IV-4 · hangar · copy, 1 run, ME 4'], invented:true},
+  {name:'Fusion Reactor Unit', build:116, per:10, bpo:true, me:10, te:20, copies:[], else:[]},
+  {name:'Oscillator Capacitor Unit', build:240, per:10, bpo:false, copies:[[10,8,16]], else:['Test Industries · Forge Works · “BPO library” · original, ME 10'], invented:false},
+  {name:'Deflection Shield Emitter', build:60, per:10, bpo:false, copies:[[20,10,20]], else:[]}
+];
+const PROJECT_ME = {true:4, false:10};
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function figures(i){
+  const needed = Math.ceil(i.build / i.per), held = i.bpo ? null : i.copies.reduce((s,c) => s + c[0], 0);
+  const short = i.bpo ? 0 : Math.max(0, needed - held);
+  const list = i.bpo ? [['original', i.me, i.te]] : i.copies.map(c => [c[0] + ' runs', c[1], c[2]]);
+  const want = PROJECT_ME[!!i.invented];
+  return {needed, held, short,
+    heldText: i.bpo ? 'original' : String(held),
+    me: list.length ? list.map(b => `<span class="${b[1] === want ? '' : 'warn'}" title="project uses ME ${want}">ME ${b[1]} / TE ${b[2]}${b[1] === want ? '' : ' ⚠'}</span>`).join('<br>') : '<span class="dim">none</span>',
+    action: short ? (i.invented ? 'invent' : 'copy or buy') : ''};
+}
+const shortText = f => f.short ? `<b class="warn">${f.short}</b> <span class="small dim">to ${f.action}</span>` : '<span class="done">covered</span>';
+const elsewhere = i => i.else.length ? `<details><summary>Held elsewhere (places: ${i.else.length})</summary><div class="small">${i.else.map(esc).join('<br>')}</div></details>` : '';
+const card = (title, head, body, note) => `<div class="card"><h2>${title}</h2>${note ? `<p class="dim small">${note}</p>` : ''}<div class="scroll"><table><tr>${head}</tr>${body}</table></div></div>`;
+const th = (names) => names.map((n, k) => `<th class="${k && k < 4 ? 'n' : ''}">${n}</th>`).join('');
+const blueprintRows = items => items.map(i => { const f = figures(i);
+  return `<tr><td>${i.name}${elsewhere(i)}</td><td class="n">${f.needed}</td><td class="n">${f.heldText}</td><td class="n">${shortText(f)}</td><td class="small">${f.me}</td></tr>`; }).join('');
+const blueprints = (title, items, note) => card(title, th(['Item','Runs needed','Runs held','Runs short','Held blueprints']), blueprintRows(items), note);
+const NOTE = 'Blueprints in the linked containers. Runs in a running job are not counted yet.';
+function toBuild(withBlueprints){
+  const head = ['Item','Needed','Have','To build'].concat(withBlueprints ? ['Runs needed','Runs held','Runs short','Held blueprints'] : []);
+  const body = ITEMS.map(i => { const f = figures(i);
+    return `<tr><td>${i.name}${withBlueprints ? elsewhere(i) : ''}</td><td class="n">${i.build}</td><td class="n">0</td><td class="n"><b>${i.build}</b></td>${withBlueprints
+      ? `<td class="n">${f.needed}</td><td class="n">${f.heldText}</td><td class="n">${shortText(f)}</td><td class="small">${f.me}</td>` : ''}</tr>`; }).join('');
+  return card('To build', head.map((n, k) => `<th class="${k && k < 7 ? 'n' : ''}">${n}</th>`).join(''), body, withBlueprints ? NOTE : '');
+}
+function render(view){
+  const short = ITEMS.filter(i => figures(i).short);
+  const top = `<p class="small dim"><a href="#">Projects</a> › <a href="#">Ishtar batch</a> › Progress</p><h1>Progress</h1>
+    <p class="small dim">Assets as of 2026-12-31 16:56 UTC.</p>`;
+  const stub = '<div class="card dim">Containers</div>', buy = '<div class="card dim">To buy</div>';
+  document.getElementById('app').innerHTML = top + stub + (
+    view === 'A' ? toBuild(false) + blueprints('Blueprints', ITEMS, NOTE) + buy
+    : view === 'B' ? toBuild(true) + buy
+    : blueprints('Blueprint runs short', short, 'Start these first: copying and invention take longest. ' + NOTE) + toBuild(false) + buy
+      + `<details><summary>All blueprints</summary>${blueprints('Blueprints', ITEMS, '')}</details>`);
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return;
+  document.querySelectorAll('[data-v]').forEach(o => o.classList.toggle('on', o === b)); render(b.dataset.v); });
+render('A');
+</script>
+</body>
+</html>

@@ -183,4 +183,60 @@ class ProjectProgressQueriesIT extends IntegrationTest {
         assertThat(view.assetsOn()).isTrue();
         assertThat(view.sources()).extracting(StockSource::state).containsExactly(StockSource.State.NO_DIRECTOR);
     }
+
+    private void blueprint(UUID corporation, long location, int runs, int me) {
+        jdbc.sql("""
+                INSERT INTO corporation_blueprint (corporation_id, item_id, type_id, location_id, location_flag, quantity,
+                    material_efficiency, time_efficiency, runs)
+                VALUES (:corporation, :item, :type, :location, 'Unlocked', :quantity, :me, 0, :runs)
+                """).param("corporation", corporation).param("item", itemId()).param("type", BLUEPRINT)
+                .param("location", location).param("quantity", runs < 0 ? -1 : -2).param("me", me).param("runs", runs)
+                .update();
+    }
+
+    @Test
+    void onlyBlueprintsInTheContainersCoverRunsAndTheOthersAreListed() {
+        var viewer = builder();
+        jdbc.sql("INSERT INTO account_feature (owner_account_id, feature) VALUES (:owner, 'CORPORATION_BLUEPRINTS')")
+                .param("owner", viewer.accountId().value()).update();
+        var corporation = corporation(viewer);
+        var box = asset(corporation, null, CONTAINER_TYPE, 1, true, "Haulers");
+        var project = projects.create(viewer, "Haulers", null);
+        editing.addProduct(viewer, new AddProjectProductCommand(project, new TypeId(HAULER), 5,
+                projects.find(viewer, project).orElseThrow().version()));
+        containers.link(viewer, project, box, null);
+        blueprint(corporation, box, 2, 4);
+        blueprint(corporation, box, 1, 4);
+        blueprint(corporation, STATION, -1, 10);
+
+        var row = queries.of(viewer, project).blueprints().stream()
+                .filter(r -> r.line().type().value() == HAULER).findFirst().orElseThrow();
+
+        assertThat(row.line().runsNeeded()).isEqualTo(5);
+        assertThat(row.line().runsHeld()).isEqualTo(3);
+        assertThat(row.line().original()).isFalse();
+        assertThat(row.line().runsShort()).isEqualTo(2);
+        assertThat(row.held()).hasSize(2);
+        assertThat(row.elsewhere()).singleElement().satisfies(e -> {
+            assertThat(e.blueprint().original()).isTrue();
+            assertThat(e.placeName()).startsWith("Jita IV");
+        });
+
+        blueprint(corporation, box, -1, 10);
+        assertThat(queries.of(viewer, project).blueprints().stream()
+                .filter(r -> r.line().type().value() == HAULER).findFirst().orElseThrow().line().runsShort()).isZero();
+    }
+
+    @Test
+    void withTheFeatureOffNoBlueprintsAreShown() {
+        var viewer = builder();
+        var project = projects.create(viewer, "Haulers", null);
+        editing.addProduct(viewer, new AddProjectProductCommand(project, new TypeId(HAULER), 1,
+                projects.find(viewer, project).orElseThrow().version()));
+
+        var view = queries.of(viewer, project);
+
+        assertThat(view.blueprintsOn()).isFalse();
+        assertThat(view.blueprints()).isEmpty();
+    }
 }
