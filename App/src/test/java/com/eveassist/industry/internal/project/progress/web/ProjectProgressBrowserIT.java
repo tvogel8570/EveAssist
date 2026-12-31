@@ -12,14 +12,18 @@ import com.eveassist.industry.ProjectId;
 import com.eveassist.industry.internal.project.application.AddProjectProductCommand;
 import com.eveassist.industry.internal.project.application.ProjectEditing;
 import com.eveassist.industry.internal.project.application.ProjectRepository;
+import com.eveassist.market.JitaQuote;
 import com.eveassist.sde.TypeId;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
+import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.AfterAll;
@@ -211,6 +215,30 @@ class ProjectProgressBrowserIT extends IntegrationTest {
         assertThat(row.locator("li")).containsText("original, ME 10");
         assertThat(row.locator("li")).containsText("Caldari Navy Assembly Plant “Spares”");
         page.screenshot(new Page.ScreenshotOptions().setPath(Path.of("target/progress-blueprints.png")).setFullPage(true));
+    }
+
+    @Test
+    void anInventedItemsRowsSayTheAttemptsAndTheRunsToInventFrom() {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var page = signedIn(sub);
+        corporationWithContainers(viewer.accountId().value());
+        jdbc.sql("INSERT INTO account_feature (owner_account_id, feature) VALUES (:owner, 'CORPORATION_BLUEPRINTS')")
+                .param("owner", viewer.accountId().value()).update();
+        var project = projects.create(viewer, "Freighters", null);
+        editing.addProduct(viewer, new AddProjectProductCommand(project, new TypeId(1020), 10,
+                projects.find(viewer, project).orElseThrow().version()),
+                Map.of(new TypeId(34), price(34, "5"), new TypeId(4001), price(4001, "100000"),
+                        new TypeId(4002), price(4002, "50000")));
+
+        page.navigate(url("/projects/" + project.value() + "/progress"));
+
+        assertThat(page.locator("#blueprint-1020 td").nth(3)).containsText("attempts expected: 10");
+        assertThat(page.locator("#blueprint-1001 td").nth(1)).containsText("0 to build, 10 to invent from");
+    }
+
+    private static JitaQuote price(int type, String isk) {
+        return new JitaQuote(new TypeId(type), new BigDecimal(isk), new BigDecimal(isk), Instant.parse("2026-12-31T00:00:00Z"));
     }
 
     @Test

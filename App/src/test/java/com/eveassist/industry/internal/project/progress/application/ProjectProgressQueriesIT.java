@@ -13,7 +13,11 @@ import com.eveassist.industry.internal.project.application.ProjectEntry;
 import com.eveassist.industry.internal.project.application.ProjectNotFoundException;
 import com.eveassist.industry.internal.project.application.ProjectRepository;
 import com.eveassist.inventory.StockSource;
+import com.eveassist.market.JitaQuote;
 import com.eveassist.sde.TypeId;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
@@ -238,5 +242,40 @@ class ProjectProgressQueriesIT extends IntegrationTest {
 
         assertThat(view.blueprintsOn()).isFalse();
         assertThat(view.blueprints()).isEmpty();
+    }
+
+    @Test
+    void anInventedItemAlsoTakesRunsOfTheBlueprintItIsInventedFrom() {
+        var viewer = builder();
+        jdbc.sql("INSERT INTO account_feature (owner_account_id, feature) VALUES (:owner, 'CORPORATION_BLUEPRINTS')")
+                .param("owner", viewer.accountId().value()).update();
+        var corporation = corporation(viewer);
+        var box = asset(corporation, null, CONTAINER_TYPE, 1, true, "Freighters");
+        var project = projects.create(viewer, "Freighters", null);
+        // the datacores are priced, and no contract copy of the drone's blueprint: it is invented from the hauler's
+        editing.addProduct(viewer, new AddProjectProductCommand(project, new TypeId(1020), 10,
+                projects.find(viewer, project).orElseThrow().version()),
+                Map.of(new TypeId(34), price(34, "5"), new TypeId(4001), price(4001, "100000"),
+                        new TypeId(4002), price(4002, "50000")));
+        containers.link(viewer, project, box, null);
+        blueprint(corporation, box, 4, 10);
+
+        var rows = queries.of(viewer, project).blueprints();
+
+        // 10 runs at a chance of 0.25 x 1.458333 for copies of 3 runs: 9.14 attempts, so 10, each using one hauler run
+        var freighter = rows.stream().filter(r -> r.line().type().value() == 1020).findFirst().orElseThrow();
+        assertThat(freighter.line().runsShort()).isEqualTo(10);
+        assertThat(freighter.line().attempts()).isEqualTo(10);
+        var hauler = rows.stream().filter(r -> r.line().type().value() == HAULER).findFirst().orElseThrow();
+        assertThat(hauler.line().runsToBuild()).isZero();
+        assertThat(hauler.line().runsToInventFrom()).isEqualTo(10);
+        assertThat(hauler.line().runsNeeded()).isEqualTo(10);
+        assertThat(hauler.line().runsHeld()).isEqualTo(4);
+        assertThat(hauler.line().runsShort()).isEqualTo(6);
+        assertThat(hauler.invented()).isFalse();
+    }
+
+    private static JitaQuote price(int type, String isk) {
+        return new JitaQuote(new TypeId(type), new BigDecimal(isk), new BigDecimal(isk), Instant.parse("2026-12-31T00:00:00Z"));
     }
 }

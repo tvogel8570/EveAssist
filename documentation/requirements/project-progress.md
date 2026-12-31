@@ -50,6 +50,8 @@ the project needs, to have it in stock or to make hauling easier.
 Decided by the developer on 2026-12-31: copying and invention take long enough to affect a delivery date, so the progress
 page shows the blueprints too.
 
+- An invented item needs blueprint runs twice over: to make the parts it is built from, and **to invent it**. Both are
+  counted (the developer, 2026-12-31).
 - For each item still to build: the **runs needed**, the runs held, the runs short, and the ME and TE of the blueprints held.
 - **Only blueprints in the linked containers count**, as for materials. An original there covers any number of runs.
   Blueprints held elsewhere are listed so that they can be moved.

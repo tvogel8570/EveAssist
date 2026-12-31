@@ -199,6 +199,9 @@ item, type, location, ME, TE, runs), behind `Feature.CORPORATION_BLUEPRINTS`.
 - `CorporationStock` adds the blueprints directly in given containers, and where else the account holds a blueprint type.
 - Runs needed of an item = to build / units per run, rounded up. Runs held = the runs of its copies in the linked
   containers; an original there covers any number. Short = needed less held, never below zero.
+- An invented item short of runs also takes runs of the blueprint it is invented from: one for each attempt, the attempts
+  expected (`InventedCopy.attemptsFor`) rounded up. They are added to that item's runs needed, also when it is not built.
+  A Tech III relic is not a blueprint and is left out.
 - No blueprint in use is in the list, so runs in a running job are not counted as held. The page says so until jobs are read.
 - Opening the page and Refresh also queue the blueprint read, which refreshes characters' blueprints and items too. With the feature off, the section says so.
 - No time and no delivery date are shown ([requirements](../requirements/project-progress.md#blueprints)).

@@ -2,6 +2,7 @@ package com.eveassist.industry.internal.project.progress.application;
 
 import com.eveassist.identity.Viewer;
 import com.eveassist.industry.ProjectId;
+import com.eveassist.industry.internal.costing.domain.InventedCopy;
 import com.eveassist.industry.internal.project.application.ProjectNotFoundException;
 import com.eveassist.industry.internal.project.application.ProjectRecipes;
 import com.eveassist.industry.internal.project.application.ProjectRepository;
@@ -79,7 +80,7 @@ public class ProjectProgressQueries {
                 invented = chosen.invented().keySet();
                 warnings = chosen.warnings();
                 if (stock.blueprintsEnabled(viewer)) {
-                    blueprints = blueprints(viewer, definition, lines, invented, counted);
+                    blueprints = blueprints(viewer, definition, lines, chosen.invented(), counted);
                 }
             } catch (OwnedBlueprintsNotAvailableException owned) {
                 ownedBlueprints = true;
@@ -93,7 +94,7 @@ public class ProjectProgressQueries {
     }
 
     private List<BlueprintRow> blueprints(Viewer viewer, ProjectDefinition definition, List<ProgressLine> lines,
-            Set<TypeId> invented, Set<Long> counted) {
+            Map<TypeId, InventedCopy> inventions, Set<Long> counted) {
         // what each held blueprint makes; the ones that make nothing here are left out
         var byItem = new HashMap<TypeId, List<StockBlueprint>>();
         for (var blueprint : stock.blueprints(viewer)) {
@@ -104,7 +105,7 @@ public class ProjectProgressQueries {
         byItem.forEach((item, all) -> held.put(item, all.stream().filter(b -> counted.contains(b.locationId()))
                 .map(ProjectProgressQueries::heldAs).toList()));
         var holders = links.held(viewer);
-        return BlueprintCoverage.of(definition, lines, held, recipes::recipeFor).stream().map(line -> {
+        return BlueprintCoverage.of(definition, lines, held, inventions, recipes::recipeFor, recipes::recipeOfBlueprint).stream().map(line -> {
             var alike = line.held().stream().collect(Collectors.groupingBy(b -> b, LinkedHashMap::new, Collectors.counting()))
                     .entrySet().stream().map(e -> new BlueprintRow.Same(e.getKey(), e.getValue())).toList();
             List<BlueprintRow.Elsewhere> elsewhere = line.runsShort() == 0 ? List.of()
@@ -122,7 +123,7 @@ public class ProjectProgressQueries {
                             })
                             .sorted(Comparator.comparing((BlueprintRow.Elsewhere e) -> e.usedBy() != null))
                             .toList();
-            return new BlueprintRow(line, recipes.name(line.type()), invented.contains(line.type()), alike, elsewhere);
+            return new BlueprintRow(line, recipes.name(line.type()), inventions.containsKey(line.type()), alike, elsewhere);
         }).toList();
     }
 

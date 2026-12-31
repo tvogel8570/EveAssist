@@ -106,17 +106,20 @@
                             </ul>
                         </details>
                     </td>
-                    <td class="num" th:text="${#numbers.formatInteger(row.line.runsNeeded, 1, 'COMMA')}">1</td>
+                    <td class="num"><span th:text="${#numbers.formatInteger(row.line.runsNeeded, 1, 'COMMA')}">1</span>
+                        <span class="block text-xs opacity-70" th:if="${row.line.runsToInventFrom > 0}"
+                              th:text="#{progress.runsSplit(${row.line.runsToBuild}, ${row.line.runsToInventFrom})}">to build and invent from</span></td>
                     <td class="num" th:text="${row.line.original} ? #{progress.original} : ${#numbers.formatInteger(row.line.runsHeld, 1, 'COMMA')}">0</td>
                     <td class="num"><th:block th:if="${row.line.runsShort > 0}">
                             <span class="font-bold text-warning" th:text="${#numbers.formatInteger(row.line.runsShort, 1, 'COMMA')}">1</span>
-                            <span class="text-xs opacity-70" th:text="${row.invented} ? #{progress.toInvent} : #{progress.toCopy}">to copy</span></th:block>
+                            <span class="text-xs opacity-70" th:text="${row.invented} ? #{progress.toInvent} : #{progress.toCopy}">to copy</span>
+                            <span class="block text-xs opacity-70" th:if="${row.line.attempts > 0}" th:text="#{progress.attempts(${row.line.attempts})}">attempts</span></th:block>
                         <span class="text-success" th:if="${row.line.runsShort == 0}" th:text="#{progress.covered}">covered</span></td>
                     <td class="text-xs">
                         <span class="opacity-70" th:if="${#lists.isEmpty(row.held)}" th:text="#{progress.noBlueprint}">none</span>
-                        <div th:each="same : ${row.held}" th:with="b=${same.blueprint}" th:classappend="${b.me != row.line.projectMe} ? 'text-warning'">
+                        <div th:each="same : ${row.held}" th:with="b=${same.blueprint}" th:classappend="${row.line.projectMe != null and b.me != row.line.projectMe} ? 'text-warning'">
                             <span th:text="${(same.count > 1 ? same.count + ' × ' : '') + (b.original ? #messages.msg('progress.original') : #messages.msg('progress.copy', b.runs)) + ', ME ' + b.me + ' / TE ' + b.te}">ME</span>
-                            <span th:if="${b.me != row.line.projectMe}" th:text="#{progress.meDiffers(${row.line.projectMe})}">differs</span>
+                            <span th:if="${row.line.projectMe != null and b.me != row.line.projectMe}" th:text="#{progress.meDiffers(${row.line.projectMe})}">differs</span>
                         </div>
                     </td>
                 </tr>
