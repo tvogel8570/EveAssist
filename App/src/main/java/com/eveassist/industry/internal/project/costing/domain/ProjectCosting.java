@@ -77,7 +77,7 @@ public final class ProjectCosting {
         long seconds = 0;
         long longestJob = 0;
 
-        for (TypeId type : parentsFirst(project.products(), bought)) {
+        for (TypeId type : parentsFirst(project.products(), bought, recipes)) {
             long needed = demand.get(type);
             var recipe = recipes.apply(type);
             if (recipe.isPresent() && !bought.contains(type)) {
@@ -231,20 +231,25 @@ public final class ProjectCosting {
         return new ProjectQuote(price, perUnit, profit, realized);
     }
 
-    /** Every item's demand is complete by the time it is reached, because all that use it come earlier. */
-    private List<TypeId> parentsFirst(List<PlanProduct> products, Set<TypeId> bought) {
+    /**
+     * Every item the products need, each before what it is made of, so that an item's demand is complete by the time it is
+     * reached. Costing and project progress walk the same order. An item in {@code bought} is not gone below.
+     */
+    public static List<TypeId> parentsFirst(List<PlanProduct> products, Set<TypeId> bought,
+            Function<TypeId, Optional<Recipe>> recipes) {
         List<TypeId> finished = new ArrayList<>();
         Set<TypeId> seen = new HashSet<>();
-        products.forEach(product -> visit(product.type(), bought, seen, finished));
+        products.forEach(product -> visit(product.type(), bought, recipes, seen, finished));
         Collections.reverse(finished);
         return finished;
     }
 
-    private void visit(TypeId type, Set<TypeId> bought, Set<TypeId> seen, List<TypeId> finished) {
+    private static void visit(TypeId type, Set<TypeId> bought, Function<TypeId, Optional<Recipe>> recipes, Set<TypeId> seen,
+            List<TypeId> finished) {
         if (seen.add(type)) {
             if (!bought.contains(type)) {
                 recipes.apply(type).ifPresent(recipe -> recipe.materials()
-                        .forEach(material -> visit(material.material(), bought, seen, finished)));
+                        .forEach(material -> visit(material.material(), bought, recipes, seen, finished)));
             }
             finished.add(type);
         }

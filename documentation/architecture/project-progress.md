@@ -1,7 +1,7 @@
 # Project stock and job progress
 
-Status: **proposed** (drafted 2026-12-30, for the developer's review). Being built: container linking is in place
-(`ProjectContainers`), with no page yet; nothing else is. The requirements are in
+Status: **proposed** (drafted 2026-12-30, for the developer's review). Being built: container linking (`ProjectContainers`) and
+progress from stock (`ProjectProgressQueries`) are in place, with no page yet; jobs, lag and invention are not. The requirements are in
 [Project stock and job progress](../requirements/project-progress.md). It builds on [Projects](projects.md),
 [Inventory](inventory.md) and [Corporation data](esi.md#corporation-data).
 
@@ -148,7 +148,7 @@ stored.
 
 **Inputs:** the project's products, bought parts and builds, the recipes, the container stock, the project's jobs and the
 time of the asset data. The builds are made from the project's tables by the same code as a costing, so that part of
-`ProjectCostings` moves into a class both use (for a Quoted project too, which costing refuses). Facility terms are the
+`ProjectCostings` moved into `ProjectBuilds`, which both use (for a Quoted project too, which costing refuses). Facility terms are the
 **current** ones, not a quote's frozen ones, because jobs are installed now.
 
 **Stock is corrected for lag first**, with `t` the time of the asset data:
@@ -212,8 +212,9 @@ page says where the job went, with an undo. Only the account's own characters ar
 
 ## Use cases
 
-`inventory` offers `CorporationStock` (built: the containers; contents, blueprints and holders come with the progress
-page, as does `CorporationFetchQueue`).
+`inventory` offers `CorporationStock` (built: containers, contents, holdings and the state of each read) and
+`CorporationFetchQueue` (built). Blueprints are read with jobs. Container contents are taken by the blueprint category
+in the SDE, not by the copy mark.
 
 | Use case | What it does |
 |---|---|
