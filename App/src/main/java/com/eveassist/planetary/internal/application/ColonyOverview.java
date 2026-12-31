@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -74,7 +75,7 @@ public class ColonyOverview {
      * One colony. {@code lastCycled} is when a factory of it last began a cycle, for a colony with no extractor, and
      * {@code fed} is null where no factory uses what is extracted.
      */
-    public record Colony(String character, String system, String planet, String planetType, List<Extractor> extractors,
+    public record Colony(UUID characterId, String character, String system, String planet, String planetType, List<Extractor> extractors,
             List<Factories> factories, long factoryCount, LocalDate lastCycled, Fed fed, Instant changed,
             Span changedAgo, List<Shortage> shortages) {
 
@@ -82,6 +83,14 @@ public class ColonyOverview {
             return extractors.stream().map(Extractor::expires).filter(Objects::nonNull)
                     .min(Comparator.naturalOrder()).orElse(Instant.MAX);
         }
+    }
+
+    /**
+     * A character with colonies, the soonest to expire first. {@code soonest} is null where none of them extracts, and
+     * {@code changed} is the latest change to any of them.
+     */
+    public record Pilot(UUID characterId, String character, Extractor soonest, Instant changed, Span changedAgo,
+            List<Colony> colonies) {
     }
 
     /**
@@ -96,7 +105,7 @@ public class ColonyOverview {
      * @param waiting           characters not read yet
      * @param failed            characters whose last read did not get everything
      */
-    public record Page(boolean on, List<Colony> colonies, long expired, long soon,
+    public record Page(boolean on, List<Colony> colonies, List<Pilot> pilots, long expired, long soon,
             List<LinkedCharacter> withoutPermission, List<String> waiting, List<String> failed,
             List<Reading> readings) {
     }
@@ -119,7 +128,7 @@ public class ColonyOverview {
     /** Also asks for a fresh read, which the background task makes when it next looks. */
     public Page of(Viewer viewer) {
         if (!characters.featuresOn(viewer).contains(Feature.PLANETARY)) {
-            return new Page(false, List.of(), 0, 0, List.of(), List.of(), List.of(), List.of());
+            return new Page(false, List.of(), List.of(), 0, 0, List.of(), List.of(), List.of(), List.of());
         }
         var now = clock.instant();
         repository.queueRead(viewer, now.minus(CACHE_TIME));
@@ -157,9 +166,22 @@ public class ColonyOverview {
         colonies.sort(Comparator.comparing(Colony::firstExpiry).thenComparing(Colony::character)
                 .thenComparing(Colony::planet));
         var extractors = colonies.stream().flatMap(colony -> colony.extractors().stream()).toList();
-        return new Page(true, colonies, extractors.stream().filter(Extractor::expired).count(),
+        return new Page(true, colonies, pilots(colonies, now), extractors.stream().filter(Extractor::expired).count(),
                 extractors.stream().filter(Extractor::soon).count(), lacking, waiting, failed,
                 readings(all.stream().filter(character -> !lacking.contains(character)).toList(), reads, now));
+    }
+
+    /** The colonies by character, in the order given: a character comes where its first colony does. */
+    private static List<Pilot> pilots(List<Colony> colonies, Instant now) {
+        return colonies.stream()
+                .collect(Collectors.groupingBy(Colony::characterId, LinkedHashMap::new, Collectors.toList()))
+                .values().stream().map(own -> {
+                    var soonest = own.stream().flatMap(colony -> colony.extractors().stream())
+                            .min(Comparator.comparing(Extractor::expires)).orElse(null);
+                    var changed = own.stream().map(Colony::changed).max(Comparator.naturalOrder()).orElseThrow();
+                    return new Pilot(own.getFirst().characterId(), own.getFirst().character(), soonest, changed,
+                            Span.between(changed, now), own);
+                }).toList();
     }
 
     /** Asks for one character to be read now. Does nothing when it may not be yet. */
@@ -211,7 +233,7 @@ public class ColonyOverview {
                         .map(at -> LocalDate.ofInstant(at, ZoneOffset.UTC)).orElse(null)
                 : null;
 
-        return new Colony(character,
+        return new Colony(colony.characterId(), character,
                 sde.solarSystem(colony.solarSystemId()).map(system -> system.name())
                         .orElse(String.valueOf(colony.solarSystemId())),
                 sde.celestialName(colony.planetId()).orElse(String.valueOf(colony.planetId())), colony.planetType(),

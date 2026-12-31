@@ -57,48 +57,76 @@
         <div class="overflow-x-auto">
             <table id="colonies" class="table table-sm">
                 <thead><tr>
+                    <th class="w-6 px-1"></th>
                     <th th:text="#{planetary.colonies.expires}">Expires</th><th th:text="#{planetary.colonies.character}">Character</th>
-                    <th th:text="#{planetary.colonies.planet}">Planet</th><th th:text="#{planetary.colonies.extracting}">Extracting</th>
-                    <th th:text="#{planetary.colonies.factories}">Factories</th><th th:text="#{planetary.colonies.fed}">Feeds factories</th>
-                    <th th:text="#{planetary.colonies.short}">Short before restart</th><th th:text="#{planetary.colonies.changed}">Last changed in game</th>
+                    <th class="num" th:text="#{planetary.colonies.planets}">Planets</th><th th:text="#{planetary.colonies.changed}">Last changed in game</th>
                 </tr></thead>
-                <tbody>
-                <tr th:each="colony : ${page.colonies}" class="align-top">
+                <tbody th:each="pilot : ${page.pilots}">
+                <tr class="hover cursor-pointer" th:attr="data-expand=${'pilot-' + pilot.characterId}" data-remember>
+                    <td class="px-1"><span th:replace="~{fragments/chevron :: chevron}"></span></td>
                     <td class="whitespace-nowrap">
-                        <div th:each="extractor : ${colony.extractors}" th:classappend="${extractor.expired} ? 'text-error' : (${extractor.soon} ? 'text-warning' : '')"
-                             th:title="${extractor.expires.toString()}"
-                             th:text="${extractor.expired} ? #{planetary.colonies.ago(${extractor.remaining.days}, ${extractor.remaining.hours})} : #{planetary.colonies.in(${extractor.remaining.days}, ${extractor.remaining.hours})}">in 1 d</div>
-                        <span class="opacity-60" th:if="${colony.extractors.isEmpty()}" th:text="#{planetary.colonies.noExtractor}">no extractor</span>
+                        <span th:if="${pilot.soonest != null}" th:classappend="${pilot.soonest.expired} ? 'text-error' : (${pilot.soonest.soon} ? 'text-warning' : '')"
+                              th:title="${pilot.soonest.expires.toString()}"
+                              th:text="${pilot.soonest.expired} ? #{planetary.colonies.ago(${pilot.soonest.remaining.days}, ${pilot.soonest.remaining.hours})} : #{planetary.colonies.in(${pilot.soonest.remaining.days}, ${pilot.soonest.remaining.hours})}">in 1 d</span>
+                        <span class="opacity-60" th:if="${pilot.soonest == null}" th:text="#{planetary.colonies.noExtractor}">no extractor</span>
                     </td>
-                    <td class="whitespace-nowrap" th:text="${colony.character}">Character</td>
-                    <td class="whitespace-nowrap"><span th:text="${colony.planet}">Planet</span> <span class="badge badge-ghost badge-sm" th:text="${colony.planetType}">type</span></td>
-                    <td class="whitespace-nowrap">
-                        <div th:each="extractor : ${colony.extractors}"><span th:text="${extractor.product}">Product</span>
-                            <span class="opacity-60" th:text="#{planetary.colonies.perHour(${extractor.perHour})}">0/h</span></div>
+                    <td class="whitespace-nowrap font-medium" th:text="${pilot.character}">Character</td>
+                    <td class="num" th:text="${#lists.size(pilot.colonies)}">1</td>
+                    <td class="whitespace-nowrap opacity-70" th:title="${pilot.changed.toString()}"
+                        th:text="#{planetary.colonies.ago(${pilot.changedAgo.days}, ${pilot.changedAgo.hours})}">1 d ago</td>
+                </tr>
+                <tr hidden th:id="${'pilot-' + pilot.characterId}">
+                    <td></td>
+                    <td colspan="4" class="pb-4">
+                        <div class="overflow-x-auto">
+                            <table class="table table-sm">
+                                <thead><tr>
+                                    <th th:text="#{planetary.colonies.expires}">Expires</th>
+                                    <th th:text="#{planetary.colonies.planet}">Planet</th><th th:text="#{planetary.colonies.extracting}">Extracting</th>
+                                    <th th:text="#{planetary.colonies.factories}">Factories</th><th th:text="#{planetary.colonies.fed}">Feeds factories</th>
+                                    <th th:text="#{planetary.colonies.short}">Short before restart</th><th th:text="#{planetary.colonies.changed}">Last changed in game</th>
+                                </tr></thead>
+                                <tbody>
+                                <tr th:each="colony : ${pilot.colonies}" class="align-top">
+                                    <td class="whitespace-nowrap">
+                                        <div th:each="extractor : ${colony.extractors}" th:classappend="${extractor.expired} ? 'text-error' : (${extractor.soon} ? 'text-warning' : '')"
+                                             th:title="${extractor.expires.toString()}"
+                                             th:text="${extractor.expired} ? #{planetary.colonies.ago(${extractor.remaining.days}, ${extractor.remaining.hours})} : #{planetary.colonies.in(${extractor.remaining.days}, ${extractor.remaining.hours})}">in 1 d</div>
+                                        <span class="opacity-60" th:if="${colony.extractors.isEmpty()}" th:text="#{planetary.colonies.noExtractor}">no extractor</span>
+                                    </td>
+                                    <td class="whitespace-nowrap"><span th:text="${colony.planet}">Planet</span> <span class="badge badge-ghost badge-sm" th:text="${colony.planetType}">type</span></td>
+                                    <td class="whitespace-nowrap">
+                                        <div th:each="extractor : ${colony.extractors}"><span th:text="${extractor.product}">Product</span>
+                                            <span class="opacity-60" th:text="#{planetary.colonies.perHour(${extractor.perHour})}">0/h</span></div>
+                                    </td>
+                                    <td class="whitespace-nowrap">
+                                        <details th:if="${#lists.size(colony.factories) > 4}">
+                                            <summary class="cursor-pointer" th:text="#{planetary.colonies.recipes(${colony.factoryCount}, ${#lists.size(colony.factories)})}">factories</summary>
+                                            <div th:each="line : ${colony.factories}" th:text="#{planetary.colonies.recipe(${line.product}, ${line.count})}">Product</div>
+                                        </details>
+                                        <th:block th:unless="${#lists.size(colony.factories) > 4}">
+                                            <div th:each="line : ${colony.factories}" th:text="#{planetary.colonies.recipe(${line.product}, ${line.count})}">Product</div>
+                                        </th:block>
+                                        <div class="text-xs opacity-60" th:if="${colony.lastCycled != null}"
+                                             th:text="#{planetary.colonies.lastCycled(${colony.lastCycled.toString()})}">last cycled</div>
+                                    </td>
+                                    <td class="whitespace-nowrap">
+                                        <th:block th:if="${colony.fed != null}">
+                                            <span th:classappend="${colony.fed.runsDry} ? 'text-warning' : 'text-success'" th:text="#{planetary.colonies.fedDays(${#numbers.formatDecimal(colony.fed.days, 1, 1)})}">0 d</span>
+                                            <span class="opacity-60" th:text="#{planetary.colonies.ofProgram(${#numbers.formatDecimal(colony.fed.programDays, 1, 1)})}">of 0 d</span>
+                                        </th:block>
+                                    </td>
+                                    <td class="whitespace-nowrap">
+                                        <div class="text-warning" th:each="line : ${colony.shortages}" th:title="#{planetary.colonies.short.held(${#numbers.formatInteger(line.stored, 1, 'DEFAULT')})}"
+                                             th:text="#{planetary.colonies.short.line(${line.resource}, ${#numbers.formatInteger(line.units, 1, 'DEFAULT')})}">Resource</div>
+                                    </td>
+                                    <td class="whitespace-nowrap opacity-70" th:title="${colony.changed.toString()}"
+                                        th:text="#{planetary.colonies.ago(${colony.changedAgo.days}, ${colony.changedAgo.hours})}">1 d ago</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </td>
-                    <td class="whitespace-nowrap">
-                        <details th:if="${#lists.size(colony.factories) > 4}">
-                            <summary class="cursor-pointer" th:text="#{planetary.colonies.recipes(${colony.factoryCount}, ${#lists.size(colony.factories)})}">factories</summary>
-                            <div th:each="line : ${colony.factories}" th:text="#{planetary.colonies.recipe(${line.product}, ${line.count})}">Product</div>
-                        </details>
-                        <th:block th:unless="${#lists.size(colony.factories) > 4}">
-                            <div th:each="line : ${colony.factories}" th:text="#{planetary.colonies.recipe(${line.product}, ${line.count})}">Product</div>
-                        </th:block>
-                        <div class="text-xs opacity-60" th:if="${colony.lastCycled != null}"
-                             th:text="#{planetary.colonies.lastCycled(${colony.lastCycled.toString()})}">last cycled</div>
-                    </td>
-                    <td class="whitespace-nowrap">
-                        <th:block th:if="${colony.fed != null}">
-                            <span th:classappend="${colony.fed.runsDry} ? 'text-warning' : 'text-success'" th:text="#{planetary.colonies.fedDays(${#numbers.formatDecimal(colony.fed.days, 1, 1)})}">0 d</span>
-                            <span class="opacity-60" th:text="#{planetary.colonies.ofProgram(${#numbers.formatDecimal(colony.fed.programDays, 1, 1)})}">of 0 d</span>
-                        </th:block>
-                    </td>
-                    <td class="whitespace-nowrap">
-                        <div class="text-warning" th:each="line : ${colony.shortages}" th:title="#{planetary.colonies.short.held(${#numbers.formatInteger(line.stored, 1, 'DEFAULT')})}"
-                             th:text="#{planetary.colonies.short.line(${line.resource}, ${#numbers.formatInteger(line.units, 1, 'DEFAULT')})}">Resource</div>
-                    </td>
-                    <td class="whitespace-nowrap opacity-70" th:title="${colony.changed.toString()}"
-                        th:text="#{planetary.colonies.ago(${colony.changedAgo.days}, ${colony.changedAgo.hours})}">1 d ago</td>
                 </tr>
                 </tbody>
             </table>

@@ -262,6 +262,19 @@
         }
     }
 
+    function keepState(name, open) {
+        try {
+            localStorage.setItem(sectionKey(name), open ? 'open' : 'closed');
+        } catch (ignored) {
+            // nothing to do: it is just not remembered
+        }
+    }
+
+    function showRow(row, detail, open) {
+        detail.hidden = !open;
+        row.querySelector('.chevron')?.toggleAttribute('data-open', open);
+    }
+
     // The page sends a section closed unless it has something in it (the warnings), so what the user opened is kept as "open", and what the
     // user closed of a section that came open (the warnings) is kept as "closed". With nothing kept the page's own state stands.
     function putSectionsBack() {
@@ -269,6 +282,12 @@
             const kept = keptState(section.dataset.section);
             if (kept === 'open' || kept === 'closed') {
                 section.open = kept === 'open';
+            }
+        });
+        document.querySelectorAll('tr[data-expand][data-remember]').forEach(row => {
+            const detail = document.getElementById(row.dataset.expand);
+            if (detail && keptState(row.dataset.expand) === 'open') {
+                showRow(row, detail, true);
             }
         });
     }
@@ -282,11 +301,7 @@
     document.addEventListener('toggle', event => {
         const section = event.target;
         if (section instanceof HTMLDetailsElement && section.dataset.section && !section.hasAttribute('data-keep-open')) {
-            try {
-                localStorage.setItem(sectionKey(section.dataset.section), section.open ? 'open' : 'closed');
-            } catch (ignored) {
-                // nothing to do: the section is just not remembered
-            }
+            keepState(section.dataset.section, section.open);
         }
     }, true);
 
@@ -821,7 +836,8 @@
         button.setAttribute('aria-expanded', String(why.classList.contains('build-open')));
     });
 
-    // The inventory list: a row opens and closes the row below it, where htmx loads the places the first time.
+    // A row that says data-expand (the inventory list, the colonies) opens and closes the row it names, below it. The inventory's is loaded by htmx
+    // the first time. A row that also says data-remember is kept open or closed in this browser, as a section is.
     document.addEventListener('click', event => {
         const row = event.target.closest('tr[data-expand]');
         if (!row || event.target.closest('a, button, input, label, select')) {
@@ -831,10 +847,9 @@
         if (!detail) {
             return;
         }
-        detail.hidden = !detail.hidden;
-        const mark = row.querySelector('.chevron');
-        if (mark) {
-            mark.toggleAttribute('data-open', !detail.hidden);
+        showRow(row, detail, detail.hidden);
+        if (row.hasAttribute('data-remember')) {
+            keepState(row.dataset.expand, !detail.hidden);
         }
     });
 
