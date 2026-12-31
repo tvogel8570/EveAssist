@@ -31,6 +31,7 @@
     <p class="text-sm opacity-70">
         <span id="assets-age" th:if="${view.assetsAsOf != null}" th:text="#{progress.asOf(${@utcTime.format(view.assetsAsOf)})}">Assets as of</span>
         <span th:if="${view.assetsAsOf == null and !#lists.isEmpty(view.containers)}" th:text="#{progress.ageUnknown}">Age unknown</span>
+        <span id="assets-delay" th:text="#{progress.delay}">EVE delay</span>
         <span th:text="#{progress.noJobs}">Running jobs are not counted yet.</span>
     </p>
     <p id="reading" class="text-sm" th:if="${view.reading}"><span class="loading loading-spinner loading-xs" aria-hidden="true"></span> <span th:text="#{progress.reading}">Reading</span></p>

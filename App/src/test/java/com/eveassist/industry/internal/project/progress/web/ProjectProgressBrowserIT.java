@@ -145,6 +145,7 @@ class ProjectProgressBrowserIT extends IntegrationTest {
         // the read that opening the page queued ends, and the page stops asking for news
         assertThat(page.locator("#reading")).hasCount(0);
         assertThat(page.locator("#containers")).containsText("No container linked yet.");
+        assertThat(page.locator("#assets-delay")).containsText("at most once an hour");
         assertThat(page.locator("#progress-34 td").nth(2)).hasText("0");
         assertThat(page.locator("#progress .alert")).hasCount(1);
         assertThat(page.locator("#progress .alert")).containsText("Test Hauler, Test Component");
