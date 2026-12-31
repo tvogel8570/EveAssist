@@ -1,5 +1,7 @@
 package com.eveassist.industry.internal.project.application;
 
+import com.eveassist.industry.internal.project.progress.application.JobFetcher;
+import com.eveassist.industry.internal.project.progress.application.ProjectContainerRepository;
 import com.eveassist.identity.Viewer;
 import com.eveassist.inventory.CorporationFetchQueue;
 import com.eveassist.industry.internal.costing.application.InventionInputs;
@@ -39,9 +41,15 @@ public class ProjectEntry {
     private final CorporationFetchQueue corporationFetches;
     private final TransactionTemplate reading;
 
+    private final ProjectContainerRepository containerLinks;
+    private final JobFetcher jobFetcher;
+
     ProjectEntry(ProjectRepository projects, ProjectRecipes recipes, ProjectEditing editing, InventionInputs inventions,
             AdjustedPriceService adjustedPrices, ProjectCostings costings, CorporationFetchQueue corporationFetches,
-            PlatformTransactionManager transactions) {
+            PlatformTransactionManager transactions, ProjectContainerRepository containerLinks,
+            JobFetcher jobFetcher) {
+        this.containerLinks = containerLinks;
+        this.jobFetcher = jobFetcher;
         this.corporationFetches = corporationFetches;
         this.projects = projects;
         this.recipes = recipes;
@@ -62,6 +70,10 @@ public class ProjectEntry {
             throw new ProjectNotFoundException();
         }
         corporationFetches.refresh(viewer, rereadNames);
+        // jobs are matched to containers, so a project with none has nothing to read them for
+        if (!containerLinks.of(viewer, id).isEmpty()) {
+            jobFetcher.refresh(viewer, rereadNames);
+        }
     }
 
     /**
@@ -78,7 +90,10 @@ public class ProjectEntry {
         var missing = new HashSet<>(recipes.requiredTypes(products));
         missing.removeAll(project.prices().keySet());
         var fetched = currentPrices(missing);
-        return editing.addProduct(viewer, command, fetched.quotes());
+        var changed = editing.addProduct(viewer, command, fetched.quotes());
+        // a job that made nothing any project needed was not kept, and may make the new product or a part of it
+        jobFetcher.forget(viewer);
+        return changed;
     }
 
     /**

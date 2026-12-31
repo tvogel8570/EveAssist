@@ -12,12 +12,15 @@ import com.eveassist.industry.internal.project.costing.domain.ProjectDefinition;
 import com.eveassist.industry.internal.project.domain.Project;
 import com.eveassist.industry.internal.project.progress.domain.HeldBlueprint;
 import com.eveassist.industry.internal.project.progress.domain.BlueprintCoverage;
+import com.eveassist.industry.internal.project.progress.domain.JobMatching;
 import com.eveassist.industry.internal.project.progress.domain.ProgressLine;
 import com.eveassist.industry.internal.project.progress.domain.ProjectProgress;
+import com.eveassist.industry.internal.project.progress.domain.StoredJob;
 import com.eveassist.inventory.CorporationStock;
 import com.eveassist.inventory.StockBlueprint;
 import com.eveassist.inventory.StockContainer;
 import com.eveassist.inventory.StockItem;
+import com.eveassist.sde.Recipe;
 import com.eveassist.sde.TypeId;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -40,15 +43,24 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ProjectProgressQueries {
 
+    private static final Set<String> RUNNING = Set.of("active", "paused", "ready");
+
     private final ProjectRepository projects;
     private final ProjectRecipes recipes;
     private final ProjectBuilds builds;
     private final ProjectContainers containers;
     private final ProjectContainerRepository links;
     private final CorporationStock stock;
+    private final ProjectJobRepository jobs;
+    private final ProjectJobs projectJobs;
+    private final JobFetcher jobFetcher;
 
     ProjectProgressQueries(ProjectRepository projects, ProjectRecipes recipes, ProjectBuilds builds,
-            ProjectContainers containers, ProjectContainerRepository links, CorporationStock stock) {
+            ProjectContainers containers, ProjectContainerRepository links, CorporationStock stock,
+            ProjectJobRepository jobs, ProjectJobs projectJobs, JobFetcher jobFetcher) {
+        this.jobs = jobs;
+        this.projectJobs = projectJobs;
+        this.jobFetcher = jobFetcher;
         this.projects = projects;
         this.recipes = recipes;
         this.builds = builds;
@@ -76,7 +88,7 @@ public class ProjectProgressQueries {
                 var chosen = builds.of(viewer, project);
                 var definition = new ProjectDefinition(project.products(), project.boughtParts(), chosen.builds(),
                         project.config().settings());
-                lines = ProjectProgress.of(definition, held(viewer, counted), recipes::recipeFor);
+                lines = ProjectProgress.of(definition, held(viewer, counted), inJobs(viewer, id), recipes::recipeFor);
                 invented = chosen.invented().keySet();
                 warnings = chosen.warnings();
                 if (stock.blueprintsEnabled(viewer)) {
@@ -87,10 +99,13 @@ public class ProjectProgressQueries {
             }
         }
         var rows = rows(viewer, lines, invented, counted);
-        return new ProgressView(project.name(), stock.reading(viewer), rows.stream().filter(row -> row.line().built()).toList(),
+        return new ProgressView(project.name(), stock.reading(viewer) || jobFetcher.running(viewer), rows.stream().filter(row -> row.line().built()).toList(),
                 rows.stream().filter(row -> !row.line().built()).toList(), linked, stock.sources(viewer),
                 stock.enabled(viewer), asOf, project.archived(), ownedBlueprints, warnings,
-                stock.blueprintsEnabled(viewer), blueprints, stock.blueprintProblems(viewer));
+                stock.blueprintsEnabled(viewer), blueprints, stock.blueprintProblems(viewer),
+                jobFetcher.enabled(viewer), jobs.oldestData(viewer),
+                jobFetcher.enabled(viewer) ? projectJobs.unassigned(viewer) : List.of(),
+                jobFetcher.enabled(viewer) ? projectJobs.of(viewer, id) : List.of());
     }
 
     private List<BlueprintRow> blueprints(Viewer viewer, ProjectDefinition definition, List<ProgressLine> lines,
@@ -129,6 +144,18 @@ public class ProjectProgressQueries {
 
     private static HeldBlueprint heldAs(StockBlueprint blueprint) {
         return new HeldBlueprint(blueprint.original(), blueprint.runs(), blueprint.me(), blueprint.te());
+    }
+
+    /** The units each item's running manufacturing jobs of this project will deliver. Delivered jobs are in the stock. */
+    private Map<TypeId, Long> inJobs(Viewer viewer, ProjectId id) {
+        if (!jobFetcher.enabled(viewer)) {
+            return Map.of();
+        }
+        return jobs.all(viewer).stream()
+                .filter(job -> id.equals(job.project()) && job.activityId() == JobMatching.MANUFACTURING
+                        && RUNNING.contains(job.status()))
+                .collect(Collectors.toMap(StoredJob::product, job -> job.runs()
+                        * (long) recipes.recipeFor(job.product()).map(Recipe::unitsPerRun).orElse(1), Long::sum));
     }
 
     /** The units of each item in all of these containers together. */

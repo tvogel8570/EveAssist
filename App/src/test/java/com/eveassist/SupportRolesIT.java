@@ -34,7 +34,7 @@ class SupportRolesIT {
             "watch_rule",
             "watch_character_state", "watch_delivery", "spring_session", "spring_session_attributes",
 "facility", "facility_index", "facility_rig", "facility_tax", "facility_service", "system_index", "project", "project_default", "project_default_skill", "project_product", "project_bought_part", "project_item", "project_skill", "project_price",
-            "project_quote", "project_costing", "project_trace", "project_container",
+            "project_quote", "project_costing", "project_trace", "project_container", "project_job", "industry_job_fetch",
             // analyses are an account's own choices, which the privacy statement does not cover yet either
             "analysis", "analysis_branch", "analysis_skill", "analysis_result", "analysis_mark",
             // a character's orders and wallet: money records, which support has not been given

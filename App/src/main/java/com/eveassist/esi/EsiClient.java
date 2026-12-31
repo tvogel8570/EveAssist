@@ -220,6 +220,20 @@ public interface EsiClient {
     String CORPORATION_BLUEPRINTS_SCOPE = "esi-corporations.read_blueprints.v1";
 
     /**
+     * The industry jobs of the whole corporation, delivered ones of the last 90 days included, read with a Director's
+     * token.
+     */
+    EsiResult<List<CorporationJob>> corporationJobs(long eveCorporationId, long viaEveCharacterId);
+
+    String CORPORATION_JOBS_SCOPE = "esi-industry.read_corporation_jobs.v1";
+
+    /**
+     * Forgets the cached jobs answer only, so that the next read gives the whole list again. Jobs that matched nothing
+     * were not stored, so an "unchanged" answer could never match them to a container linked since.
+     */
+    void forgetCorporationJobs(long eveCorporationId);
+
+    /**
      * The names a corporation gave its seven hangar divisions, by division number (1 to 7), from
      * {@code GET /corporations/{corporation_id}/divisions}, asked with a Director's token. It needs the scope
      * {@value #DIVISIONS_SCOPE}. Not cached here.

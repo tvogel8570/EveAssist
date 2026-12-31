@@ -9,9 +9,11 @@ import org.jmolecules.ddd.annotation.ValueObject;
  * @param built   whether the project makes it, so that what is missing is to build, and otherwise to buy
  * @param needed  what is still to be built takes, and for a product the quantity the project delivers
  * @param have    what the project's containers hold
- * @param missing what is needed less what is held, never below zero
- * @param surplus what is held beyond the need
+ * @param inJobs  what running manufacturing jobs will deliver
+ * @param missing what is needed less what is held and in jobs, never below zero
+ * @param surplus what is held or in jobs beyond the need
  */
 @ValueObject
-public record ProgressLine(TypeId type, boolean built, long needed, long have, long missing, long surplus) {
+public record ProgressLine(TypeId type, boolean built, long needed, long have, long inJobs, long missing,
+        long surplus) {
 }

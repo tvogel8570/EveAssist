@@ -27,6 +27,12 @@ public enum Feature {
     CORPORATION_BLUEPRINTS(CORPORATION_ASSETS, "esi-corporations.read_blueprints.v1"),
 
     /**
+     * The industry jobs of the account's corporations, read through a Director to work out a project's progress. It builds
+     * on {@link #CORPORATION_BLUEPRINTS}, because a running job's material efficiency is its blueprint's.
+     */
+    CORPORATION_JOBS(CORPORATION_BLUEPRINTS, "esi-industry.read_corporation_jobs.v1"),
+
+    /**
      * The planetary colonies of the account's characters. The one feature that reads while its user is signed out, and
      * the one whose stored data is deleted when it is turned off (see planetary-industry.md, Colony tracking).
      */

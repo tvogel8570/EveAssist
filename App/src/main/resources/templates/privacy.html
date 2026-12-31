@@ -4,7 +4,7 @@
 <body>
 <main class="max-w-3xl mx-auto p-4 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:mt-8 [&_h2]:mb-2 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:ml-6 [&_ul]:mb-3 [&_li]:mb-1">
     <h1 class="text-2xl font-semibold mb-1">Privacy policy</h1>
-    <p class="text-sm opacity-70">Last updated 2026-12-28. EveAssist is an early preview, so this policy may change as it grows. We change the date above when it does.</p>
+    <p class="text-sm opacity-70">Last updated 2026-12-31. EveAssist is an early preview, so this policy may change as it grows. We change the date above when it does.</p>
 
     <h2 id="who">Who runs EveAssist</h2>
     <p><span th:text="${@siteInfo.operatorName}">The operator</span> runs EveAssist and decides what is stored and why. You can reach us at
@@ -29,6 +29,12 @@
             assets (including any names you gave to containers) and the structures they are in (their names, and whether you may see them); your blueprints
             (their material and time efficiency, remaining runs and location); for the corporation features, which corporation a character is in, whether it is a
             Director, and that corporation's divisions, assets and blueprints. We refresh it from EVE and it stays until you remove the character or your account.</li>
+        <li><strong>Project progress</strong>: which corporation containers you linked to a project, and which of your facilities is at their place.
+            Only if you turned on "Corporation industry jobs", we also keep some of your corporation's industry jobs: those delivering to or started from a linked
+            container, those that make something your project needs and wait for you to say whether they belong to it, and what you said. For each we keep
+            what EVE says of the job (what it makes, how many runs, its status and times, and the ids of its blueprint and places). Who installed it is kept
+            only when it was one of your own characters; other members are not stored. We read jobs only when you open or refresh a project's progress.
+            These are kept until you delete your account, also after you remove a character, and a job that belongs to a project goes with that project.</li>
         <li><strong>Market orders and trading wallet</strong>, only if you turned on "Market orders": your characters' own market orders and the prices they
             had when we read them; their wallet transactions (what was bought or sold, how many, at what price and where); and the wallet journal entries
             for broker fees, sales tax, market escrow and market payments. Corporation orders are left out, and so are all other wallet entries. Because

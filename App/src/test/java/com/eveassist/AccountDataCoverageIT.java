@@ -54,6 +54,8 @@ class AccountDataCoverageIT extends IntegrationTest {
         EXPORTED.put("project_bought_part", "projects");
         EXPORTED.put("project_item", "projects");
         EXPORTED.put("project_container", "projects");
+        EXPORTED.put("project_job", "industryJobs");
+        EXPORTED.put("industry_job_fetch", "industryJobReads");
         EXPORTED.put("project_skill", "projects");
         EXPORTED.put("project_price", "projects");
         EXPORTED.put("project_quote", "quotes");

@@ -27,9 +27,11 @@ public final class ProjectProgress {
     /**
      * @param project the products, the bought parts and how each built item is made
      * @param held    the units of each item in the project's containers
+     * @param inJobs  the units of each item that the project's running jobs will deliver
      * @return a line for every item of the project, parents before parts, also those no longer needed
      */
     public static List<ProgressLine> of(ProjectDefinition project, Map<TypeId, Long> held,
+            Map<TypeId, Long> inJobs,
             Function<TypeId, Optional<Recipe>> recipes) {
         var bought = new HashSet<>(project.boughtParts());
         project.products().forEach(product -> bought.remove(product.type()));
@@ -42,10 +44,11 @@ public final class ProjectProgress {
         for (var type : ProjectCosting.parentsFirst(project.products(), bought, recipes)) {
             long needed = demand.getOrDefault(type, 0L);
             long have = held.getOrDefault(type, 0L);
-            long missing = Math.max(0, needed - have);
+            long coming = inJobs.getOrDefault(type, 0L);
+            long missing = Math.max(0, needed - have - coming);
             var recipe = recipes.apply(type);
             boolean built = recipe.isPresent() && !bought.contains(type);
-            lines.add(new ProgressLine(type, built, needed, have, missing, Math.max(0, have - needed)));
+            lines.add(new ProgressLine(type, built, needed, have, coming, missing, Math.max(0, have + coming - needed)));
             if (!built || missing == 0) {
                 continue;
             }

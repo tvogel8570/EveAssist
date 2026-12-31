@@ -32,7 +32,11 @@
         <span id="assets-age" th:if="${view.assetsAsOf != null}" th:text="#{progress.asOf(${@utcTime.format(view.assetsAsOf)})}">Assets as of</span>
         <span th:if="${view.assetsAsOf == null and !#lists.isEmpty(view.containers)}" th:text="#{progress.ageUnknown}">Age unknown</span>
         <span id="assets-delay" th:text="#{progress.delay}">EVE delay</span>
-        <span th:text="#{progress.noJobs}">Running jobs are not counted yet.</span>
+        <th:block th:if="${view.jobsOn}">
+            <span id="jobs-age" th:if="${view.jobsAsOf != null}" th:text="#{progress.jobsAsOf(${@utcTime.format(view.jobsAsOf)})}">Jobs as of</span>
+            <span th:text="#{progress.jobsLag}">A job started or delivered since the assets were read may be counted twice or not at all.</span></th:block>
+        <span th:if="${!view.jobsOn}"><span th:text="#{progress.noJobs}">Running jobs are not counted.</span>
+            <a class="link" th:href="@{/characters}" th:text="#{progress.characters}">Characters</a></span>
     </p>
     <p id="reading" class="text-sm" th:if="${view.reading}"><span class="loading loading-spinner loading-xs" aria-hidden="true"></span> <span th:text="#{progress.reading}">Reading</span></p>
 
@@ -45,6 +49,35 @@
     <div class="alert alert-warning" th:if="${view.ownedBlueprints}"><span th:text="#{progress.ownedBlueprints}">Owned</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
     <div class="alert alert-warning" th:each="warning : ${facilityWarnings}">
         <span th:text="#{${'progress.warning.' + warning.key}(${warning.value})}">No facility bonus</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+
+    <div id="decision" th:if="${decided != null}" class="alert alert-success py-2">
+        <span th:text="#{${'progress.decision.' + decision}}">Added</span>
+        <form method="post" th:action="@{/projects/{id}/progress/jobs/{job}/undo(id=${id}, job=${decided})}">
+            <button type="submit" class="btn btn-xs" th:text="#{progress.undo}">Undo</button></form>
+        <button th:replace="~{fragments/dismiss :: close}"></button></div>
+
+    <section id="unassigned" class="rounded-box border border-warning bg-base-200 p-4" th:if="${!#lists.isEmpty(view.unassigned)}">
+        <h2 class="font-semibold" th:text="#{progress.unassigned}">Jobs with no project</h2>
+        <p class="text-sm opacity-70 mb-2" th:text="#{progress.unassigned.intro}">These make something a project needs.</p>
+        <ul class="flex flex-col gap-2">
+            <li th:each="job : ${view.unassigned}" th:id="'job-' + ${job.jobId}" class="flex flex-wrap items-center gap-2 text-sm">
+                <span class="grow"><span class="font-semibold" th:text="${job.name}">Item</span>
+                    <span th:text="#{progress.job.runs(${job.runs}, ${job.units})}">runs</span>
+                    <span class="opacity-70" th:text="#{progress.job.ends(${@utcTime.format(job.endDate)})}">ends</span>
+                    <span class="opacity-70" th:text="${job.installer ?: #messages.msg('progress.job.otherMember')}">who</span></span>
+                <form method="post" data-busy class="flex gap-2" th:if="${!#lists.isEmpty(job.choices)}"
+                      th:action="@{/projects/{id}/progress/jobs/{job}/assign(id=${id}, job=${job.jobId})}">
+                    <select name="project" class="select select-sm w-auto" th:aria-label="#{progress.job.project}">
+                        <option th:each="choice : ${job.choices}" th:value="${choice.id.value}" th:text="${choice.name}"
+                                th:selected="${choice.id == job.suggested}">Project</option>
+                    </select>
+                    <button type="submit" class="btn btn-sm btn-primary" th:text="#{progress.job.add}">Add</button>
+                </form>
+                <form method="post" data-busy th:action="@{/projects/{id}/progress/jobs/{job}/reject(id=${id}, job=${job.jobId})}">
+                    <button type="submit" class="btn btn-sm btn-ghost" th:text="#{progress.job.reject}">Not a project job</button></form>
+            </li>
+        </ul>
+    </section>
 
     <section id="containers" class="rounded-box bg-base-200 p-4">
         <h2 class="font-semibold" th:text="#{progress.containers}">Containers</h2>
@@ -72,6 +105,28 @@
                 <a class="btn btn-sm btn-ghost" th:href="@{/projects/{id}/progress(id=${id})}" th:text="#{progress.facility.notNow}">Not now</a>
             </form>
             <p class="text-sm" th:if="${#lists.isEmpty(question.facilities)}"><a class="link" th:href="@{/facilities}" th:text="#{progress.facility.none}">Add a facility</a></p>
+        </div>
+    </section>
+
+    <section id="jobs" class="rounded-box bg-base-200 p-4" th:if="${view.jobsOn && !#lists.isEmpty(view.containers)}">
+        <h2 class="font-semibold mb-2" th:text="#{progress.jobs}">Jobs</h2>
+        <p class="text-sm opacity-70" th:if="${#lists.isEmpty(view.jobs)}" th:text="#{progress.jobs.none}">No jobs.</p>
+        <div class="overflow-x-auto" th:if="${!#lists.isEmpty(view.jobs)}">
+        <table class="table table-sm">
+            <thead><tr><th th:text="#{progress.item}">Item</th><th th:text="#{progress.jobs.activity}">Activity</th>
+                <th class="num" th:text="#{progress.jobs.runs}">Runs</th><th th:text="#{progress.jobs.status}">Status</th>
+                <th th:text="#{progress.jobs.at}">Ends or delivered</th><th th:text="#{progress.jobs.installer}">Installed by</th></tr></thead>
+            <tbody>
+            <tr th:each="job : ${view.jobs}">
+                <td th:text="${job.name}">Item</td>
+                <td th:text="${#messages.msgOrNull('progress.activity.' + job.activity) ?: #messages.msg('progress.activity.other')}">Manufacturing</td>
+                <td class="num" th:text="${#numbers.formatInteger(job.runs, 1, 'COMMA')}">1</td>
+                <td th:text="${#messages.msgOrNull('progress.status.' + job.status) ?: job.status}">Running</td>
+                <td th:text="${@utcTime.format(job.at)} + ' UTC'">time</td>
+                <td th:text="${job.installer ?: #messages.msg('progress.job.otherMember')}">who</td>
+            </tr>
+            </tbody>
+        </table>
         </div>
     </section>
 
@@ -133,7 +188,8 @@
     <div class="overflow-x-auto">
         <table class="table table-sm">
             <thead><tr><th th:text="#{progress.item}">Item</th><th class="num" th:text="#{progress.needed}">Needed</th>
-                <th class="num" th:text="#{progress.have}">Have</th><th class="num" th:text="${heading}">To build</th>
+                <th class="num" th:text="#{progress.have}">Have</th>
+                <th class="num" th:if="${anchor == 'to-build'}" th:text="#{progress.inJobs}">In jobs</th><th class="num" th:text="${heading}">To build</th>
                 <th class="num" th:text="#{progress.surplus}">Surplus</th></tr></thead>
             <tbody>
                 <tr th:each="row : ${items}" th:id="'progress-' + ${row.line.type.value}">
@@ -153,6 +209,7 @@
                     </td>
                     <td class="num" th:text="${#numbers.formatInteger(row.line.needed, 1, 'COMMA')}">1</td>
                     <td class="num" th:text="${#numbers.formatInteger(row.line.have, 1, 'COMMA')}">0</td>
+                    <td class="num" th:if="${anchor == 'to-build'}" th:text="${#numbers.formatInteger(row.line.inJobs, 1, 'COMMA')}">0</td>
                     <td class="num font-bold"><span th:if="${row.line.missing > 0}" th:text="${#numbers.formatInteger(row.line.missing, 1, 'COMMA')}">1</span>
                         <span class="text-success font-normal" th:if="${row.line.missing == 0}" th:text="#{progress.done}">done</span></td>
                     <td class="num opacity-70" th:text="${row.line.surplus > 0} ? ${#numbers.formatInteger(row.line.surplus, 1, 'COMMA')} : ''">0</td>

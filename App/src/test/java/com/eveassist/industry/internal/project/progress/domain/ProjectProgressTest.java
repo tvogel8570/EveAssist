@@ -42,11 +42,20 @@ class ProjectProgressTest {
     }
 
     private static List<ProgressLine> progress(ProjectDefinition project, Map<TypeId, Long> held) {
-        return ProjectProgress.of(project, held, type -> Optional.ofNullable(RECIPES.get(type)));
+        return ProjectProgress.of(project, held, Map.of(), type -> Optional.ofNullable(RECIPES.get(type)));
     }
 
     private static ProgressLine line(TypeId type, boolean built, long needed, long have, long missing, long surplus) {
-        return new ProgressLine(type, built, needed, have, missing, surplus);
+        return new ProgressLine(type, built, needed, have, 0, missing, surplus);
+    }
+
+    @Test
+    void whatIsInJobsIsNotToBuildAgainAndAsksForNothing() {
+        // both ships are in a job: nothing is left, and the 3 parts held are surplus
+        assertThat(ProjectProgress.of(project(2, Set.of(), ProjectBuild.oneJob(TERMS)), Map.of(PART, 3L), Map.of(SHIP, 3L),
+                type -> Optional.ofNullable(RECIPES.get(type)))).containsExactly(
+                new ProgressLine(SHIP, true, 2, 0, 3, 0, 1), new ProgressLine(PART, true, 0, 3, 0, 0, 3),
+                new ProgressLine(ORE, false, 0, 0, 0, 0, 0));
     }
 
     @Test

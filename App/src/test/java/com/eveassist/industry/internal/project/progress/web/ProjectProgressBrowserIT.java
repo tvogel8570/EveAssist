@@ -7,6 +7,7 @@ import com.eveassist.IntegrationTest;
 import com.eveassist.characters.Feature;
 import com.eveassist.esi.CharacterAsset;
 import com.eveassist.esi.CharacterBlueprint;
+import com.eveassist.esi.CorporationJob;
 import com.eveassist.identity.internal.TestSignIn;
 import com.eveassist.industry.ProjectId;
 import com.eveassist.industry.internal.project.application.AddProjectProductCommand;
@@ -21,6 +22,7 @@ import com.microsoft.playwright.Playwright;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -239,6 +241,56 @@ class ProjectProgressBrowserIT extends IntegrationTest {
 
     private static JitaQuote price(int type, String isk) {
         return new JitaQuote(new TypeId(type), new BigDecimal(isk), new BigDecimal(isk), Instant.parse("2026-12-31T00:00:00Z"));
+    }
+
+    @Test
+    void jobsInTheContainerCountAndOthersAreAssignedOnTheCard() {
+        var sub = newSub();
+        var viewer = viewerFor(sub);
+        var page = signedIn(sub);
+        corporationWithContainers(viewer.accountId().value());
+        for (var feature : new Feature[] {Feature.CORPORATION_BLUEPRINTS, Feature.CORPORATION_JOBS}) {
+            jdbc.sql("INSERT INTO account_feature (owner_account_id, feature) VALUES (:owner, :feature)")
+                    .param("owner", viewer.accountId().value()).param("feature", feature.name()).update();
+        }
+        jdbc.sql("UPDATE character SET scopes = scopes || ARRAY['esi-industry.read_corporation_jobs.v1'] WHERE owner_account_id = :owner AND name = 'The Director'")
+                .param("owner", viewer.accountId().value()).update();
+        var director = jdbc.sql("SELECT eve_character_id FROM character WHERE owner_account_id = :owner AND name = 'The Director'")
+                .param("owner", viewer.accountId().value()).query(Long.class).single();
+        var project = projects.create(viewer, "Haulers", null);
+        editing.addProduct(viewer, new AddProjectProductCommand(project, new TypeId(1001), 3,
+                projects.find(viewer, project).orElseThrow().version()));
+        var start = Instant.now().plusSeconds(60).truncatedTo(ChronoUnit.SECONDS);
+        esi.corporationJobsOf(esi.corporationId(director), List.of(
+                new CorporationJob(7001, director, STATION, STATION, 1, 1, 2001, BOX, BOX, 1001, 1, null, "active",
+                        start, start.plusSeconds(3600), null),
+                new CorporationJob(7002, 90000009L, STATION, STATION, 1, 2, 2001, OFFICE, OFFICE, 1001, 1, null, "active",
+                        start, start.plusSeconds(7200), null)));
+
+        page.navigate(url("/projects/" + project.value() + "/progress"));
+        assertThat(page.locator("#reading")).hasCount(0);
+        page.click("#open-link-dialog");
+        page.click("#container-list button:has-text('Haulers')");
+        page.waitForURL("**ask=*");
+        assertThat(page.locator("#reading")).hasCount(0);
+
+        var inJobs = page.locator("#progress-1001 td").nth(3);
+        assertThat(inJobs).hasText("1");
+        var listed = page.locator("#jobs tbody tr");
+        assertThat(listed).hasCount(1);
+        assertThat(listed).containsText("Manufacturing");
+        assertThat(listed).containsText("Running");
+        assertThat(listed).containsText("The Director");
+        assertThat(page.locator("#job-7002")).containsText("another member");
+        page.screenshot(new Page.ScreenshotOptions().setPath(Path.of("target/progress-jobs.png")).setFullPage(true));
+
+        page.click("#job-7002 button:has-text('Add')");
+        assertThat(inJobs).hasText("2");
+        assertThat(page.locator("#unassigned")).hasCount(0);
+        page.click("#decision button:has-text('Undo')");
+        assertThat(inJobs).hasText("1");
+        page.click("#job-7002 button:has-text('Not a project job')");
+        assertThat(page.locator("#unassigned")).hasCount(0);
     }
 
     @Test

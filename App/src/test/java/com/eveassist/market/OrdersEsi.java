@@ -183,4 +183,13 @@ interface OrdersEsi extends EsiClient {
         throw new UnsupportedOperationException();
     }
 
+    @Override
+    default EsiResult<List<com.eveassist.esi.CorporationJob>> corporationJobs(long eveCorporationId, long viaEveCharacterId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    default void forgetCorporationJobs(long eveCorporationId) {
+        throw new UnsupportedOperationException();
+    }
 }
