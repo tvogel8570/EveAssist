@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unassigned jobs mockups</title>
+<style>
+:root{--bg:#1d232a;--panel:#232a33;--panel2:#2a323d;--line:#38424f;--text:#e6ebf2;--dim:#9aa7b8;--pri:#6d78f0;--ok:#35c28d;--warn:#e8b64a;--r:8px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+.bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 16px;background:#3a2f12;border-bottom:1px solid #6b5518;color:#f3d98a}
+.bar button{background:#2a2410;color:#f3d98a;border:1px solid #6b5518;border-radius:6px;padding:4px 10px;cursor:pointer}
+.bar button.on{background:#f3d98a;color:#2a2410}
+main{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 4px} h2{font-size:15px;margin:0 0 8px}
+.dim{color:var(--dim)} .warn{color:var(--warn)} .small{font-size:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px}
+.card.attn{border-color:var(--warn)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit}
+button.b{background:var(--pri);color:#fff;border:0;border-radius:6px;padding:5px 12px;cursor:pointer;font:inherit;white-space:nowrap}
+button.b.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+button.link{background:none;border:0;padding:0;color:var(--warn);text-decoration:underline;cursor:pointer;font:inherit;font-size:12px}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Mockup, fake data</b>
+  <span>Unassigned jobs:</span>
+  <button data-v="A" class="on">A · Card above the tables</button>
+  <button data-v="B">B · On the item's line</button>
+  <button data-v="C">C · One Jobs list</button>
+  <span style="flex:1"></span>
+  <button id="reset">Reset</button>
+</div>
+<main id="app"></main>
+<script>
+"use strict";
+const PROJECTS = ['Ishtar batch', 'Hulk order'];
+const ITEMS = [
+  {name:'Ishtar', need:5, have:0},
+  {name:'Fusion Reactor Unit', need:180, have:64},
+  {name:'Oscillator Capacitor Unit', need:240, have:0}
+];
+const fresh = () => [
+  {id:1, item:'Fusion Reactor Unit', units:90, by:'Vexa Orin', started:'2 h ago', ends:'in 5 h', out:'Hangar, division 2', state:'open', project:PROJECTS[0]},
+  {id:2, item:'Oscillator Capacitor Unit', units:40, by:'Another member', started:'1 day ago', ends:'in 1 h', out:'Container “Spares”', state:'open', project:PROJECTS[0]},
+  {id:3, item:'Fusion Reactor Unit', units:60, by:'Vexa Orin', started:'3 h ago', ends:'in 4 h', out:'Container “Ishtar batch”', state:'matched', project:PROJECTS[0]}
+];
+let view = 'A', jobs = fresh(), open = null;
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const here = j => j.project === PROJECTS[0];
+const unassigned = () => jobs.filter(j => j.state === 'open');
+const picker = j => `<select data-pick="${j.id}" aria-label="Project">${PROJECTS.map(p => `<option ${p===j.project?'selected':''}>${p}</option>`).join('')}</select>`;
+const actions = j => `${picker(j)} <button class="b" data-add="${j.id}">Add</button> <button class="b ghost" data-no="${j.id}">Not a project job</button>`;
+const facts = j => `<span class="dim small">${j.by} · started ${j.started}, ends ${j.ends} · delivers to ${esc(j.out)}</span>`;
+const table = (head, rows) => `<div class="scroll"><table><tr>${head}</tr>${rows}</table></div>`;
+const jobRow = (j, last) => `<tr><td>${j.item}<div>${facts(j)}</div></td><td class="n">${j.units} units</td><td class="n">${last}</td></tr>`;
+
+function buildTable(){
+  const rows = ITEMS.map(it => {
+    const inJobs = jobs.filter(j => j.item === it.name && here(j) && (j.state === 'matched' || j.state === 'added')).reduce((t,j) => t + j.units, 0);
+    const waiting = unassigned().filter(j => j.item === it.name);
+    const flag = view === 'B' && waiting.length
+      ? `<div><button class="link" data-open="${it.name}">${waiting.reduce((t,j) => t + j.units, 0)} more in an unassigned job</button></div>` : '';
+    const detail = view === 'B' && open === it.name && waiting.length
+      ? `<tr><td colspan="5">${waiting.map(j => `<div style="margin:4px 0">${j.units} units · ${facts(j)}<div>${actions(j)}</div></div>`).join('')}</td></tr>` : '';
+    return `<tr><td>${it.name}${flag}</td><td class="n">${it.need}</td><td class="n">${it.have}</td><td class="n">${inJobs}</td><td class="n"><b>${Math.max(0, it.need - it.have - inJobs)}</b></td></tr>${detail}`;
+  }).join('');
+  return `<div class="card"><h2>To build</h2>${table('<th>Item</th><th class="n">Needed</th><th class="n">Have</th><th class="n">In jobs</th><th class="n">To build</th>', rows)}</div>`;
+}
+function card(){
+  const w = unassigned();
+  if (!w.length) return '';
+  return `<div class="card attn"><h2>${w.length} job${w.length>1?'s':''} may belong to a project</h2>
+    <p class="dim small">They make something needed here, but use no linked container. They are not counted until added.</p>
+    ${table('<th>Job</th><th class="n">Makes</th><th></th>', w.map(j => jobRow(j, actions(j))).join(''))}</div>`;
+}
+function allJobs(){
+  const group = (title, list, last) => list.length ? `<h2 style="margin-top:10px">${title}</h2>${table('<th>Job</th><th class="n">Makes</th><th></th>', list.map(j => jobRow(j, last(j))).join(''))}` : '';
+  return `<div class="card">
+    ${group('Unassigned', unassigned(), actions)}
+    ${group('Counted in this project', jobs.filter(j => here(j) && (j.state==='matched' || j.state==='added')), j => j.state==='added' ? `<button class="b ghost" data-undo="${j.id}">Remove</button>` : '<span class="dim small">By container</span>')}
+    ${group('Added to another project', jobs.filter(j => !here(j) && j.state==='added'), j => `<span class="dim small">${j.project}</span> <button class="b ghost" data-undo="${j.id}">Remove</button>`)}
+    ${group('Not a project job', jobs.filter(j => j.state==='no'), j => `<button class="b ghost" data-undo="${j.id}">Undo</button>`)}</div>`;
+}
+const NOTES = {
+  A:'Seen at once, and takes no room when there is nothing to decide. A rejected job can only be brought back through a link at the foot of the page.',
+  B:'The decision sits beside the figure it changes. Easy to miss, and a job for an item with no line on the page has nowhere to show.',
+  C:'Every counted job is visible, so a wrong match or a wrong rejection is easy to undo. The longest page, and more to build.'};
+function render(){
+  const rejected = jobs.filter(j => j.state === 'no');
+  const added = jobs.filter(j => j.state === 'added');
+  const done = view === 'A' && added.length
+    ? added.map(j => `<p class="small">${j.units} ${j.item} added to <b>${j.project}</b>. <button class="link" data-undo="${j.id}">Undo</button></p>`).join('') : '';
+  document.getElementById('app').innerHTML = `<h1>Ishtar batch</h1><p class="dim">${NOTES[view]}</p>
+    ${view==='A' ? card() : ''}${done}${buildTable()}${view==='C' ? allJobs() : ''}
+    ${view!=='C' && rejected.length ? `<p class="dim small">${rejected.length} marked as not a project job. ${rejected.map(j => `<button class="link" data-undo="${j.id}">Undo ${j.item}</button>`).join(' ')}</p>` : ''}`;
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  const d = t.dataset, find = id => jobs.find(j => j.id === +id);
+  if (d.v){ view = d.v; document.querySelectorAll('.bar [data-v]').forEach(b => b.classList.toggle('on', b === t)); }
+  else if (t.id === 'reset'){ jobs = fresh(); open = null; }
+  else if (d.add) find(d.add).state = 'added';
+  else if (d.no) find(d.no).state = 'no';
+  else if (d.undo) find(d.undo).state = 'open';
+  else if (d.open) open = open === d.open ? null : d.open;
+  render();
+});
+document.addEventListener('change', e => { const id = e.target.dataset.pick; if (id) jobs.find(j => j.id === +id).project = e.target.value; });
+render();
+</script>
+</body>
+</html>

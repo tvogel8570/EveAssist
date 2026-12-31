@@ -4,6 +4,7 @@ Status: draft, interview in progress. Added 2026-12-30 from discussions on 2026-
 
 While a [project](projects.md) is being made, EveAssist shows what is left to build and to buy, from the items in the
 project's containers and the industry jobs that are running.
+How it is to be built is in the [architecture draft](../architecture/project-progress.md).
 
 ## The developer's way of working
 
@@ -26,6 +27,8 @@ the project needs, to have it in stock or to make hauling easier.
 - Only **corporation containers** are supported. Containers in a character's hangar, and characters' own jobs, are out of
   scope.
 - The link is to the container's item id, not its name, so renaming the container keeps it.
+- Linking a container asks once which of the user's facilities its station or structure is, so that a job run there is
+  worked out with that facility's bonuses. The answer serves every project.
 - A corporation's container is read with the corporation's assets, so it needs that
   [feature](pilot-inventory.md#corporation-assets-of-your-own-corporations) and a Director.
 
@@ -64,6 +67,10 @@ The app reads the corporation's industry jobs. The developer decided this over m
 - Reading needs the scope `esi-industry.read_corporation_jobs.v1`. ESI asks for the Factory Manager role, and a Director's
   read worked. The privacy statement has to cover jobs when this is built.
 
+- While an invention job runs, its datacores and decryptors count as covered, so To buy does not ask for them again.
+  The copies it makes still count only once it is delivered.
+- Other corporation members are not named. A job shows who installed it only for the user's own characters.
+
 ## Assets lag behind jobs
 
 Jobs are cached for 5 minutes and assets for about an hour, so the asset list can be older than what the jobs say.
@@ -75,8 +82,11 @@ Jobs are cached for 5 minutes and assets for about an hour, so the asset list ca
 - ME is not part of a job, and a blueprint in use is missing from the asset list, so the app keeps each blueprint's ME from
   before the job started.
 - A job that started or was delivered **close to the asset data's time** may or may not be included in it. Its lines are
-  **marked uncertain** until a later asset read settles it, and nothing is guessed. "Close" starts at 5 minutes either
-  side, and is adjusted as more is observed.
+  **marked uncertain** until a later asset read settles it. "Close" starts at 5 minutes either side, and is adjusted as
+  more is observed.
+- An uncertain line shows the **cautious figures with a ⚠ marker**: To build and To buy as if the job's timing fell the
+  worse way for the project. The other figures show on hover or tap. The developer chose this over a range, or the
+  hopeful figure.
 - The page shows the age of the asset data and of the job data.
 
 ## Observed against real data
@@ -91,6 +101,8 @@ invention job, installed by two different characters.
   materials.
 - While a job runs, its blueprint and its inputs are gone from the container (once the asset data is newer than the job).
   The output, and a returned blueprint copy, appear there after delivery.
+- A container that is repackaged and assembled again has a new item id, even with the same name in the same hangar, so
+  its link is lost.
 - Asset data stamped one minute after a job's `completed_date` already included its output (one observation).
 - Not observed: a failed invention, a reaction, a copying or research job's effect on the container, and a job from a
   character's own hangar.
@@ -102,6 +114,6 @@ invention job, installed by two different characters.
 - [`project-use-stock.html`](../mockups/project-use-stock.html): superseded, kept for the materials list. Its location
   picker and editable "From stock" figure were dropped for containers.
 
-## Open questions
-
-- What the To build and To buy figures show on a line marked uncertain, such as both possible values.
+- [`project-unassigned-jobs.html`](../mockups/project-unassigned-jobs.html): three ways to show unassigned jobs. The
+  developer chose A, a card above the tables. The user picks the project there and adds the job, or marks it as not a
+  project job. The page says which project it went to, and both can be undone.
