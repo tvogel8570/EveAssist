@@ -21,6 +21,7 @@ questions, and nothing depends on them.
 - [ESI access](esi.md): the ESI client, background fetches, freshness, prices and alerts
 - [Data and ownership](data.md): database layout, ownership and sharing, SDE import and versioning
 - [Projects: persistence and use cases](projects.md): the project's tables, use cases, quotes as snapshots and the steps to a UI-ready backend (proposed)
+- [Project stock and job progress](project-progress.md): stock from linked containers, progress from corporation industry jobs (proposed, not built)
 - [Market analysis](market-analysis.md): market data loaders, the analysis run, its tables, page and build order (partly agreed, not built)
 - [Invention](invention.md): costing invented Tech II copies, the decryptor choice, research facilities and its build order (proposed, steps 1 to 6 built)
 - [Invention in plans and projects](invention-in-plans-and-projects.md): costing invented items in plans and projects as the analysis does, before marked items go to a project or a plan (proposed, steps 1 to 8 built)

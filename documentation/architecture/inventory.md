@@ -4,6 +4,23 @@ Status: proposed (added 2026-11-10 with the browse page). Covers the `inventory`
 browsing and how the page answers. The fetch is in [ESI access](esi.md#character-assets), the requirements are in
 [Pilot inventory](../requirements/pilot-inventory.md).
 
+## Scope today
+
+As of 2026-12-30, about 4,800 lines in `inventory.internal`.
+
+| Area | What it does |
+|---|---|
+| Asset reads | Characters' assets (`AssetFetcher`) and corporations' assets, hangar names and container names (`CorporationFetcher`) |
+| Blueprint reads | Characters' and corporations' blueprints (`BlueprintFetcher`) |
+| Supporting reads | Structure names (`StructureResolver`), and which Director to ask first (`DirectorHistory`) |
+| Storage | `character_asset`, `corporation_asset`, `character_blueprint`, `corporation_blueprint`, `corporation`, `corporation_division`, the two fetch state tables, `character_structure`, `holder_color`, the view `holder_asset` |
+| Pages | Inventory (filter, search, CSV and text export), one assembled ship, Blueprints |
+
+- It depends on `identity`, `characters`, `esi`, `sde` and `logging`.
+- **It has no public API.** No other module calls it, and it publishes no events.
+- It has no industry knowledge: nothing about plans, projects, jobs or prices.
+- Reads start from a page or its Refresh button, only while the user is signed in.
+
 ## Where an item is, decided when it is stored
 
 ESI lists an item with the id of what holds it, which may be a container or ship that is itself in the list. When a

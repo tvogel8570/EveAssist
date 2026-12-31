@@ -18,6 +18,7 @@ The tool is built in phases, and later phases must not need a rewrite of earlier
 
 - [Manufacturing and invention](manufacturing-invention.md)
 - [Projects and quotes](projects.md)
+- [Project stock and job progress](project-progress.md)
 - [Market and logistics](market-logistics.md)
 - [Market analysis](market-analysis.md)
 - [Market orders](market-orders.md)

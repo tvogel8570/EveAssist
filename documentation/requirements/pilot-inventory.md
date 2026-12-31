@@ -11,9 +11,9 @@ Pilot inventory shows what the user's characters own, read from ESI, and later f
 
 ## Departs from earlier requirements
 
-[Manufacturing and invention](manufacturing-invention.md#projects) says plans do not read assets from ESI and that the
-user records materials on hand by pasting a list. The developer decided that assets are read from ESI. The pasted list
-stays as a manual supplement (see [Pasted list](#pasted-list)). That section is updated when the plan step is built.
+The first requirements had materials on hand typed as a pasted list. The developer decided that assets are read from
+ESI. For a project they are read from its containers (see [Project stock and job progress](project-progress.md)). The
+[pasted list](#pasted-list) is deprecated.
 
 ## Linking characters
 
@@ -151,7 +151,10 @@ users. [Groups and corporations](groups.md) adds sharing later without changing 
 
 ## Pasted list
 
-The pasted list of materials on hand stays, as a manual supplement for items ESI has not shown yet, such as something
+**Deprecated** (the developer decided on 2026-12-30), and not removed yet: a project's stock is
+[what is in its containers](project-progress.md#containers).
+
+The pasted list of materials on hand was to be a manual supplement for items ESI has not shown yet, such as something
 just bought.
 
 ## Not included
@@ -162,12 +165,6 @@ Items in transit (in contracts or sell orders) are not in ESI assets, and the de
 
 Corporation assets: whether a corporation's stored items should be kept for a while when the last character known to be
 in it leaves, instead of being dropped at the next run.
-
-Deferred by the developer until the plan step is taken up:
-
-- How the pasted list and ESI assets are added together without counting an item twice (for example the pasted lines
-  expire at the next asset fetch, or are matched against it).
-- Whether a project reserves from the combined pool in the same way as the earlier requirements describe.
 
 Also open:
 

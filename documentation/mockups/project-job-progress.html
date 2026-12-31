@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project job progress mockups</title>
+<style>
+:root{--bg:#1d232a;--panel:#232a33;--panel2:#2a323d;--line:#38424f;--text:#e6ebf2;--dim:#9aa7b8;--pri:#6d78f0;--ok:#35c28d;--warn:#e8b64a;--r:8px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+.bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 16px;background:#3a2f12;border-bottom:1px solid #6b5518;color:#f3d98a}
+.bar button{background:#2a2410;color:#f3d98a;border:1px solid #6b5518;border-radius:6px;padding:4px 10px;cursor:pointer}
+.bar button.on{background:#f3d98a;color:#2a2410}
+main{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0} h2{font-size:15px;margin:0 0 8px}
+.dim{color:var(--dim)} .ok{color:var(--ok)} .warn{color:var(--warn)} .small{font-size:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.sp{flex:1}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit;width:86px;text-align:right}
+button.b{background:var(--pri);color:#fff;border:0;border-radius:6px;padding:5px 12px;cursor:pointer;font:inherit;white-space:nowrap}
+button.b.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{background:transparent;color:var(--dim);border:0;padding:4px 10px;cursor:pointer;font:inherit}
+.seg button.on{background:var(--pri);color:#fff}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Mockup, fake data</b>
+  <span>Marking jobs:</span>
+  <button data-v="A" class="on">A · Start from the work left</button>
+  <button data-v="B">B · Job checklist</button>
+  <button data-v="C">C · Type "In jobs"</button>
+  <span class="sp"></span>
+  <button id="reset">Reset</button>
+</div>
+<main id="app"></main>
+
+<script>
+"use strict";
+// ---------- fake data: parents come before their parts ----------
+const ITEMS = [
+  {id:'ishtar', name:'Ishtar', kind:'product', recipe:{vexor:1, fusion:36, oscill:48}},
+  {id:'vexor', name:'Vexor', kind:'part', recipe:{trit:600000, pye:140000}},
+  {id:'fusion', name:'Fusion Reactor Unit', kind:'part', recipe:{trit:40, morph:2}},
+  {id:'oscill', name:'Oscillator Capacitor Unit', kind:'part', recipe:{pye:30, morph:1}},
+  {id:'trit', name:'Tritanium', kind:'material'},
+  {id:'pye', name:'Pyerite', kind:'material'},
+  {id:'morph', name:'Morphite', kind:'material'}
+];
+const ORDERED = 5;
+const byId = Object.fromEntries(ITEMS.map(i => [i.id, i]));
+// the jobs the project was costed with, for layout B
+const PLAN = [['vexor',5],['fusion',90],['fusion',90],['oscill',240],['ishtar',5]];
+
+function fresh(){
+  return {
+    // what the last asset read found in the project's containers
+    assets:{ishtar:0, vexor:2, fusion:64, oscill:0, trit:3000000, pye:700000, morph:400},
+    jobs:[],                         // {key, item, runs, plan}  running jobs marked since the project began
+    done:{},                         // plan index -> true, for layout B
+    consumed:{}, delivered:{},       // marked since the last asset read
+    age:42, next:1
+  };
+}
+let S = {view:'A', A:fresh(), B:fresh(), C:fresh()};
+const st = () => S[S.view];
+
+// ---------- marking ----------
+function use(s, item, runs, sign){
+  for (const [id,q] of Object.entries(byId[item].recipe)) s.consumed[id] = (s.consumed[id]||0) + sign*q*runs;
+}
+function start(item, runs, plan){ const s = st(); if (runs < 1) return; s.jobs.push({key:s.next++, item, runs, plan}); use(s,item,runs,1); }
+function deliver(key){
+  const s = st(), j = s.jobs.find(x => x.key === key);
+  s.jobs = s.jobs.filter(x => x !== j);
+  s.delivered[j.item] = (s.delivered[j.item]||0) + j.runs;
+  if (j.plan !== undefined) s.done[j.plan] = true;
+}
+function undo(key){ const s = st(), j = s.jobs.find(x => x.key === key); s.jobs = s.jobs.filter(x => x !== j); use(s,j.item,j.runs,-1); }
+function refresh(){
+  const s = st();
+  for (const i of ITEMS) s.assets[i.id] = have(s,i.id);
+  s.consumed = {}; s.delivered = {}; s.age = 0;
+}
+
+// ---------- work left ----------
+const have = (s,id) => Math.max(0, s.assets[id] - (s.consumed[id]||0) + (s.delivered[id]||0));
+function workLeft(){
+  const s = st(), demand = {ishtar:ORDERED}, lines = {};
+  for (const it of ITEMS){
+    const need = demand[it.id] || 0, h = have(s,it.id);
+    const inJobs = s.jobs.filter(j => j.item === it.id).reduce((t,j) => t + j.runs, 0);
+    const left = Math.max(0, need - h - inJobs);
+    lines[it.id] = {need, have:h, inJobs, left};
+    if (it.recipe) for (const [id,q] of Object.entries(it.recipe)) demand[id] = (demand[id]||0) + q*left;
+  }
+  return lines;
+}
+const canMake = (lines, item) => Math.min(...Object.entries(byId[item].recipe).map(([id,q]) => Math.floor(lines[id].have / q)));
+
+// ---------- rendering ----------
+const num = n => Math.round(n).toLocaleString('en-US');
+const qty = n => n ? num(n) : '<span class="dim">–</span>';
+const table = (head, rows) => `<div class="scroll"><table><tr>${head}</tr>${rows}</table></div>`;
+
+function ready(lines, it){
+  const left = lines[it.id].left;
+  if (!left) return '';
+  const n = Math.min(left, canMake(lines, it.id));
+  if (n === left) return '<span class="ok small">All can start</span>';
+  return n ? `<span class="warn small">${num(n)} can start</span>` : '<span class="dim small">Waiting for inputs</span>';
+}
+
+function buildTable(lines, mode){
+  const rows = ITEMS.filter(i => i.recipe).map(it => {
+    const l = lines[it.id];
+    const inJobs = mode === 'type'
+      ? `<input type="number" min="0" value="${l.inJobs}" data-type="${it.id}" aria-label="In jobs: ${it.name}">`
+      : qty(l.inJobs);
+    const max = Math.min(l.left, canMake(lines, it.id));
+    const act = mode !== 'start' ? '' : `<td class="n">${l.left ? `<input type="number" min="1" max="${l.left}" value="${max || l.left}" id="runs-${it.id}" aria-label="Runs: ${it.name}"> <button class="b" data-start="${it.id}">Started</button>` : '<span class="ok">✓</span>'}</td>`;
+    return `<tr><td>${it.name}<div>${ready(lines,it)}</div></td><td class="n">${num(l.need)}</td><td class="n">${qty(l.have)}</td><td class="n">${inJobs}</td><td class="n"><b>${qty(l.left)}</b></td>${act}</tr>`;
+  }).join('');
+  return `<div class="card"><h2>To build</h2>${table('<th>Item</th><th class="n">Needed</th><th class="n">Have</th><th class="n">In jobs</th><th class="n">To build</th>' + (mode === 'start' ? '<th class="n">Runs started</th>' : ''), rows)}</div>`;
+}
+function buyTable(lines){
+  const rows = ITEMS.filter(i => !i.recipe).map(it => { const l = lines[it.id];
+    return `<tr><td>${it.name}</td><td class="n">${qty(l.need)}</td><td class="n">${qty(l.have)}</td><td class="n"><b>${qty(Math.max(0, l.need - l.have))}</b></td></tr>`; }).join('');
+  return `<div class="card"><h2>To buy</h2>${table('<th>Material</th><th class="n">Needed</th><th class="n">Have</th><th class="n">To buy</th>', rows)}</div>`;
+}
+function running(){
+  const rows = st().jobs.map(j => `<tr><td>${byId[j.item].name}</td><td class="n">${num(j.runs)} runs</td>
+    <td class="n"><button class="b" data-deliver="${j.key}">Delivered</button> <button class="b ghost" data-undo="${j.key}">Undo</button></td></tr>`).join('');
+  return `<div class="card"><h2>Running jobs</h2>${rows ? table('<th>Item</th><th class="n">Runs</th><th></th>', rows) : '<p class="dim">No jobs marked as running.</p>'}</div>`;
+}
+function checklist(){
+  const s = st();
+  const rows = PLAN.map(([item,runs],i) => {
+    const job = s.jobs.find(j => j.plan === i);
+    const state = s.done[i] ? 'done' : job ? 'run' : 'wait';
+    const b = (v,label) => `<button class="${state===v?'on':''}" data-plan="${i}" data-to="${v}" ${state==='done' && v!=='done' ? 'disabled' : ''}>${label}</button>`;
+    return `<tr><td>${byId[item].name}</td><td class="n">${num(runs)}</td><td class="n"><span class="seg">${b('wait','Not started')}${b('run','Running')}${b('done','Delivered')}</span></td></tr>`;
+  }).join('');
+  return `<div class="card"><h2>Jobs</h2>${table('<th>Item</th><th class="n">Runs</th><th class="n">State</th>', rows)}
+    <p class="dim small">These are the jobs the project was costed with. Parts already in the containers do not remove their jobs from this list.</p></div>`;
+}
+
+const HINTS = {
+  A:'Press “Started” on a line when you install the job in game. Change the runs if you started fewer. Then press “Delivered” when you collect it.',
+  B:'Tick each costed job through its states. Easy to follow, but your real job sizes must match the list.',
+  C:'Type how many units are in running jobs. Least to build, but you must remember to lower the figure after delivery, and “Have” is stale until the next asset read.'};
+
+function render(){
+  const s = st(), lines = workLeft();
+  const jobs = S.view === 'B' ? checklist() : S.view === 'A' ? running() : '';
+  document.getElementById('app').innerHTML = `
+    <div class="row" style="margin-bottom:4px"><h1>Ishtar batch for Kestrel Dawn</h1><span class="sp"></span>
+      <span class="dim small">Containers: “Ishtar batch” · Raitaru, corporation hangar</span></div>
+    <div class="row card"><span>Assets read <b>${s.age ? s.age + ' minutes ago' : 'just now'}</b></span><span class="dim small">ESI can take about an hour to show a change.</span><span class="sp"></span><button class="b ghost" data-refresh>Refresh assets</button></div>
+    <p class="dim">${HINTS[S.view]}</p>
+    ${S.view === 'B' ? jobs : ''}
+    ${buildTable(lines, S.view === 'A' ? 'start' : S.view === 'C' ? 'type' : 'view')}
+    ${S.view === 'A' ? jobs : ''}
+    ${buyTable(lines)}`;
+}
+
+// ---------- events ----------
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  const d = t.dataset;
+  if (d.v){ S.view = d.v; document.querySelectorAll('.bar [data-v]').forEach(b => b.classList.toggle('on', b === t)); }
+  else if (t.id === 'reset') S[S.view] = fresh();
+  else if (d.start) start(d.start, Math.floor(+document.getElementById('runs-' + d.start).value || 0));
+  else if (d.deliver) deliver(+d.deliver);
+  else if (d.undo) undo(+d.undo);
+  else if (d.plan !== undefined){
+    const i = +d.plan, job = st().jobs.find(j => j.plan === i);
+    if (d.to === 'run' && !job) start(PLAN[i][0], PLAN[i][1], i);
+    else if (d.to === 'wait' && job) undo(job.key);
+    else if (d.to === 'done' && !st().done[i]){ if (!job) start(PLAN[i][0], PLAN[i][1], i); deliver(st().jobs.find(j => j.plan === i).key); }
+  }
+  else if ('refresh' in d) refresh();
+  else return;
+  render();
+});
+// Layout C: a typed figure is one job per item, and keeps no record of what it used until the next asset read
+document.addEventListener('change', e => {
+  const item = e.target.dataset.type; if (!item) return;
+  const s = st(), now = Math.max(0, Math.floor(+e.target.value || 0));
+  const before = s.jobs.find(j => j.item === item)?.runs || 0;
+  s.jobs = s.jobs.filter(j => j.item !== item);
+  if (now) s.jobs.push({key:s.next++, item, runs:now});
+  s.pending = s.pending || {};
+  s.pending[item] = (s.pending[item] || 0) + now - before;
+  setTimeout(render);
+});
+const plainRefresh = refresh;
+refresh = function(){
+  const s = st();
+  for (const [item,d] of Object.entries(s.pending || {})){
+    if (d > 0) use(s,item,d,1); else s.delivered[item] = (s.delivered[item]||0) - d;
+  }
+  s.pending = {};
+  plainRefresh();
+};
+render();
+</script>
+</body>
+</html>
