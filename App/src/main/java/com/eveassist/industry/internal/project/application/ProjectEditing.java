@@ -8,6 +8,7 @@ import com.eveassist.industry.internal.costing.domain.PlanPrice;
 import com.eveassist.industry.internal.plan.application.PlanNotFoundException;
 import com.eveassist.industry.internal.plan.application.PlanRepository;
 import com.eveassist.industry.internal.project.defaults.application.ProjectDefaultsRepository;
+import com.eveassist.industry.internal.project.progress.application.ProjectContainerRepository;
 import com.eveassist.industry.internal.project.domain.AnalysisFigures;
 import com.eveassist.industry.internal.project.domain.BlueprintSource;
 import com.eveassist.industry.internal.project.domain.Project;
@@ -39,8 +40,11 @@ public class ProjectEditing {
     private final ProjectRecipes recipes;
 
     private final ProjectDefaultsRepository defaults;
+    private final ProjectContainerRepository containers;
 
-    ProjectEditing(ProjectRepository projects, PlanRepository plans, ProjectRecipes recipes, ProjectDefaultsRepository defaults) {
+    ProjectEditing(ProjectRepository projects, PlanRepository plans, ProjectRecipes recipes, ProjectDefaultsRepository defaults,
+            ProjectContainerRepository containers) {
+        this.containers = containers;
         this.defaults = defaults;
         this.projects = projects;
         this.plans = plans;
@@ -147,12 +151,15 @@ public class ProjectEditing {
         if (!projects.setArchived(viewer, id, true)) {
             throw new ProjectNotFoundException();
         }
+        containers.release(viewer, id);
     }
 
-    public void restore(Viewer viewer, ProjectId id) {
+    /** Returns how many containers were unlinked because another project took them while this one was archived. */
+    public int restore(Viewer viewer, ProjectId id) {
         if (!projects.setArchived(viewer, id, false)) {
             throw new ProjectNotFoundException();
         }
+        return containers.reclaim(viewer, id);
     }
 
     /** Deletes the project for good, with its quotes. Archiving is the way to keep it. */

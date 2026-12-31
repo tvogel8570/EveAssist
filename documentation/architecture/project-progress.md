@@ -1,6 +1,7 @@
 # Project stock and job progress
 
-Status: **proposed** (drafted 2026-12-30, for the developer's review). Not built. The requirements are in
+Status: **proposed** (drafted 2026-12-30, for the developer's review). Being built: container linking is in place
+(`ProjectContainers`), with no page yet; nothing else is. The requirements are in
 [Project stock and job progress](../requirements/project-progress.md). It builds on [Projects](projects.md),
 [Inventory](inventory.md) and [Corporation data](esi.md#corporation-data).
 
@@ -124,8 +125,8 @@ Linking a container and assigning a job are allowed for a Quoted project, and ne
 not change the costing. These tables go in the account's export and are excluded from `support_ro` with the other
 project tables (issue #63).
 
-The developer decided that **a Quoted project counts as live** and that archiving frees its containers. Proposed:
-restoring a project whose container is now taken restores it without that link and says so.
+The developer decided that **a Quoted project counts as live** and that archiving frees its containers.
+Restoring a project whose container is now taken restores it without that link and says so.
 
 ## Matching jobs
 
@@ -210,6 +211,9 @@ only when there is something to decide. Each job has a project picker, Add and *
 page says where the job went, with an undo. Only the account's own characters are named as installers.
 
 ## Use cases
+
+`inventory` offers `CorporationStock` (built: the containers; contents, blueprints and holders come with the progress
+page, as does `CorporationFetchQueue`).
 
 | Use case | What it does |
 |---|---|

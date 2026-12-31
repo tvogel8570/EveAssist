@@ -40,6 +40,11 @@ public class FacilityQueries {
         return facilities.systemIndices(viewer, solarSystem);
     }
 
+    /** The viewer's facilities that are said to be at this station or structure. */
+    public java.util.Set<FacilityId> at(Viewer viewer, long locationId) {
+        return facilities.at(viewer, locationId);
+    }
+
     public FacilityOverview find(Viewer viewer, FacilityId id) {
         return facilities.find(viewer, id).orElseThrow(FacilityNotFoundException::new);
     }

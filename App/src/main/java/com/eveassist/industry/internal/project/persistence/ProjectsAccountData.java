@@ -72,6 +72,7 @@ class ProjectsAccountData implements AccountDataSource {
                     line.put("boughtParts", boughtParts(project));
                     line.put("items", items(project));
                     line.put("prices", prices(project));
+                    line.put("containers", containers(project));
                     return (Map<String, Object>) line;
                 }).list();
         return Map.of("projects", rows);
@@ -145,6 +146,19 @@ class ProjectsAccountData implements AccountDataSource {
             line.put("sell", rs.getBigDecimal("sell"));
             line.put("buy", rs.getBigDecimal("buy"));
             line.put("asOf", time(rs, "as_of"));
+            return line;
+        });
+    }
+
+    private List<Map<String, Object>> containers(long project) {
+        return rows(project, """
+                SELECT c.eve_corporation_id, c.container_item_id, c.live FROM project_container c
+                WHERE c.project_id = :project ORDER BY c.container_item_id
+                """, (rs, n) -> {
+            var line = new LinkedHashMap<String, Object>();
+            line.put("corporationId", rs.getLong("eve_corporation_id"));
+            line.put("containerItemId", rs.getLong("container_item_id"));
+            line.put("live", rs.getBoolean("live"));
             return line;
         });
     }

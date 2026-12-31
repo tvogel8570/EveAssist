@@ -17,7 +17,8 @@ As of 2026-12-30, about 4,800 lines in `inventory.internal`.
 | Pages | Inventory (filter, search, CSV and text export), one assembled ship, Blueprints |
 
 - It depends on `identity`, `characters`, `esi`, `sde` and `logging`.
-- **It has no public API.** No other module calls it, and it publishes no events.
+- Its public API is `CorporationStock`, the corporations' containers, which `industry` reads for project stock. It
+  publishes no events.
 - It has no industry knowledge: nothing about plans, projects, jobs or prices.
 - Reads start from a page or its Refresh button, only while the user is signed in.
 
