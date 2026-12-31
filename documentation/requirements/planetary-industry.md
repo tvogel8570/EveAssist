@@ -76,6 +76,9 @@ when they last began a cycle.
   character that granted it is read. It says that it reads while the user is signed out.
 - Colonies are read **also while the user is signed out**, because ESI keeps no past extractor programs: one replaced
   between two reads is lost. This is a second exception to the rule in [ESI access and tokens](esi-access.md).
+- The developer changed the layout on 2026-12-31: **one row for each character** with colonies, showing the soonest
+  expiry, the number of planets and the latest change. Opening the row shows that character's colonies. Which rows are
+  open is remembered in the browser.
 - A Colonies page shows each character's colonies: extractors and when they expire, factories, how long each program
   feeds the factories (for example 5.1 days from a 4 day program), and when the colony was last changed in the game.
   Stored contents are not shown as current.
@@ -90,8 +93,8 @@ when they last began a cycle.
   Programs are kept until the character or the account is deleted, or tracking is turned off.
 - **Turning tracking off deletes** the stored colonies and programs.
 - No alerts in the first release.
-- The developer chose the layout from [the mockup](../mockups/planetary-colonies.html) on 2026-12-27: **one table** of
-  every colony, the soonest expiry first.
+- The first layout, chosen from [the mockup](../mockups/planetary-colonies.html) on 2026-12-27, was one table of every
+  colony, the soonest expiry first. Characters and each character's colonies keep that order.
 
 ## Layout
 

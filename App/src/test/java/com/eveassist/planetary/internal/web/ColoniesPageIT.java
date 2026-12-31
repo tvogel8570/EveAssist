@@ -90,6 +90,14 @@ class ColoniesPageIT extends IntegrationTest {
                 .doesNotContain("??");
     }
 
+    @Test
+    void sumsEachCharacterUpInOneRow() throws Exception {
+        var page = page(tracked("Sample Summed"));
+
+        // soonest expiry, name, planets and the latest change, before the detail's own headings
+        assertThat(page).contains("in 2 d 23 h Sample Summed 2 2 d 0 h ago");
+    }
+
     /** The colony worked out as its program started, holding this much ore and 2,000 of what it is made into. */
     private String holding(String name, long ore) throws Exception {
         var sub = tracked(name);
