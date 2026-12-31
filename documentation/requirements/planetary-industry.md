@@ -81,7 +81,11 @@ when they last began a cycle.
   Stored contents are not shown as current.
 - ESI gives a colony as it was at its owner's last change there, and the page says so. ESI's spec says it is
   recalculated when the colony is viewed in the game, but on 2026-12-27 viewing an expired colony changed nothing and
-  only a submitted change did (one colony observed).
+  only a submitted change did (one colony observed). On 2026-12-31 the developer viewed two colonies with running
+  extractors and submitted nothing: ESI's times and stored contents were unchanged about 1 hour later. The same day
+  they moved goods from one of those colonies' launchpad to the customs office: at the next read (about 17 minutes
+  later) `last_update` was the time of the move, and factory cycle times and stored contents had been brought up to it.
+  The extractor programs were unchanged. So `last_update` does not mean that the extractors were restarted.
 - Every extractor program that was read is kept, so that real yield can be compared with what the planner assumes.
   Programs are kept until the character or the account is deleted, or tracking is turned off.
 - **Turning tracking off deletes** the stored colonies and programs.
