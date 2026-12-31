@@ -2,7 +2,8 @@
 
 Status: **proposed** (drafted 2026-12-30, for the developer's review). Being built: container linking (`ProjectContainers`) and
 progress from stock (`ProjectProgressQueries`) are in place, with their page at
-`/projects/{id}/progress`; jobs, lag and invention are not. The container is picked in a search dialog (design B of
+`/projects/{id}/progress`; jobs are read and
+matched, with "In jobs", the unassigned card and a table of the project's jobs; lag and the datacores of invention are not. The container is picked in a search dialog (design B of
 `../mockups/project-progress-page.html`, the developer, 2026-12-30). Opening the page queues a read; Refresh also reads
 the names again. Refresh also reads blueprints and, with the Inventory feature on, the characters' items. The requirements are in
 [Project stock and job progress](../requirements/project-progress.md). It builds on [Projects](projects.md),
@@ -143,6 +144,9 @@ On each jobs answer, for each job:
 4. Else it is not stored.
 
 A delivered job that fits no container is left out: its output is wherever it went, and counts once it is moved in.
+
+As built: only a manufacturing job waits for a decision, until invention is counted. A job of an archived project is left
+as it is, because the project holds no containers to match it by. The job data is taken as `Expires` less 5 minutes.
 
 ## Working out what is left
 

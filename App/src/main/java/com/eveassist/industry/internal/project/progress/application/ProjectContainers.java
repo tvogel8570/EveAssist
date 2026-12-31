@@ -26,9 +26,11 @@ public class ProjectContainers {
     private final CorporationStock stock;
     private final FacilityQueries facilities;
     private final FacilityEditing facilityEditing;
+    private final JobFetcher jobFetcher;
 
     ProjectContainers(ProjectRepository projects, ProjectContainerRepository links, CorporationStock stock,
-            FacilityQueries facilities, FacilityEditing facilityEditing) {
+            FacilityQueries facilities, FacilityEditing facilityEditing, JobFetcher jobFetcher) {
+        this.jobFetcher = jobFetcher;
         this.projects = projects;
         this.links = links;
         this.stock = stock;
@@ -71,6 +73,8 @@ public class ProjectContainers {
         var container = stock.containers(viewer).stream().filter(c -> c.itemId() == itemId).findFirst()
                 .orElseThrow(ContainerNotFoundException::new);
         links.add(viewer, project, container.eveCorporationId(), itemId);
+        // jobs that matched nothing were not kept, and may match this container
+        jobFetcher.forget(viewer);
         if (facility != null) {
             facilityEditing.locate(viewer, facility, container.placeId());
         }
@@ -79,6 +83,7 @@ public class ProjectContainers {
     public void unlink(Viewer viewer, ProjectId project, long itemId) {
         requireProject(viewer, project);
         links.remove(viewer, project, itemId);
+        jobFetcher.forget(viewer);
     }
 
     private void requireProject(Viewer viewer, ProjectId project) {

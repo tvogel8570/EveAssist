@@ -75,7 +75,7 @@ class ProjectsAccountData implements AccountDataSource {
                     line.put("containers", containers(project));
                     return (Map<String, Object>) line;
                 }).list();
-        return Map.of("projects", rows);
+        return Map.of("projects", rows, "industryJobs", jobs(account), "industryJobReads", jobReads(account));
     }
 
     private List<Map<String, Object>> skills(long project) {
@@ -161,6 +161,25 @@ class ProjectsAccountData implements AccountDataSource {
             line.put("live", rs.getBoolean("live"));
             return line;
         });
+    }
+
+    /** Every kept job, those waiting for a decision included, which belong to no project. */
+    private List<Map<String, Object>> jobs(AccountId accountId) {
+        return jdbc.sql("""
+                SELECT j.job_id, j.eve_corporation_id, p.public_id AS project_id, j.assigned_by_user, j.rejected,
+                    j.activity_id, j.blueprint_item_id, j.blueprint_type_id, j.product_type_id, j.runs, j.successful_runs,
+                    j.status, j.start_date, j.end_date, j.completed_date, j.facility_id, j.output_location_id,
+                    j.blueprint_location_id, j.installer_character_id
+                FROM project_job j LEFT JOIN project p ON p.id = j.project_id
+                WHERE j.owner_account_id = :owner ORDER BY j.job_id
+                """).param("owner", accountId.value()).query().listOfRows();
+    }
+
+    private List<Map<String, Object>> jobReads(AccountId accountId) {
+        return jdbc.sql("""
+                SELECT eve_corporation_id, fetched_at, data_at, problem FROM industry_job_fetch
+                WHERE owner_account_id = :owner ORDER BY eve_corporation_id
+                """).param("owner", accountId.value()).query().listOfRows();
     }
 
     private List<Map<String, Object>> rows(long project, String sql, RowMapper<Map<String, Object>> mapper) {

@@ -7,6 +7,7 @@ import com.eveassist.esi.CharacterAsset;
 import com.eveassist.esi.CharacterColony;
 import com.eveassist.esi.ColonyPin;
 import com.eveassist.esi.CharacterBlueprint;
+import com.eveassist.esi.CorporationJob;
 import com.eveassist.esi.CharacterNotification;
 import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.StructureLookup;
@@ -544,6 +545,21 @@ class HttpEsiClient implements EsiClient {
     }
 
     @Override
+    public EsiResult<List<CorporationJob>> corporationJobs(long eveCorporationId, long viaEveCharacterId) {
+        // without include_completed a job is gone once delivered, and a delivery after the asset data would be missed
+        return paged(CORPORATION_INDUSTRY_GROUP,
+                "/corporations/%d/industry/jobs?include_completed=true".formatted(eveCorporationId), true, false,
+                new ParameterizedTypeReference<List<EsiJob>>() { },
+                new Auth(viaEveCharacterId, CORPORATION_JOBS_SCOPE))
+                .map(jobs -> jobs.stream().map(HttpEsiClient::toCorporationJob).toList());
+    }
+
+    @Override
+    public void forgetCorporationJobs(long eveCorporationId) {
+        cache.forgetPrefix("corporations/%d/industry/".formatted(eveCorporationId));
+    }
+
+    @Override
     public EsiResult<java.util.Map<Long, String>> characterAssetNames(long eveCharacterId, List<Long> itemIds) {
         return names(CHARACTER_ASSET_GROUP, "/characters/%d/assets/names".formatted(eveCharacterId),
                 new Auth(eveCharacterId, ASSETS_SCOPE), itemIds);
@@ -991,6 +1007,33 @@ class HttpEsiClient implements EsiClient {
             @JsonProperty("material_efficiency") int materialEfficiency,
             @JsonProperty("time_efficiency") int timeEfficiency,
             @JsonProperty("runs") Integer runs) {
+    }
+
+    private static CorporationJob toCorporationJob(EsiJob job) {
+        return new CorporationJob(job.jobId(), job.installerId(), job.facilityId(), job.locationId(), job.activityId(),
+                job.blueprintId(), job.blueprintTypeId(), job.blueprintLocationId(), job.outputLocationId(),
+                job.productTypeId(), job.runs(), job.successfulRuns(), job.status(), job.startDate(), job.endDate(),
+                job.completedDate());
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EsiJob(
+            @JsonProperty("job_id") long jobId,
+            @JsonProperty("installer_id") long installerId,
+            @JsonProperty("facility_id") long facilityId,
+            @JsonProperty("location_id") long locationId,
+            @JsonProperty("activity_id") int activityId,
+            @JsonProperty("blueprint_id") long blueprintId,
+            @JsonProperty("blueprint_type_id") int blueprintTypeId,
+            @JsonProperty("blueprint_location_id") long blueprintLocationId,
+            @JsonProperty("output_location_id") long outputLocationId,
+            @JsonProperty("product_type_id") Integer productTypeId,
+            @JsonProperty("runs") int runs,
+            @JsonProperty("successful_runs") Integer successfulRuns,
+            @JsonProperty("status") String status,
+            @JsonProperty("start_date") Instant startDate,
+            @JsonProperty("end_date") Instant endDate,
+            @JsonProperty("completed_date") Instant completedDate) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

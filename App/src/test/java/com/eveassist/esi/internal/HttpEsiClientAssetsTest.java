@@ -14,6 +14,7 @@ import com.eveassist.esi.CharacterBlueprint;
 import com.eveassist.esi.EsiResult;
 import com.eveassist.esi.StructureLookup;
 import com.eveassist.esi.TokenGrant;
+import com.eveassist.esi.CorporationJob;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -165,6 +166,49 @@ class HttpEsiClientAssetsTest {
 
         assertThat(result.data()).containsExactly(new CharacterBlueprint(1000000000005L, 1002, 60003760L,
                 "Hangar", -1, 10, 20, -1));
+        esi.verify();
+    }
+
+    /** A delivered invention, with the fields of ESI's OpenAPI spec (2026-12-31). */
+    private static final String CORPORATION_JOBS = """
+            [{"activity_id": 8, "blueprint_id": 1000000000004, "blueprint_location_id": 1035607567788,
+              "blueprint_type_id": 2001, "completed_character_id": 90000009, "completed_date": "2026-11-08T20:00:00Z",
+              "cost": 12.5, "duration": 3600, "end_date": "2026-11-08T19:00:00Z", "facility_id": 60003760,
+              "installer_id": 90000001, "job_id": 500000001, "licensed_runs": 1, "location_id": 60003760,
+              "output_location_id": 1035607567788, "probability": 0.34, "product_type_id": 2020, "runs": 3,
+              "start_date": "2026-11-08T18:00:00Z", "status": "delivered", "successful_runs": 1}]
+            """;
+
+    private static final String JOBS_PAGE = "https://esi.test/corporations/98000001/industry/jobs?include_completed=true&page=1";
+
+    @Test
+    void readsCorporationJobsDeliveredOnesIncluded() {
+        esi.expect(requestTo(JOBS_PAGE))
+                .andExpect(header("Authorization", "Bearer token-1"))
+                .andRespond(page(CORPORATION_JOBS, "\"j1\"", "Sun, 08 Nov 2026 21:05:00 GMT"));
+
+        var result = client.corporationJobs(98000001L, 90000002L);
+
+        assertThat(result.data()).containsExactly(new CorporationJob(500000001L, 90000001L, 60003760L, 60003760L, 8,
+                1000000000004L, 2001, 1035607567788L, 1035607567788L, 2020, 3, 1, "delivered",
+                Instant.parse("2026-11-08T18:00:00Z"), Instant.parse("2026-11-08T19:00:00Z"),
+                Instant.parse("2026-11-08T20:00:00Z")));
+        assertThat(tokens.scopesAsked).containsExactly("esi-industry.read_corporation_jobs.v1");
+        esi.verify();
+    }
+
+    @Test
+    void forgettingTheJobsMakesTheNextReadTakeTheWholeListAgain() {
+        esi.expect(requestTo(JOBS_PAGE)).andRespond(page(CORPORATION_JOBS, "\"j1\"", "Sun, 08 Nov 2026 21:05:00 GMT"));
+        client.corporationJobs(98000001L, 90000002L);
+        esi.verify();
+        esi.reset();
+        esi.expect(requestTo(JOBS_PAGE)).andExpect(headerDoesNotExist("If-None-Match"))
+                .andRespond(page(CORPORATION_JOBS, "\"j1\"", "Sun, 08 Nov 2026 21:05:00 GMT"));
+
+        client.forgetCorporationJobs(98000001L);
+
+        assertThat(client.corporationJobs(98000001L, 90000002L).outcome()).isEqualTo(EsiResult.Outcome.UPDATED);
         esi.verify();
     }
 

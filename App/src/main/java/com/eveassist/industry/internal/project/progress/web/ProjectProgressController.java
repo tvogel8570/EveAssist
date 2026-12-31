@@ -12,8 +12,10 @@ import com.eveassist.industry.internal.project.application.ProjectNotFoundExcept
 import com.eveassist.industry.internal.project.progress.application.ContainerChoice;
 import com.eveassist.industry.internal.project.progress.application.ContainerNotFoundException;
 import com.eveassist.industry.internal.project.progress.application.ContainerTakenException;
+import com.eveassist.industry.internal.project.progress.application.JobNotFoundException;
 import com.eveassist.industry.internal.project.progress.application.LinkedContainer;
 import com.eveassist.industry.internal.project.progress.application.ProjectContainers;
+import com.eveassist.industry.internal.project.progress.application.ProjectJobs;
 import com.eveassist.industry.internal.project.progress.application.ProgressRow;
 import com.eveassist.industry.internal.project.progress.application.ProgressView;
 import com.eveassist.industry.internal.project.progress.application.ProjectProgressQueries;
@@ -58,10 +60,12 @@ public class ProjectProgressController {
     private final ProjectProgressQueries queries;
     private final ProjectContainers containers;
     private final ProjectEntry entry;
+    private final ProjectJobs jobs;
     private final FacilityQueries facilities;
 
     ProjectProgressController(ProjectProgressQueries queries, ProjectContainers containers, ProjectEntry entry,
-            FacilityQueries facilities) {
+            FacilityQueries facilities, ProjectJobs jobs) {
+        this.jobs = jobs;
         this.queries = queries;
         this.containers = containers;
         this.entry = entry;
@@ -146,11 +150,34 @@ public class ProjectProgressController {
         return back(id);
     }
 
+    @PostMapping("/jobs/{job}/assign")
+    String assign(Viewer viewer, @PathVariable UUID id, @PathVariable long job, @RequestParam UUID project,
+            RedirectAttributes flash) {
+        jobs.assign(viewer, job, new ProjectId(project));
+        flash.addFlashAttribute("decided", job);
+        flash.addFlashAttribute("decision", project.equals(id) ? "here" : "elsewhere");
+        return back(id);
+    }
+
+    @PostMapping("/jobs/{job}/reject")
+    String reject(Viewer viewer, @PathVariable UUID id, @PathVariable long job, RedirectAttributes flash) {
+        jobs.reject(viewer, job);
+        flash.addFlashAttribute("decided", job);
+        flash.addFlashAttribute("decision", "rejected");
+        return back(id);
+    }
+
+    @PostMapping("/jobs/{job}/undo")
+    String undo(Viewer viewer, @PathVariable UUID id, @PathVariable long job) {
+        jobs.undo(viewer, job);
+        return back(id);
+    }
+
     private static String back(UUID id) {
         return "redirect:/projects/" + id + "/progress";
     }
 
-    @ExceptionHandler(ProjectNotFoundException.class)
+    @ExceptionHandler({ProjectNotFoundException.class, JobNotFoundException.class})
     @ResponseStatus(HttpStatus.NOT_FOUND)
     String notFound() {
         return "projects/not-found";

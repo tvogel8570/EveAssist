@@ -128,6 +128,9 @@ public class TestEsi implements EsiClient {
         corporationBlueprints.clear();
         blueprintsAsked.clear();
         corporationBlueprintsAsked.clear();
+        corporationJobs.clear();
+        jobsReads.clear();
+        jobsRead.clear();
         refusedDirectors.clear();
         sells.put(34, new BigDecimal("5.00"));
         sells.put(35, new BigDecimal("10.00"));
@@ -216,6 +219,39 @@ public class TestEsi implements EsiClient {
     public void corporationBlueprintsOf(long eveCorporationId, List<CharacterBlueprint> list) {
         corporationBlueprints.put(eveCorporationId,
                 EsiResult.updated(List.copyOf(list), Instant.now().plusSeconds(3600)));
+    }
+
+    private final Map<Long, List<com.eveassist.esi.CorporationJob>> corporationJobs = new ConcurrentHashMap<>();
+    private final Map<Long, Integer> jobsReads = new ConcurrentHashMap<>();
+    private final java.util.Set<Long> jobsRead = ConcurrentHashMap.newKeySet();
+
+    public void corporationJobsOf(long eveCorporationId, List<com.eveassist.esi.CorporationJob> list) {
+        corporationJobs.put(eveCorporationId, List.copyOf(list));
+        jobsRead.remove(eveCorporationId);
+    }
+
+    /** How many times the corporation's jobs were asked for. */
+    public int jobsAsked(long eveCorporationId) {
+        return jobsReads.getOrDefault(eveCorporationId, 0);
+    }
+
+    /** As the real client: the list once, then "unchanged" until it changes or is forgotten. */
+    @Override
+    public EsiResult<List<com.eveassist.esi.CorporationJob>> corporationJobs(long eveCorporationId, long viaEveCharacterId) {
+        jobsReads.merge(eveCorporationId, 1, Integer::sum);
+        if (refusedDirectors.contains(viaEveCharacterId)) {
+            return EsiResult.failed("ESI answered 403 for the jobs");
+        }
+        var expires = Instant.now().plusSeconds(300);
+        if (!jobsRead.add(eveCorporationId)) {
+            return EsiResult.unchanged(expires, null);
+        }
+        return EsiResult.updated(corporationJobs.getOrDefault(eveCorporationId, List.of()), expires);
+    }
+
+    @Override
+    public void forgetCorporationJobs(long eveCorporationId) {
+        jobsRead.remove(eveCorporationId);
     }
 
     public List<String> corporationBlueprintsAsked() {

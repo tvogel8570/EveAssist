@@ -21,8 +21,12 @@ import java.util.List;
  * @param blueprintsOn         whether the Corporation blueprints feature is on
  * @param blueprints           the blueprint runs of the items still to build
  * @param blueprintProblems    corporations whose blueprints could not be read
+ * @param jobsOn               whether the Corporation industry jobs feature is on, without which no job is counted
+ * @param jobsAsOf             the oldest time of the job data, or null when none was read
+ * @param unassigned           jobs waiting for the user to say which project they are for
+ * @param jobs                 the project's own jobs
  */
 public record ProgressView(String projectName, boolean reading, List<ProgressRow> built, List<ProgressRow> bought, List<LinkedContainer> containers,
         List<StockSource> sources, boolean assetsOn, Instant assetsAsOf, boolean archived, boolean ownedBlueprints,
-        List<ProjectWarning> warnings, boolean blueprintsOn, List<BlueprintRow> blueprints, List<String> blueprintProblems) {
+        List<ProjectWarning> warnings, boolean blueprintsOn, List<BlueprintRow> blueprints, List<String> blueprintProblems, boolean jobsOn, Instant jobsAsOf, List<UnassignedJob> unassigned, List<JobRow> jobs) {
 }
