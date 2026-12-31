@@ -1,6 +1,10 @@
 # Project stock and job progress
 
-Status: **proposed** (drafted 2026-12-30, for the developer's review). Not built. The requirements are in
+Status: **proposed** (drafted 2026-12-30, for the developer's review). Being built: container linking (`ProjectContainers`) and
+progress from stock (`ProjectProgressQueries`) are in place, with their page at
+`/projects/{id}/progress`; jobs, lag and invention are not. The container is picked in a search dialog (design B of
+`../mockups/project-progress-page.html`, the developer, 2026-12-30). Opening the page queues a read; Refresh also reads
+the names again. Refresh also reads blueprints and, with the Inventory feature on, the characters' items. The requirements are in
 [Project stock and job progress](../requirements/project-progress.md). It builds on [Projects](projects.md),
 [Inventory](inventory.md) and [Corporation data](esi.md#corporation-data).
 
@@ -15,7 +19,7 @@ The developer decided that **`industry` reads corporation jobs, and `inventory` 
 - Which corporation a character is in, and whether it is a Director, already come from `characters`
   (`LinkedCharacter`).
 - The developer decided that `DirectorHistory`, the choice of which Director to ask first, moves from `inventory` to
-  `characters`, so that both use one.
+  `characters`, so that both use one. Done: it is keyed by account, EVE corporation id and route.
 - `industry` keeps its own fetch state (`industry_job_fetch`), with the same guard against an "unchanged" answer for jobs
   never stored.
 
@@ -63,7 +67,7 @@ not used.
 
 ## Age of the data
 
-The lag rules compare job times with the time of the asset data. A new column `corporation_fetch.data_at` holds it:
+The lag rules compare job times with the time of the asset data. The column `corporation_fetch.data_at` holds it (built):
 the answer's `Expires` less the route's cache time of one hour, set on every answer, "unchanged" included.
 
 **`Last-Modified` is not that time.** In the asset reads stored in the dev database (seen 2026-12-30), a list that had
@@ -78,8 +82,10 @@ already in the copy has not been measured, so the 5 minute window stays.
 - **Which containers can be linked:** assembled items in `corporation_asset` whose SDE type is a container. Telling a container, or a blueprint, by its type is a new `sde`
   read.
 - **Names of empty containers.** `AssetClassifier.namedCandidates` asks only about items that hold something, so a new,
-  empty container has no name. It is extended to assembled containers, empty or not. Not to every assembled item: broad
-  name requests hit ESI's 429 on `corp-asset`. How many more ids this adds is to be measured.
+  empty container has no name. For corporations it now also asks about assembled containers, empty or not (built). Not about every
+  assembled item: broad name requests hit ESI's 429 on `corp-asset`. In the dev data of 2026-12-30, 45 of 189 assembled
+  containers in 4 corporations were empty, so each corporation still takes one names call. Container types are SDE groups
+  12, 340, 448 and 649 (`SdeService.containerTypes`).
 - **Stock** is the rows of `corporation_asset` whose `location_id` is a linked container, where the item is not assembled
   or its SDE type is a blueprint. Blueprints go by category, because a blueprint copy is marked assembled.
 - A linked container that is no longer in the assets (trashed, repackaged, or the corporation dropped) is shown as not found. It is not unlinked by itself.
@@ -103,7 +109,8 @@ Proposed:
   among them, the item's facility is assumed and the line says so.
 - What is still to build keeps the item's chosen facility. The answer changes no costing.
 
-**To check against a real job:** that `facility_id` is the id the container's place has.
+**To check against a real job:** that `facility_id` is the id the container's place has. The spec also gives a corporation
+job a `location_id`, "location for the industry facility", so compare both.
 
 ## Tables
 
@@ -121,8 +128,8 @@ Linking a container and assigning a job are allowed for a Quoted project, and ne
 not change the costing. These tables go in the account's export and are excluded from `support_ro` with the other
 project tables (issue #63).
 
-The developer decided that **a Quoted project counts as live** and that archiving frees its containers. Proposed:
-restoring a project whose container is now taken restores it without that link and says so.
+The developer decided that **a Quoted project counts as live** and that archiving frees its containers.
+Restoring a project whose container is now taken restores it without that link and says so.
 
 ## Matching jobs
 
@@ -144,7 +151,7 @@ stored.
 
 **Inputs:** the project's products, bought parts and builds, the recipes, the container stock, the project's jobs and the
 time of the asset data. The builds are made from the project's tables by the same code as a costing, so that part of
-`ProjectCostings` moves into a class both use (for a Quoted project too, which costing refuses). Facility terms are the
+`ProjectCostings` moved into `ProjectBuilds`, which both use (for a Quoted project too, which costing refuses). Facility terms are the
 **current** ones, not a quote's frozen ones, because jobs are installed now.
 
 **Stock is corrected for lag first**, with `t` the time of the asset data:
@@ -184,6 +191,21 @@ so To build and To buy are the higher values. The other figures show on hover or
 A stale job read is the other way round: if the asset data is more than 5 minutes newer than the job data, a job that
 has since been delivered would count twice, and the page says the job data is older.
 
+## Blueprints on the page
+
+Built (`BlueprintCoverage`), as layout A of `../mockups/project-blueprints.html` (the developer, 2026-12-31). It needs no jobs and no new scope: `inventory` already reads corporation blueprints (`corporation_blueprint`:
+item, type, location, ME, TE, runs), behind `Feature.CORPORATION_BLUEPRINTS`.
+
+- `CorporationStock` adds the blueprints directly in given containers, and where else the account holds a blueprint type.
+- Runs needed of an item = to build / units per run, rounded up. Runs held = the runs of its copies in the linked
+  containers; an original there covers any number. Short = needed less held, never below zero.
+- An invented item short of runs also takes runs of the blueprint it is invented from: one for each attempt, the attempts
+  expected (`InventedCopy.attemptsFor`) rounded up. They are added to that item's runs needed, also when it is not built.
+  A Tech III relic is not a blueprint and is left out.
+- No blueprint in use is in the list, so runs in a running job are not counted as held. The page says so until jobs are read.
+- Opening the page and Refresh also queue the blueprint read, which refreshes characters' blueprints and items too. With the feature off, the section says so.
+- No time and no delivery date are shown ([requirements](../requirements/project-progress.md#blueprints)).
+
 ## Invented items
 
 As [the requirements](../requirements/manufacturing-invention.md) define, and the developer confirmed, the datacores are
@@ -208,6 +230,11 @@ page says where the job went, with an undo. Only the account's own characters ar
 
 ## Use cases
 
+`inventory` offers `CorporationStock` (built: containers, contents, holdings and the state of each read) and
+`CorporationFetchQueue` (built). `CorporationStock` gets blueprints for
+[the blueprint section](#blueprints-on-the-page). Container contents are taken by the blueprint category
+in the SDE, not by the copy mark.
+
 | Use case | What it does |
 |---|---|
 | `ProjectContainers.available / link / unlink` | Lists the corporation containers that are free to link, and keeps the links |
@@ -224,6 +251,8 @@ marked as that project's.
 1. Containers: the names of empty ones, `data_at`, `project_container`, link and unlink, and `facility.location_id` with
    the question at linking.
 2. Progress without jobs: the materials list and Needed, Have, To build and To buy from stock alone, with the gather list.
+   After these, and before jobs: blueprints held and runs short, in the same PR as steps 1 and 2 (the developer,
+   2026-12-31).
 3. Jobs: the feature and scope, the read, `project_job`, matching, "In jobs", unassigned jobs. The privacy statement is
    updated here.
 4. Lag: `project_blueprint_seen`, the corrections and uncertain lines.

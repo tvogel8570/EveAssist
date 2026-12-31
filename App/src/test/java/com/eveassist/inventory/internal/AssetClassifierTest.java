@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.eveassist.esi.CharacterAsset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class AssetClassifierTest {
@@ -244,6 +245,16 @@ class AssetClassifierTest {
                 item(15, 34, STATION, "station", "Hangar"));                                     // a stack at the top
 
         assertThat(AssetClassifier.namedCandidates(assets)).containsExactlyInAnyOrder(10L, 13L);
+    }
+
+    @Test
+    void anEmptyAssembledContainerIsAskedForItsNameWhenItsTypeIsGiven() {
+        var assets = List.of(
+                new CharacterAsset(12, 3293, 1, STATION, "station", "Hangar", true, null),       // empty and assembled
+                new CharacterAsset(16, 3293, 4, STATION, "station", "Hangar", false, null),     // packaged
+                new CharacterAsset(17, 587, 1, STATION, "station", "Hangar", true, null));      // an empty ship
+
+        assertThat(AssetClassifier.namedCandidates(assets, Set.of(3293))).containsExactly(12L);
     }
 
     @Test

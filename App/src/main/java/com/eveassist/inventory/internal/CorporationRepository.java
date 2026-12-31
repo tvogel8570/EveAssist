@@ -190,15 +190,21 @@ class CorporationRepository {
         saveState(corporationId, now, now, null, placed.size());
     }
 
-    /** The stored items that hold something (containers, ships), whose names are worth asking for. */
-    List<Long> holderItemIds(UUID corporationId) {
+    /**
+     * The stored items whose names are worth asking for: assembled items that hold something (containers, ships), and
+     * assembled items of the {@code alsoWhenEmpty} types. Offices (type 27) and Asset Safety Wraps (type 60) are left out,
+     * as in {@link AssetClassifier#namedCandidates}: ESI refuses a whole names call that has one.
+     */
+    List<Long> namedItemIds(UUID corporationId, Collection<Integer> alsoWhenEmpty) {
         return jdbc.sql("""
                 SELECT a.item_id FROM corporation_asset a
-                WHERE a.corporation_id = :id AND a.is_singleton AND a.type_id <> 27
-                  AND EXISTS (SELECT 1 FROM corporation_asset c WHERE c.corporation_id = a.corporation_id
-                              AND c.location_id = a.item_id)
+                WHERE a.corporation_id = :id AND a.is_singleton AND a.type_id NOT IN (27, 60)
+                  AND (a.type_id = ANY(:empty) OR EXISTS (SELECT 1 FROM corporation_asset c
+                              WHERE c.corporation_id = a.corporation_id AND c.location_id = a.item_id))
                 ORDER BY a.item_id
-                """).param("id", corporationId).query(Long.class).list();
+                """)
+                .param("id", corporationId).param("empty", alsoWhenEmpty.toArray(Integer[]::new))
+                .query(Long.class).list();
     }
 
     /** Sets or clears the name of each of the given items, without replacing any row. */
@@ -228,6 +234,13 @@ class CorporationRepository {
                                WHERE corporation_id = :id AND kind = :kind AND changed_at IS NOT NULL)
                 """)
                 .param("id", corporationId).param("kind", KIND).query(Boolean.class).single();
+    }
+
+    /** When ESI made the copy that is stored, or null when the answer did not say. */
+    void recordDataTime(UUID corporationId, Instant dataAt) {
+        jdbc.sql("UPDATE corporation_fetch SET data_at = :data WHERE corporation_id = :id AND kind = :kind")
+                .param("data", dataAt == null ? null : Timestamp.from(dataAt))
+                .param("id", corporationId).param("kind", KIND).update();
     }
 
     void recordUnchanged(UUID corporationId, Instant now) {

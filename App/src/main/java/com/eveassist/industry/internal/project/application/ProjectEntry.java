@@ -1,6 +1,7 @@
 package com.eveassist.industry.internal.project.application;
 
 import com.eveassist.identity.Viewer;
+import com.eveassist.inventory.CorporationFetchQueue;
 import com.eveassist.industry.internal.costing.application.InventionInputs;
 import com.eveassist.industry.ProjectId;
 import com.eveassist.industry.internal.costing.domain.PlanProduct;
@@ -35,10 +36,13 @@ public class ProjectEntry {
     private final InventionInputs inventions;
     private final AdjustedPriceService adjustedPrices;
     private final ProjectCostings costings;
+    private final CorporationFetchQueue corporationFetches;
     private final TransactionTemplate reading;
 
     ProjectEntry(ProjectRepository projects, ProjectRecipes recipes, ProjectEditing editing, InventionInputs inventions,
-            AdjustedPriceService adjustedPrices, ProjectCostings costings, PlatformTransactionManager transactions) {
+            AdjustedPriceService adjustedPrices, ProjectCostings costings, CorporationFetchQueue corporationFetches,
+            PlatformTransactionManager transactions) {
+        this.corporationFetches = corporationFetches;
         this.projects = projects;
         this.recipes = recipes;
         this.editing = editing;
@@ -47,6 +51,17 @@ public class ProjectEntry {
         this.costings = costings;
         this.reading = new TransactionTemplate(transactions);
         this.reading.setReadOnly(true);
+    }
+
+    /**
+     * Queues the reads the project's progress is worked out from, when the page is opened and on its Refresh button,
+     * which also asks for container names again. It returns at once, and works for a project in either state.
+     */
+    public void refreshProgress(Viewer viewer, ProjectId id, boolean rereadNames) {
+        if (reading.execute(status -> projects.meta(viewer, id)).isEmpty()) {
+            throw new ProjectNotFoundException();
+        }
+        corporationFetches.refresh(viewer, rereadNames);
     }
 
     /**

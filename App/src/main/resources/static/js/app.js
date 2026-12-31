@@ -445,6 +445,36 @@
         event.target.closest?.('[data-close-dialog]')?.closest('dialog')?.close();
     });
 
+    // A button that says data-open-dialog="id" opens that dialog.
+    document.addEventListener('click', event => {
+        const button = event.target.closest?.('[data-open-dialog]');
+        if (button) {
+            document.getElementById(button.dataset.openDialog)?.showModal();
+        }
+    });
+
+    // A box that says data-filters="id" hides the rows of that list (data-filter-row) that do not hold what is typed, and a
+    // group (data-filter-group) with no row left.
+    function filterList(box) {
+        const wanted = box.value.trim().toLowerCase();
+        const list = document.getElementById(box.dataset.filters);
+        list?.querySelectorAll('[data-filter-row]').forEach(row => {
+            row.hidden = !row.textContent.toLowerCase().includes(wanted);
+        });
+        list?.querySelectorAll('[data-filter-group]').forEach(group => {
+            group.hidden = !group.querySelector('[data-filter-row]:not([hidden])');
+        });
+    }
+
+    document.addEventListener('input', event => {
+        if (event.target.dataset?.filters) {
+            filterList(event.target);
+        }
+    });
+
+    // a list drawn again is filtered again
+    document.addEventListener('htmx:after:swap', () => document.querySelectorAll('[data-filters]').forEach(filterList));
+
     // A form that says data-autosave is saved when a field of it is left changed, with no button.
     document.addEventListener('change', event => {
         const form = event.target.form;

@@ -45,6 +45,20 @@ the project needs, to have it in stock or to make hauling easier.
 - What is left over after the need is covered is shown as **surplus**.
 - The project page needs a list of materials, which it does not have today.
 
+## Blueprints
+
+Decided by the developer on 2026-12-31: copying and invention take long enough to affect a delivery date, so the progress
+page shows the blueprints too.
+
+- An invented item needs blueprint runs twice over: to make the parts it is built from, and **to invent it**. Both are
+  counted (the developer, 2026-12-31).
+- For each item still to build: the **runs needed**, the runs held, the runs short, and the ME and TE of the blueprints held.
+- **Only blueprints in the linked containers count**, as for materials. An original there covers any number of runs.
+  Blueprints held elsewhere are listed so that they can be moved.
+- A blueprint whose ME differs from the project's is pointed out, because To build and To buy use the project's ME.
+- **Runs only, no times.** The total time depends on how many jobs run at once, which is not sequenced yet.
+- **No delivery date** on a project until full scheduling is planned and built (the developer).
+
 ## Gather list
 
 For each item still missing, the list shows where the user's characters and corporations hold it, so that the user can

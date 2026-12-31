@@ -18,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -89,8 +90,11 @@ class ProjectController {
 
     @PostMapping("/{id}/restore")
     String restore(Viewer viewer, @PathVariable UUID id, @RequestParam(defaultValue = "list") String from,
-            @RequestParam(required = false) String view, @RequestParam(required = false) String archived) {
-        editing.restore(viewer, new ProjectId(id));
+            @RequestParam(required = false) String view, @RequestParam(required = false) String archived,
+            RedirectAttributes flash) {
+        if (editing.restore(viewer, new ProjectId(id)) > 0) {
+            flash.addFlashAttribute("containersDropped", true);
+        }
         return from.equals("project") ? "redirect:/projects/" + id : "redirect:" + listAddress(view, archived);
     }
 

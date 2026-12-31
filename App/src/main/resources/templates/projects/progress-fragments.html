@@ -1,0 +1,165 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<th:block th:fragment="poll">
+    <th:block th:replace="~{projects/progress-fragments :: region}"></th:block>
+    <th:block th:replace="~{projects/progress-fragments :: containerList(true)}"></th:block>
+</th:block>
+
+<div th:fragment="containerList(outOfBand)" id="container-list" class="max-h-96 overflow-y-auto rounded-box border border-base-300"
+     th:attr="hx-swap-oob=${outOfBand} ? 'true' : null">
+    <p class="p-3 text-sm opacity-70" th:if="${#maps.isEmpty(places)}" th:text="#{progress.link.none}">No containers.</p>
+    <div th:each="place : ${places}" data-filter-group>
+        <p class="px-3 pt-2 text-xs opacity-70" th:text="${place.key == ''} ? #{progress.unknownPlace} : ${place.key}">Place</p>
+        <button th:each="choice : ${place.value}" th:with="c=${choice.container}, linked=${linkedIds.contains(c.itemId)}"
+                type="submit" name="item" th:value="${c.itemId}" th:disabled="${linked or choice.usedBy != null}" data-filter-row
+                class="block w-full border-b border-base-300 px-3 py-1.5 text-left hover:bg-base-300 disabled:opacity-50">
+            <span class="font-semibold" th:text="${c.name ?: #messages.msg('progress.unnamed')}">Name</span>
+            <span class="text-xs opacity-70"
+                  th:text="${c.typeName + ' · ' + c.corporationName + (c.division != null ? ' · ' + (c.divisionName ?: #messages.msg('progress.division', c.division)) : '')}">Type</span>
+            <span class="text-xs opacity-70" th:text="#{progress.link.kinds(${choice.kinds})}">3 kinds of item</span>
+            <span class="text-xs text-warning" th:if="${choice.usedBy != null}" th:text="#{progress.usedBy(${choice.usedBy})}">used</span>
+            <span class="badge badge-ghost badge-sm" th:if="${linked}" th:text="#{progress.linked}">linked</span>
+        </button>
+    </div>
+</div>
+
+<div th:fragment="region" id="progress" class="flex flex-col gap-3"
+     th:attr="hx-get=${view.reading} ? @{/projects/{id}/progress/status(id=${id}, ask=${ask})} : null,
+              hx-trigger=${view.reading} ? 'every 2s' : null, hx-swap=${view.reading} ? 'outerHTML' : null">
+    <p class="text-sm opacity-70">
+        <span id="assets-age" th:if="${view.assetsAsOf != null}" th:text="#{progress.asOf(${@utcTime.format(view.assetsAsOf)})}">Assets as of</span>
+        <span th:if="${view.assetsAsOf == null and !#lists.isEmpty(view.containers)}" th:text="#{progress.ageUnknown}">Age unknown</span>
+        <span id="assets-delay" th:text="#{progress.delay}">EVE delay</span>
+        <span th:text="#{progress.noJobs}">Running jobs are not counted yet.</span>
+    </p>
+    <p id="reading" class="text-sm" th:if="${view.reading}"><span class="loading loading-spinner loading-xs" aria-hidden="true"></span> <span th:text="#{progress.reading}">Reading</span></p>
+
+    <div class="alert alert-warning" th:if="${!view.assetsOn}"><span th:text="#{progress.featureOff}">Off</span>
+        <a class="link" th:href="@{/characters}" th:text="#{progress.characters}">Characters</a><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div class="alert alert-warning" th:if="${view.archived}"><span th:text="#{progress.archived}">Archived</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div class="alert alert-warning" th:each="source : ${view.sources}"
+         th:if="${source.state.name() == 'NEEDS_AUTHORIZATION' or source.state.name() == 'FAILED'}">
+        <span th:text="#{${'progress.source.' + source.state.name()}(${source.corporationName}, ${source.problem})}">Problem</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div class="alert alert-warning" th:if="${view.ownedBlueprints}"><span th:text="#{progress.ownedBlueprints}">Owned</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+    <div class="alert alert-warning" th:each="warning : ${facilityWarnings}">
+        <span th:text="#{${'progress.warning.' + warning.key}(${warning.value})}">No facility bonus</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
+
+    <section id="containers" class="rounded-box bg-base-200 p-4">
+        <h2 class="font-semibold" th:text="#{progress.containers}">Containers</h2>
+        <p class="text-sm opacity-70 mb-2" th:text="#{progress.containers.intro}">Their contents are the stock.</p>
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm opacity-70" th:if="${#lists.isEmpty(view.containers)}" th:text="#{progress.containers.none}">None linked</span>
+            <form th:each="link : ${view.containers}" th:with="c=${link.found}" method="post" data-busy
+                  th:action="@{/projects/{id}/progress/containers/{item}/unlink(id=${id}, item=${link.itemId})}"
+                  class="badge badge-lg gap-2" th:classappend="${c == null} ? 'badge-warning badge-outline' : ''">
+                <span th:if="${c != null}" th:text="${(c.name ?: c.typeName) + ' · ' + (c.placeName ?: #messages.msg('progress.unknownPlace'))}">Box</span>
+                <span th:if="${c == null}" th:text="#{progress.containers.notFound}">Container not found</span>
+                <button type="submit" class="btn btn-ghost btn-xs" th:aria-label="#{progress.unlink}" th:title="#{progress.unlink}">✕</button>
+            </form>
+            <button id="open-link-dialog" type="button" class="btn btn-sm btn-primary" data-open-dialog="link-dialog"
+                    th:if="${view.assetsOn}" th:text="#{progress.link.open}">Link a container</button>
+        </div>
+        <div id="facility-question" class="mt-3 border-l-4 border-primary bg-base-300 p-3" th:if="${question != null}">
+            <p class="text-sm" th:text="#{progress.facility.ask(${question.placeName ?: #messages.msg('progress.unknownPlace')})}">Which facility?</p>
+            <form method="post" data-busy class="mt-2 flex flex-wrap items-center gap-2" th:if="${!#lists.isEmpty(question.facilities)}"
+                  th:action="@{/projects/{id}/progress/containers/{item}/facility(id=${id}, item=${question.itemId})}">
+                <select name="facility" class="select select-sm w-auto" th:aria-label="#{progress.facility.label}">
+                    <option th:each="f : ${question.facilities}" th:value="${f.id.value}" th:text="${f.name}" th:selected="${f.id == question.preselected}">Facility</option>
+                </select>
+                <button type="submit" class="btn btn-sm btn-primary" th:text="#{progress.facility.save}">Save</button>
+                <a class="btn btn-sm btn-ghost" th:href="@{/projects/{id}/progress(id=${id})}" th:text="#{progress.facility.notNow}">Not now</a>
+            </form>
+            <p class="text-sm" th:if="${#lists.isEmpty(question.facilities)}"><a class="link" th:href="@{/facilities}" th:text="#{progress.facility.none}">Add a facility</a></p>
+        </div>
+    </section>
+
+    <th:block th:replace="~{projects/progress-fragments :: rows('to-build', #{progress.toBuild}, ${view.built})}"></th:block>
+    <th:block th:replace="~{projects/progress-fragments :: blueprints}"></th:block>
+    <th:block th:replace="~{projects/progress-fragments :: rows('to-buy', #{progress.toBuy}, ${view.bought})}"></th:block>
+</div>
+
+<section th:fragment="blueprints" id="blueprints" class="rounded-box bg-base-200 p-4" th:if="${!#lists.isEmpty(view.built)}">
+    <h2 class="font-semibold" th:text="#{progress.blueprints}">Blueprints</h2>
+    <p class="text-sm opacity-70 mb-2" th:if="${view.blueprintsOn}" th:text="#{progress.blueprints.intro}">In the linked containers.</p>
+    <p class="text-sm" th:if="${!view.blueprintsOn}"><span th:text="#{progress.blueprints.off}">Off</span>
+        <a class="link" th:href="@{/characters}" th:text="#{progress.characters}">Characters</a></p>
+    <p class="text-sm text-warning" th:each="name : ${view.blueprintProblems}" th:text="#{progress.blueprints.failed(${name})}">Failed</p>
+    <p class="text-sm text-success" th:if="${view.blueprintsOn and #lists.isEmpty(view.blueprints)}" th:text="#{progress.blueprints.nothing}">Nothing left to build.</p>
+    <div class="overflow-x-auto" th:if="${!#lists.isEmpty(view.blueprints)}">
+        <table class="table table-sm">
+            <thead><tr><th th:text="#{progress.item}">Item</th><th class="num" th:text="#{progress.runsNeeded}">Runs needed</th>
+                <th class="num" th:text="#{progress.runsHeld}">Runs held</th><th class="num" th:text="#{progress.runsShort}">Runs short</th>
+                <th th:text="#{progress.heldBlueprints}">Held blueprints</th></tr></thead>
+            <tbody>
+                <tr th:each="row : ${view.blueprints}" th:id="'blueprint-' + ${row.line.type.value}">
+                    <td>
+                        <span th:text="${row.name}">Item</span>
+                        <details th:if="${!#lists.isEmpty(row.elsewhere)}">
+                            <summary class="cursor-pointer text-xs link" th:text="#{progress.elsewhere(${#lists.size(row.elsewhere)})}">Held elsewhere</summary>
+                            <ul class="text-xs">
+                                <li th:each="place : ${row.elsewhere}" th:with="b=${place.blueprint}" th:classappend="${place.usedBy != null} ? 'text-warning'">
+                                    <span th:text="${(place.count > 1 ? place.count + ' × ' : '') + (b.original ? #messages.msg('progress.original') : #messages.msg('progress.copy', b.runs)) + ', ME ' + b.me + ' · ' + place.holderName + ' · ' + (place.placeName ?: #messages.msg('progress.unknownPlace')) + (place.containerName != null ? ' “' + place.containerName + '”' : '') + (place.divisionName != null ? ' (' + place.divisionName + ')' : '')}">Where</span>
+                                    <span th:if="${place.usedBy != null}" th:text="#{progress.usedBy(${place.usedBy})}">used</span>
+                                </li>
+                            </ul>
+                        </details>
+                    </td>
+                    <td class="num"><span th:text="${#numbers.formatInteger(row.line.runsNeeded, 1, 'COMMA')}">1</span>
+                        <span class="block text-xs opacity-70" th:if="${row.line.runsToInventFrom > 0}"
+                              th:text="#{progress.runsSplit(${row.line.runsToBuild}, ${row.line.runsToInventFrom})}">to build and invent from</span></td>
+                    <td class="num" th:text="${row.line.original} ? #{progress.original} : ${#numbers.formatInteger(row.line.runsHeld, 1, 'COMMA')}">0</td>
+                    <td class="num"><th:block th:if="${row.line.runsShort > 0}">
+                            <span class="font-bold text-warning" th:text="${#numbers.formatInteger(row.line.runsShort, 1, 'COMMA')}">1</span>
+                            <span class="text-xs opacity-70" th:text="${row.invented} ? #{progress.toInvent} : #{progress.toCopy}">to copy</span>
+                            <span class="block text-xs opacity-70" th:if="${row.line.attempts > 0}" th:text="#{progress.attempts(${row.line.attempts})}">attempts</span></th:block>
+                        <span class="text-success" th:if="${row.line.runsShort == 0}" th:text="#{progress.covered}">covered</span></td>
+                    <td class="text-xs">
+                        <span class="opacity-70" th:if="${#lists.isEmpty(row.held)}" th:text="#{progress.noBlueprint}">none</span>
+                        <div th:each="same : ${row.held}" th:with="b=${same.blueprint}" th:classappend="${row.line.projectMe != null and b.me != row.line.projectMe} ? 'text-warning'">
+                            <span th:text="${(same.count > 1 ? same.count + ' × ' : '') + (b.original ? #messages.msg('progress.original') : #messages.msg('progress.copy', b.runs)) + ', ME ' + b.me + ' / TE ' + b.te}">ME</span>
+                            <span th:if="${row.line.projectMe != null and b.me != row.line.projectMe}" th:text="#{progress.meDiffers(${row.line.projectMe})}">differs</span>
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section th:fragment="rows(anchor, heading, items)" th:id="${anchor}" class="rounded-box bg-base-200 p-4" th:if="${!#lists.isEmpty(items)}">
+    <h2 class="font-semibold mb-2" th:text="${heading}">To build</h2>
+    <div class="overflow-x-auto">
+        <table class="table table-sm">
+            <thead><tr><th th:text="#{progress.item}">Item</th><th class="num" th:text="#{progress.needed}">Needed</th>
+                <th class="num" th:text="#{progress.have}">Have</th><th class="num" th:text="${heading}">To build</th>
+                <th class="num" th:text="#{progress.surplus}">Surplus</th></tr></thead>
+            <tbody>
+                <tr th:each="row : ${items}" th:id="'progress-' + ${row.line.type.value}">
+                    <td>
+                        <span th:text="${row.name}">Item</span>
+                        <span class="text-xs opacity-70" th:if="${row.invented}" th:text="#{progress.invented}">invented</span>
+                        <details th:if="${!#lists.isEmpty(row.elsewhere)}">
+                            <summary class="cursor-pointer text-xs link" th:text="#{progress.elsewhere(${#lists.size(row.elsewhere)})}">Held elsewhere</summary>
+                            <ul class="text-xs">
+                                <li th:each="place : ${row.elsewhere}" th:with="h=${place.holding}" th:classappend="${place.usedBy != null} ? 'text-warning'">
+                                    <span class="num" th:text="${#numbers.formatInteger(h.quantity, 1, 'COMMA')}">1</span> ·
+                                    <span th:text="${h.holderName + ' · ' + (h.placeName ?: #messages.msg('progress.unknownPlace')) + ' · ' + #messages.msg('inventory.held.' + h.held) + (h.containerItemId != null ? ' “' + (h.containerName ?: h.containerTypeName) + '”' : '') + (h.divisionName != null ? ' (' + h.divisionName + ')' : '')}">Where</span>
+                                    <span th:if="${place.usedBy != null}" th:text="#{progress.usedBy(${place.usedBy})}">used</span>
+                                </li>
+                            </ul>
+                        </details>
+                    </td>
+                    <td class="num" th:text="${#numbers.formatInteger(row.line.needed, 1, 'COMMA')}">1</td>
+                    <td class="num" th:text="${#numbers.formatInteger(row.line.have, 1, 'COMMA')}">0</td>
+                    <td class="num font-bold"><span th:if="${row.line.missing > 0}" th:text="${#numbers.formatInteger(row.line.missing, 1, 'COMMA')}">1</span>
+                        <span class="text-success font-normal" th:if="${row.line.missing == 0}" th:text="#{progress.done}">done</span></td>
+                    <td class="num opacity-70" th:text="${row.line.surplus > 0} ? ${#numbers.formatInteger(row.line.surplus, 1, 'COMMA')} : ''">0</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+</body>
+</html>

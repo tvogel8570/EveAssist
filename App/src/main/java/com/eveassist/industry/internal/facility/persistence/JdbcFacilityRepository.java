@@ -185,6 +185,23 @@ class JdbcFacilityRepository implements FacilityRepository {
     }
 
     @Override
+    public boolean setLocation(Viewer viewer, FacilityId id, long locationId) {
+        return jdbc.sql("UPDATE facility SET location_id = :location WHERE public_id = :id AND owner_account_id = :owner")
+                .param("location", locationId).param("id", id.value()).param("owner", viewer.accountId().value())
+                .update() > 0;
+    }
+
+    @Override
+    public java.util.Set<FacilityId> at(Viewer viewer, long locationId) {
+        return java.util.Set.copyOf(jdbc.sql("""
+                SELECT public_id FROM facility WHERE owner_account_id = :owner AND location_id = :location
+                """)
+                .param("owner", viewer.accountId().value()).param("location", locationId)
+                .query((rs, n) -> new FacilityId(rs.getObject("public_id", UUID.class)))
+                .list());
+    }
+
+    @Override
     public Map<FacilityId, Integer> draftProjectsUsing(Viewer viewer) {
         Map<FacilityId, Integer> usage = new HashMap<>();
         jdbc.sql("""

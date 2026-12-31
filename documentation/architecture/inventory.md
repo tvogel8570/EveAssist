@@ -12,12 +12,13 @@ As of 2026-12-30, about 4,800 lines in `inventory.internal`.
 |---|---|
 | Asset reads | Characters' assets (`AssetFetcher`) and corporations' assets, hangar names and container names (`CorporationFetcher`) |
 | Blueprint reads | Characters' and corporations' blueprints (`BlueprintFetcher`) |
-| Supporting reads | Structure names (`StructureResolver`), and which Director to ask first (`DirectorHistory`) |
+| Supporting reads | Structure names (`StructureResolver`). Which Director to ask first is `characters`' `DirectorHistory` |
 | Storage | `character_asset`, `corporation_asset`, `character_blueprint`, `corporation_blueprint`, `corporation`, `corporation_division`, the two fetch state tables, `character_structure`, `holder_color`, the view `holder_asset` |
 | Pages | Inventory (filter, search, CSV and text export), one assembled ship, Blueprints |
 
 - It depends on `identity`, `characters`, `esi`, `sde` and `logging`.
-- **It has no public API.** No other module calls it, and it publishes no events.
+- Its public API is `CorporationStock` (containers, their contents, who holds an item) and `CorporationFetchQueue`,
+  which `industry` uses for project stock. It publishes no events.
 - It has no industry knowledge: nothing about plans, projects, jobs or prices.
 - Reads start from a page or its Refresh button, only while the user is signed in.
 

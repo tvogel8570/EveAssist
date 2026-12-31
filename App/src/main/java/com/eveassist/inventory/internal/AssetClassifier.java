@@ -4,6 +4,7 @@ import com.eveassist.esi.CharacterAsset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Finds where each asset really is. ESI lists an item with the id of what holds it, and that may be a container or ship
@@ -105,10 +106,19 @@ final class AssetClassifier {
      * corporation, not yet seen for a character), while it accepted a ship inside one of them.
      */
     static List<Long> namedCandidates(List<CharacterAsset> assets) {
+        return namedCandidates(assets, Set.of());
+    }
+
+    /**
+     * As {@link #namedCandidates(List)}, and also every assembled item of the {@code alsoWhenEmpty} types, whether it
+     * holds anything or not. Not every assembled item, because broad names calls run into ESI's error limit.
+     */
+    static List<Long> namedCandidates(List<CharacterAsset> assets, Set<Integer> alsoWhenEmpty) {
         var holders = new java.util.HashSet<Long>();
         assets.forEach(asset -> holders.add(asset.locationId()));
         return assets.stream()
-                .filter(asset -> asset.singleton() && holders.contains(asset.itemId())
+                .filter(asset -> asset.singleton()
+                        && (holders.contains(asset.itemId()) || alsoWhenEmpty.contains(asset.typeId()))
                         && !OFFICE_FLAG.equals(asset.locationFlag()) && asset.typeId() != OFFICE_TYPE_ID
                         && asset.typeId() != ASSET_SAFETY_WRAP_TYPE_ID)
                 .map(CharacterAsset::itemId).toList();

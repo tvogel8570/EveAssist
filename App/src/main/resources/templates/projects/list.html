@@ -3,6 +3,7 @@
 <head><title th:text="#{projects.title}">Projects</title></head>
 <body>
 <main class="max-w-6xl mx-auto p-4">
+    <div id="containers-dropped" th:if="${containersDropped != null}" class="alert alert-warning mt-2 py-2"><span th:text="#{projects.containersDropped}">Container dropped</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
     <div class="flex flex-wrap items-start gap-3 mb-1">
         <div class="grow">
             <h1 class="area-title text-xl font-semibold" th:text="#{projects.title}">Projects</h1>

@@ -74,6 +74,13 @@ public class FacilityEditing {
         }
     }
 
+    /** Says which station or structure the facility is. */
+    public void locate(Viewer viewer, FacilityId id, long locationId) {
+        if (!facilities.setLocation(viewer, id, locationId)) {
+            throw new FacilityNotFoundException();
+        }
+    }
+
     public FacilityDeleted delete(Viewer viewer, FacilityId id) {
         return new FacilityDeleted(facilities.delete(viewer, id).orElseThrow(FacilityNotFoundException::new));
     }

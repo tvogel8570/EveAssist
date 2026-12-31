@@ -1,5 +1,6 @@
 package com.eveassist.inventory.internal;
 
+import com.eveassist.characters.DirectorHistory;
 import com.eveassist.characters.Feature;
 import com.eveassist.characters.LinkedCharacter;
 import com.eveassist.characters.LinkedCharacters;
@@ -7,6 +8,8 @@ import com.eveassist.esi.EsiClient;
 import com.eveassist.esi.EsiResult;
 import com.eveassist.identity.Viewer;
 import com.eveassist.logging.LogContext;
+import com.eveassist.sde.SdeService;
+import com.eveassist.sde.TypeId;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
@@ -42,6 +45,9 @@ public class CorporationFetcher {
     /** The name this route has in {@link DirectorHistory}. */
     private static final String ROUTE = "assets";
 
+    /** How long ESI keeps a corporation's assets: a copy was made this long before it expires. */
+    static final Duration ASSETS_CACHED_FOR = Duration.ofHours(1);
+
     /** The corporation's name and the names of its hangars change rarely. ESI caches both for an hour. */
     static final Duration NAME_TRUSTED_FOR = Duration.ofDays(1);
     static final Duration DIVISIONS_TRUSTED_FOR = Duration.ofHours(1);
@@ -75,12 +81,14 @@ public class CorporationFetcher {
     private final CorporationRepository corporations;
     private final StructureResolver resolver;
     private final DirectorHistory directorHistory;
+    private final SdeService sde;
     private final Clock clock;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final Set<UUID> running = ConcurrentHashMap.newKeySet();
 
     CorporationFetcher(LinkedCharacters linked, EsiClient esi, CorporationRepository corporations,
-            StructureResolver resolver, DirectorHistory directorHistory, Clock clock) {
+            StructureResolver resolver, DirectorHistory directorHistory, SdeService sde, Clock clock) {
+        this.sde = sde;
         this.directorHistory = directorHistory;
         this.linked = linked;
         this.esi = esi;
@@ -167,7 +175,7 @@ public class CorporationFetcher {
             var directors = entry.getValue().stream().filter(c -> Boolean.TRUE.equals(c.director()) && canRead(c))
                     .toList();
             if (!directors.isEmpty()) {
-                fetch(corporation, directors, rereadNames);
+                fetch(account, corporation, directors, rereadNames);
             }
         }
     }
@@ -195,14 +203,14 @@ public class CorporationFetcher {
     }
 
     /** Reads the hangar names and the assets with the first Director that gets an answer. */
-    private void fetch(CorporationRepository.Corporation corporation, List<LinkedCharacter> candidates,
+    private void fetch(UUID account, CorporationRepository.Corporation corporation, List<LinkedCharacter> candidates,
             boolean rereadNames) {
         if (rereadNames) {
-            directorHistory.forgetFailures(corporation.id(), ROUTE);
+            directorHistory.forgetFailures(account, corporation.eveCorporationId(), ROUTE);
         }
         var failedBefore = new java.util.ArrayList<LinkedCharacter>();
         String esiProblem = null;
-        for (var director : directorHistory.order(corporation.id(), ROUTE, candidates)) {
+        for (var director : directorHistory.order(account, corporation.eveCorporationId(), ROUTE, candidates)) {
             var now = clock.instant();
             EsiResult<List<com.eveassist.esi.CharacterAsset>> result;
             String hangarProblem = null;
@@ -242,9 +250,14 @@ public class CorporationFetcher {
                             recordFailure(corporation.id(), now, "The fetch failed unexpectedly");
                             return;
                         }
+                        corporations.recordDataTime(corporation.id(), dataTime(result));
                     }
                     case UNCHANGED -> {
                         corporations.recordUnchanged(corporation.id(), now);
+                        // without a time in the answer, the one stored is kept: it is the same copy, and no newer
+                        if (result.expires() != null) {
+                            corporations.recordDataTime(corporation.id(), dataTime(result));
+                        }
                         if (rereadNames) {
                             rereadNames(corporation, director);
                         }
@@ -258,7 +271,7 @@ public class CorporationFetcher {
                                 "hangar names of corporation " + corporation.eveCorporationId(), hangarProblem));
                     }
                     resolver.resolveForCorporation(corporation.id(), director);
-                    directorHistory.worked(corporation.id(), ROUTE, director, failedBefore);
+                    directorHistory.worked(account, corporation.eveCorporationId(), ROUTE, director, failedBefore);
                     return;
                 }
             } catch (DataIntegrityViolationException gone) {
@@ -274,9 +287,17 @@ public class CorporationFetcher {
         }
     }
 
+    private static Instant dataTime(EsiResult<?> result) {
+        return result.expires() == null ? null : result.expires().minus(ASSETS_CACHED_FOR);
+    }
+
+    private Set<Integer> containerTypes() {
+        return sde.containerTypes().stream().map(TypeId::value).collect(Collectors.toSet());
+    }
+
     /** Asks again for the names of the containers already stored and updates them in place. A failed call keeps them. */
     private void rereadNames(CorporationRepository.Corporation corporation, LinkedCharacter director) {
-        var holders = corporations.holderItemIds(corporation.id());
+        var holders = corporations.namedItemIds(corporation.id(), containerTypes());
         if (holders.isEmpty()) {
             return;
         }
@@ -298,7 +319,7 @@ public class CorporationFetcher {
     /** The names players gave to the corporation's containers and ships, asked with the Director's token. */
     private java.util.Map<Long, String> namesOf(CorporationRepository.Corporation corporation, LinkedCharacter director,
             List<com.eveassist.esi.CharacterAsset> list) {
-        var candidates = AssetClassifier.namedCandidates(list);
+        var candidates = AssetClassifier.namedCandidates(list, containerTypes());
         if (candidates.isEmpty()) {
             return java.util.Map.of();
         }

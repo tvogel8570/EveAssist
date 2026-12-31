@@ -457,6 +457,10 @@ public class TestEsi implements EsiClient {
         rolesOf.put(eveCharacterId, Set.of(roles));
     }
 
+    public long corporationId(long eveCharacterId) {
+        return corporationOf.get(eveCharacterId);
+    }
+
     public void corporationNamed(long corporationId, String name) {
         corporationNames.put(corporationId, name);
     }
@@ -473,6 +477,15 @@ public class TestEsi implements EsiClient {
 
     public void corporationAssetsUnchanged(long corporationId) {
         corporationAssets.put(corporationId, EsiResult.unchanged(Instant.now().plusSeconds(3600)));
+    }
+
+    /** As {@link #corporationAssetsOf}, with the time ESI says the answer is good until. */
+    public void corporationAssetsUntil(long corporationId, List<CharacterAsset> list, Instant expires) {
+        corporationAssets.put(corporationId, EsiResult.updated(List.copyOf(list), expires));
+    }
+
+    public void corporationAssetsUnchangedUntil(long corporationId, Instant expires) {
+        corporationAssets.put(corporationId, EsiResult.unchanged(expires));
     }
 
     private final Map<Long, List<CharacterAsset>> staleCorporationAssets = new ConcurrentHashMap<>();

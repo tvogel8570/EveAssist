@@ -46,6 +46,7 @@ public class IndustryData {
     private final Map<TypeId, Recipe> recipes;
     private final Map<TypeId, Recipe> blueprintRecipes;
     private final Set<TypeId> blueprints;
+    private final Set<TypeId> containerTypes;
     private final Set<TypeId> marketProducts;
     private final List<MarketGroup> marketGroups;
     private final Map<TypeId, ProductKind> kinds;
@@ -80,6 +81,10 @@ public class IndustryData {
         abyssalTypes = Set.copyOf(jdbc.sql("""
                 SELECT DISTINCT "resultingTypeID" FROM sde."dynamicItemAttributeMappings"
                 """).query((rs, row) -> new TypeId(rs.getInt("resultingTypeID"))).list());
+        // cargo, secure, audit log and freight containers: the groups a player can keep a project's stock in
+        containerTypes = Set.copyOf(jdbc.sql("""
+                SELECT "typeID" FROM sde."invTypes" WHERE "groupID" IN (12, 340, 448, 649)
+                """).query((rs, row) -> new TypeId(rs.getInt("typeID"))).list());
         blueprints = Set.copyOf(jdbc.sql("""
                 SELECT DISTINCT p."typeID" FROM sde."industryActivityProducts" p
                 JOIN sde."invTypes" t ON t."typeID" = p."typeID" AND t.published
@@ -404,6 +409,10 @@ public class IndustryData {
     /** True for the types a mutaplasmid produces, whose value depends on the attributes each item was rolled with. */
     public boolean isAbyssal(TypeId id) {
         return abyssalTypes.contains(id);
+    }
+
+    public Set<TypeId> containerTypes() {
+        return containerTypes;
     }
 
     public boolean isBlueprint(TypeId id) {

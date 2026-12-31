@@ -435,6 +435,22 @@ class AssetFetcherIT extends IntegrationTest {
         assertThat(storedRows(character.id())).isEqualTo(2);
     }
 
+    /** ESI refuses a whole names call that has an Asset Safety Wrap (type 60) in it, on a reread as on a fetch. */
+    @Test
+    void refreshNeverAsksForTheNameOfAnAssetSafetyWrap() {
+        var viewer = viewerFor(newSub());
+        var character = linkActive(viewer, "Alt One");
+        var wrap = new CharacterAsset(12, 60, 1, 60003760L, "station", "AssetSafety", true, null);
+        esi.assetsOf(character.eveId(), List.of(container(10), inside(11, 10), wrap, inside(13, 12)));
+        esi.itemNamed(10, "Mining gear");
+        fetchOnce(viewer, false);
+
+        esi.assetsUnchanged(character.eveId());
+        fetchOnce(viewer, true);
+
+        assertThat(esi.namesAsked()).hasSize(2).allMatch(asked -> asked.endsWith(":[10]"));
+    }
+
     @Test
     void aNameThePlayerRemovedGoesAwayOnRefresh() {
         var viewer = viewerFor(newSub());

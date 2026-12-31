@@ -1,6 +1,5 @@
-package com.eveassist.inventory.internal;
+package com.eveassist.characters;
 
-import com.eveassist.characters.LinkedCharacter;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,10 +22,10 @@ import org.springframework.stereotype.Component;
  * likely ESI than any one of them, so nobody is avoided.
  */
 @Component
-class DirectorHistory {
+public class DirectorHistory {
 
     /** How long a Director who failed while another worked is left out. */
-    static final Duration AVOID_FAILED_FOR = Duration.ofMinutes(15);
+    public static final Duration AVOID_FAILED_FOR = Duration.ofMinutes(15);
 
     private final Clock clock;
     private final Map<String, Long> lastWorked = new ConcurrentHashMap<>();
@@ -37,34 +36,41 @@ class DirectorHistory {
     }
 
     /** The Directors worth asking, the one who last worked first and then in the order given. */
-    List<LinkedCharacter> order(UUID corporationId, String route, List<LinkedCharacter> directors) {
+    public List<LinkedCharacter> order(UUID accountId, long eveCorporationId, String route, List<LinkedCharacter> directors) {
         var now = clock.instant();
-        var good = lastWorked.get(corporationId + "/" + route);
-        return directors.stream().filter(director -> !avoided(corporationId, route, director, now))
+        var read = readKey(accountId, eveCorporationId, route);
+        var good = lastWorked.get(read);
+        return directors.stream().filter(director -> !avoided(read, director, now))
                 .sorted(Comparator.comparingInt(director -> Objects.equals(good, director.eveCharacterId()) ? 0 : 1))
                 .toList();
     }
 
     /** {@code director} worked, so those {@code failedBefore} it in this run are at fault, not ESI. */
-    void worked(UUID corporationId, String route, LinkedCharacter director, List<LinkedCharacter> failedBefore) {
+    public void worked(UUID accountId, long eveCorporationId, String route, LinkedCharacter director,
+            List<LinkedCharacter> failedBefore) {
         var now = clock.instant();
-        lastWorked.put(corporationId + "/" + route, director.eveCharacterId());
-        failedAt.remove(failureKey(corporationId, route, director));
-        failedBefore.forEach(failed -> failedAt.put(failureKey(corporationId, route, failed), now));
+        var read = readKey(accountId, eveCorporationId, route);
+        lastWorked.put(read, director.eveCharacterId());
+        failedAt.remove(failureKey(read, director));
+        failedBefore.forEach(failed -> failedAt.put(failureKey(read, failed), now));
     }
 
     /** Forgets who failed, for a run the viewer asked for with a button: something may have been put right. */
-    void forgetFailures(UUID corporationId, String route) {
-        var prefix = corporationId + "/" + route + "/";
+    public void forgetFailures(UUID accountId, long eveCorporationId, String route) {
+        var prefix = readKey(accountId, eveCorporationId, route) + "/";
         failedAt.keySet().removeIf(key -> key.startsWith(prefix));
     }
 
-    private boolean avoided(UUID corporationId, String route, LinkedCharacter director, Instant now) {
-        var failed = failedAt.get(failureKey(corporationId, route, director));
+    private boolean avoided(String read, LinkedCharacter director, Instant now) {
+        var failed = failedAt.get(failureKey(read, director));
         return failed != null && failed.plus(AVOID_FAILED_FOR).isAfter(now);
     }
 
-    private static String failureKey(UUID corporationId, String route, LinkedCharacter director) {
-        return corporationId + "/" + route + "/" + director.eveCharacterId();
+    private static String readKey(UUID accountId, long eveCorporationId, String route) {
+        return accountId + "/" + eveCorporationId + "/" + route;
+    }
+
+    private static String failureKey(String read, LinkedCharacter director) {
+        return read + "/" + director.eveCharacterId();
     }
 }

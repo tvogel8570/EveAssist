@@ -1,5 +1,6 @@
 package com.eveassist.inventory.internal;
 
+import com.eveassist.characters.DirectorHistory;
 import com.eveassist.characters.Feature;
 import com.eveassist.characters.LinkedCharacter;
 import com.eveassist.characters.LinkedCharacters;
@@ -177,15 +178,15 @@ public class BlueprintFetcher {
                 continue;
             }
             if (retryFailedDirectors) {
-                directorHistory.forgetFailures(corporation.id(), ROUTE);
+                directorHistory.forgetFailures(viewer.accountId().value(), corporation.eveCorporationId(), ROUTE);
             }
-            fetchCorporation(corporation.id(), corporation.eveCorporationId(), directors);
+            fetchCorporation(viewer.accountId().value(), corporation.id(), corporation.eveCorporationId(), directors);
         }
     }
 
-    private void fetchCorporation(UUID corporationId, long eveCorporationId, List<LinkedCharacter> directors) {
+    private void fetchCorporation(UUID accountId, UUID corporationId, long eveCorporationId, List<LinkedCharacter> directors) {
         String lastProblem = "A Director could not read corporation blueprints";
-        var ordered = directorHistory.order(corporationId, ROUTE, directors);
+        var ordered = directorHistory.order(accountId, eveCorporationId, ROUTE, directors);
         if (ordered.isEmpty()) {
             // every Director failed a moment ago while another worked: what is stored stays, and they are asked later
             return;
@@ -203,12 +204,12 @@ public class BlueprintFetcher {
                 switch (result.outcome()) {
                     case UPDATED -> {
                         blueprints.replaceCorporation(corporationId, result.data(), now);
-                        directorHistory.worked(corporationId, ROUTE, director, failedBefore);
+                        directorHistory.worked(accountId, eveCorporationId, ROUTE, director, failedBefore);
                         return;
                     }
                     case UNCHANGED -> {
                         blueprints.unchangedCorporation(corporationId, now);
-                        directorHistory.worked(corporationId, ROUTE, director, failedBefore);
+                        directorHistory.worked(accountId, eveCorporationId, ROUTE, director, failedBefore);
                         return;
                     }
                     case FAILED -> {

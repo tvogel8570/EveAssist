@@ -11,6 +11,7 @@ import com.eveassist.characters.Feature;
 import com.eveassist.esi.CharacterAsset;
 import com.eveassist.identity.Viewer;
 import com.eveassist.inventory.internal.CorporationFetcher.Phase;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -555,6 +556,79 @@ class CorporationFetcherIT extends IntegrationTest {
         assertThat(nameOfCorporationItem(id, 20)).isEqualTo("Ammo (renamed)");
         // the office was never stored, so it is never asked about
         assertThat(esi.namesAsked()).last().isEqualTo(corporation + ":[20]");
+    }
+
+    /** ESI refuses a whole names call that has an Asset Safety Wrap (type 60) in it, on a reread as on a fetch. */
+    @Test
+    void aRunThatRereadsNamesNeverAsksForAnAssetSafetyWrap() {
+        var viewer = viewerFor(newSub());
+        turnOn(viewer);
+        var corporation = corporationId();
+        var boss = linkWithCorporationScopes(viewer, "The Director");
+        esi.inCorporation(boss.eveId(), corporation, "Director");
+        esi.corporationNamed(corporation, "Test Industries");
+        esi.corporationAssetsOf(corporation, List.of(office(),
+                new CharacterAsset(20, 1001, 1, OFFICE, "item", "CorpSAG2", true, null),
+                new CharacterAsset(21, 34, 9, 20, "item", "Unlocked", false, null),
+                new CharacterAsset(40, 60, 1, STATION, "station", "AssetSafety", true, null),
+                new CharacterAsset(41, 34, 5, 40, "item", "Hangar", false, null)));
+        esi.itemNamed(20, "Ammo");
+
+        fetcher.run(viewer);
+        esi.corporationAssetsUnchanged(corporation);
+        fetcher.run(viewer, true);
+
+        assertThat(esi.namesAsked()).containsExactly(corporation + ":[20]", corporation + ":[20]");
+    }
+
+    /** A project is linked to a container before anything is in it, so it needs its name then. */
+    @Test
+    void anEmptyContainerIsNamedWhenFetchedAndAgainWhenNamesAreReread() {
+        var viewer = viewerFor(newSub());
+        turnOn(viewer);
+        var corporation = corporationId();
+        var boss = linkWithCorporationScopes(viewer, "The Director");
+        esi.inCorporation(boss.eveId(), corporation, "Director");
+        esi.corporationNamed(corporation, "Test Industries");
+        esi.corporationAssetsOf(corporation, List.of(office(),
+                new CharacterAsset(20, 3293, 1, OFFICE, "item", "CorpSAG2", true, null)));
+        esi.itemNamed(20, "Ishtar batch");
+
+        fetcher.run(viewer);
+
+        var id = only(viewer).corporationId();
+        assertThat(nameOfCorporationItem(id, 20)).isEqualTo("Ishtar batch");
+
+        esi.corporationAssetsUnchanged(corporation);
+        esi.itemNamed(20, "Ishtar batch 2");
+        fetcher.run(viewer, true);
+        assertThat(nameOfCorporationItem(id, 20)).isEqualTo("Ishtar batch 2");
+    }
+
+    /** ESI keeps the assets for an hour from when it made its copy, so the copy is from an hour before it expires. */
+    @Test
+    void theTimeOfTheAssetDataIsAnHourBeforeItExpires() {
+        var viewer = viewerFor(newSub());
+        turnOn(viewer);
+        var corporation = corporationId();
+        var boss = linkWithCorporationScopes(viewer, "The Director");
+        esi.inCorporation(boss.eveId(), corporation, "Director");
+        esi.corporationNamed(corporation, "Test Industries");
+        var first = Instant.parse("2026-12-30T23:40:56Z").plus(Duration.ofHours(1));
+        esi.corporationAssetsUntil(corporation, List.of(office(), inOffice(1, 34, 900, "CorpSAG2")), first);
+
+        fetcher.run(viewer);
+        var id = only(viewer).corporationId();
+        assertThat(dataAt(id)).isEqualTo(Instant.parse("2026-12-30T23:40:56Z"));
+
+        esi.corporationAssetsUnchangedUntil(corporation, first.plus(Duration.ofMinutes(62)));
+        fetcher.run(viewer);
+        assertThat(dataAt(id)).isEqualTo(Instant.parse("2026-12-31T00:42:56Z"));
+    }
+
+    private Instant dataAt(UUID corporationId) {
+        return jdbc.sql("SELECT data_at FROM corporation_fetch WHERE corporation_id = :id AND kind = 'ASSETS'")
+                .param("id", corporationId).query((rs, row) -> rs.getTimestamp("data_at").toInstant()).single();
     }
 
     private String nameOfCorporationItem(UUID corporationId, long itemId) {

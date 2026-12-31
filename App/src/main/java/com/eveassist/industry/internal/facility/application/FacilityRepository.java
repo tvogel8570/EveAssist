@@ -11,6 +11,12 @@ import org.jmolecules.architecture.hexagonal.SecondaryPort;
 @SecondaryPort
 public interface FacilityRepository {
 
+    /** Says where the facility is. It changes no costing, so it does not mark the facility as changed. False when not the viewer's. */
+    boolean setLocation(Viewer viewer, FacilityId id, long locationId);
+
+    /** The viewer's facilities that are said to be at this station or structure. */
+    java.util.Set<FacilityId> at(Viewer viewer, long locationId);
+
     /** The viewer's facilities by name. */
     List<FacilityOverview> list(Viewer viewer);
 
