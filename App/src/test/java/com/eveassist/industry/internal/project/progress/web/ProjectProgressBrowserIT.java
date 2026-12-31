@@ -113,6 +113,18 @@ class ProjectProgressBrowserIT extends IntegrationTest {
                 new CharacterAsset(1_050_000_000_005L, 34, 5, BOX, "item", "Unlocked", false, null)));
         esi.itemNamed(BOX, "Haulers");
         esi.itemNamed(OTHER_BOX, "Spares");
+
+        // a second character, in a corporation where nobody is a Director: that corporation is read by nobody, and says nothing
+        var memberId = eveId + 1;
+        jdbc.sql("""
+                INSERT INTO character (public_id, owner_account_id, eve_character_id, name, owner_hash, scopes, state)
+                VALUES (:id, :owner, :eve, 'The Member', 'hash', :scopes, 'ACTIVE')
+                """)
+                .param("id", UUID.randomUUID()).param("owner", account).param("eve", memberId)
+                .param("scopes", new String[] {"esi-characters.read_corporation_roles.v1"})
+                .update();
+        esi.inCorporation(memberId, corporation + 1_000_000);
+        esi.corporationNamed(corporation + 1_000_000, "Just A Member Inc");
     }
 
     @Test

@@ -39,7 +39,7 @@
         <a class="link" th:href="@{/characters}" th:text="#{progress.characters}">Characters</a><button th:replace="~{fragments/dismiss :: close}"></button></div>
     <div class="alert alert-warning" th:if="${view.archived}"><span th:text="#{progress.archived}">Archived</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
     <div class="alert alert-warning" th:each="source : ${view.sources}"
-         th:if="${source.state.name() == 'NO_DIRECTOR' or source.state.name() == 'NEEDS_AUTHORIZATION' or source.state.name() == 'FAILED'}">
+         th:if="${source.state.name() == 'NEEDS_AUTHORIZATION' or source.state.name() == 'FAILED'}">
         <span th:text="#{${'progress.source.' + source.state.name()}(${source.corporationName}, ${source.problem})}">Problem</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
     <div class="alert alert-warning" th:if="${view.ownedBlueprints}"><span th:text="#{progress.ownedBlueprints}">Owned</span><button th:replace="~{fragments/dismiss :: close}"></button></div>
     <div class="alert alert-warning" th:each="warning : ${facilityWarnings}">
